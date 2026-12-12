@@ -129,24 +129,32 @@ pub fn list_entries(
     limit: Option<i64>,
     offset: Option<i64>,
 ) -> Result<Vec<ClipboardEntry>, String> {
+    let want = limit.unwrap_or(200) as usize;
+    let offset = offset.unwrap_or(0) as usize;
+    let fav = favorites_only.unwrap_or(false);
+    let sort_desc = sort_desc.unwrap_or(true);
+
+    // 会话内存条目（持久化关闭时不落盘）数量，作为 DB 查询缓冲，避免全量物化。
+    let mem_count = state.memory_entries.lock().unwrap().len();
+    let db_limit = (want + mem_count) as i64;
+
     let conn = lock_db(&state);
     let mut out = db::list_entries(
         &conn,
         search.as_deref(),
         type_filter.as_deref(),
         tag.as_deref(),
-        favorites_only.unwrap_or(false),
+        fav,
         source_app.as_deref(),
         start_ts,
         end_ts,
-        sort_desc.unwrap_or(true),
-        100_000,
+        sort_desc,
+        db_limit,
         0,
     )
     .map_err(|e| e.to_string())?;
 
-    // 叠加会话内存条目（持久化关闭时不落盘）
-    let fav = favorites_only.unwrap_or(false);
+    // 叠加会话内存条目
     {
         let mem = state.memory_entries.lock().unwrap();
         for e in mem.iter() {
@@ -165,11 +173,8 @@ pub fn list_entries(
         }
     }
 
-    let sort_desc = sort_desc.unwrap_or(true);
     out.sort_by(|a, b| compare_entries(a, b, sort_desc));
-    let limit = limit.unwrap_or(200) as usize;
-    let offset = offset.unwrap_or(0) as usize;
-    out = out.into_iter().skip(offset).take(limit).collect();
+    out = out.into_iter().skip(offset).take(want).collect();
 
     out.iter_mut()
         .for_each(|e| fill_existence(e, &state.data_dir));

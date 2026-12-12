@@ -1,9 +1,12 @@
+import { lazy, Suspense } from "react";
 import { X } from "lucide-react";
-import SettingsPanel from "../settings/SettingsPanel";
 import TagManager from "../tags/TagManager";
 import StickerManager from "../sticker/StickerManager";
 import type { ClipboardEntry } from "../../shared/types";
 import { useT } from "../../shared/i18n";
+
+// 设置面板体积较大，按需懒加载独立 chunk，抽屉打开时才拉取。
+const SettingsPanel = lazy(() => import("../settings/SettingsPanel"));
 
 export type DrawerPanel = "settings" | "tags" | "sticker" | null;
 
@@ -34,7 +37,11 @@ export default function Drawer({ panel, entries, activeTag, onSelectTag, onChang
         </button>
       </div>
       <div className="drawer__body">
-        {panel === "settings" && <SettingsPanel onChanged={onChanged} />}
+        {panel === "settings" && (
+          <Suspense fallback={null}>
+            <SettingsPanel onChanged={onChanged} />
+          </Suspense>
+        )}
         {panel === "tags" && (
           <TagManager entries={entries} activeTag={activeTag} onSelectTag={onSelectTag} onChanged={onChanged} />
         )}

@@ -1,12 +1,22 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
-import StickerPage from "./features/sticker/StickerPage";
 import "./styles/global.css";
 import "./styles/components.css";
+
+// 贴纸窗口与主窗互斥，按需懒加载独立 chunk，避免主窗首屏加载贴纸页代码。
+const StickerPage = React.lazy(() => import("./features/sticker/StickerPage"));
 
 const isSticker = /^#sticker\/\d+/.test(window.location.hash);
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
-  <React.StrictMode>{isSticker ? <StickerPage /> : <App />}</React.StrictMode>
+  <React.StrictMode>
+    {isSticker ? (
+      <React.Suspense fallback={null}>
+        <StickerPage />
+      </React.Suspense>
+    ) : (
+      <App />
+    )}
+  </React.StrictMode>
 );
