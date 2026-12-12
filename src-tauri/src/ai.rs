@@ -44,20 +44,57 @@ impl AiKind {
     }
 }
 
+/// 解析当前生效的连接与思考参数：优先活动档案，缺省回退旧单组字段。
+struct ResolvedProfile {
+    base_url: String,
+    api_key: String,
+    model: String,
+    enable_thinking: bool,
+    reasoning_effort: String,
+    thinking_budget: i64,
+}
+
+fn resolve_profile(settings: &crate::models::Settings) -> ResolvedProfile {
+    let active = settings
+        .ai_profiles
+        .iter()
+        .find(|p| p.id == settings.ai_active_profile)
+        .cloned();
+    match active {
+        Some(p) => ResolvedProfile {
+            base_url: p.base_url,
+            api_key: p.api_key,
+            model: p.model,
+            enable_thinking: p.enable_thinking,
+            reasoning_effort: p.reasoning_effort,
+            thinking_budget: p.thinking_budget,
+        },
+        None => ResolvedProfile {
+            base_url: settings.ai_base_url.clone(),
+            api_key: settings.ai_api_key.clone(),
+            model: settings.ai_model.clone(),
+            enable_thinking: false,
+            reasoning_effort: String::new(),
+            thinking_budget: 0,
+        },
+    }
+}
+
 /// 调用 OpenAI 兼容接口，返回模型输出文本。
 async fn chat(
     settings: &crate::models::Settings,
     kind: AiKind,
     content: &str,
 ) -> Result<String, String> {
-    let base = settings.ai_base_url.trim_end_matches('/');
+    let profile = resolve_profile(settings);
+    let base = profile.base_url.trim_end_matches('/');
     if base.is_empty() {
         return Err("未配置 AI 接口地址".to_string());
     }
-    let model = if settings.ai_model.trim().is_empty() {
+    let model = if profile.model.trim().is_empty() {
         "gpt-4o-mini"
     } else {
-        settings.ai_model.trim()
+        profile.model.trim()
     };
 
     let (system, user) = kind.prompt(content);
@@ -66,17 +103,28 @@ async fn chat(
         .build()
         .map_err(|e| e.to_string())?;
 
-    let url = format!("{base}/chat/completions");
-    let mut req = client.post(url).json(&serde_json::json!({
+    // 组装请求体：思考参数按 OpenAI 兼容风格注入；其余协议后置。
+    let mut body = serde_json::json!({
         "model": model,
         "messages": [
             { "role": "system", "content": system },
             { "role": "user", "content": user }
         ],
         "temperature": 0.3
-    }));
-    if !settings.ai_api_key.trim().is_empty() {
-        req = req.bearer_auth(&settings.ai_api_key);
+    });
+    if profile.enable_thinking {
+        if !profile.reasoning_effort.trim().is_empty() {
+            body["reasoning_effort"] = serde_json::json!(profile.reasoning_effort.trim());
+        }
+        if profile.thinking_budget > 0 {
+            body["thinking_budget"] = serde_json::json!(profile.thinking_budget);
+        }
+    }
+
+    let url = format!("{base}/chat/completions");
+    let mut req = client.post(url).json(&body);
+    if !profile.api_key.trim().is_empty() {
+        req = req.bearer_auth(&profile.api_key);
     }
 
     let resp: serde_json::Value = req

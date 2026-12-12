@@ -33,6 +33,18 @@ export interface AppCleanupPolicy {
   cleanupRules: string[];
 }
 
+export interface AiProfile {
+  id: string;
+  name: string;
+  provider: string;
+  base_url: string;
+  api_key: string;
+  model: string;
+  enable_thinking: boolean;
+  reasoning_effort: string;
+  thinking_budget: number;
+}
+
 export interface Settings {
   hotkey: string;
   sequential_hotkey: string;
@@ -113,6 +125,8 @@ export interface Settings {
   ai_base_url: string;
   ai_api_key: string;
   ai_model: string;
+  ai_profiles: AiProfile[];
+  ai_active_profile: string;
   encrypt_enabled: boolean;
   enc_enabled: boolean;
   enc_salt: string;

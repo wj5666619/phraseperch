@@ -86,6 +86,50 @@ fn default_policy_action() -> String {
     "clean".to_string()
 }
 
+/// AI 配置档案：一组可切换的模型连接与思考参数。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AiProfile {
+    pub id: String,
+    /// 档案显示名
+    #[serde(default)]
+    pub name: String,
+    /// 提供方标识（none / openai-compatible / ollama，多协议后置）
+    #[serde(default = "default_none")]
+    pub provider: String,
+    #[serde(default)]
+    pub base_url: String,
+    /// 档案内 API 密钥（随凭据加密落盘）
+    #[serde(default)]
+    pub api_key: String,
+    #[serde(default)]
+    pub model: String,
+    /// 深度思考开关
+    #[serde(default)]
+    pub enable_thinking: bool,
+    /// 推理强度：low / medium / high / 空（由模型决定）
+    #[serde(default)]
+    pub reasoning_effort: String,
+    /// 思考 Token 上限（0 表示不限制）
+    #[serde(default)]
+    pub thinking_budget: i64,
+}
+
+impl Default for AiProfile {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            name: String::new(),
+            provider: default_none(),
+            base_url: String::new(),
+            api_key: String::new(),
+            model: String::new(),
+            enable_thinking: false,
+            reasoning_effort: String::new(),
+            thinking_budget: 0,
+        }
+    }
+}
+
 /// 应用设置（本地持久化到 JSON）
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Settings {
@@ -304,6 +348,12 @@ pub struct Settings {
     /// 模型标识（如 gpt-4o-mini）
     #[serde(default)]
     pub ai_model: String,
+    /// AI 多档案列表（旧单组 ai_* 字段保留作迁移回退）
+    #[serde(default)]
+    pub ai_profiles: Vec<AiProfile>,
+    /// 当前活动档案 id（空表示回退到旧单组）
+    #[serde(default)]
+    pub ai_active_profile: String,
     /// R3 骨架：条目落库加密开关（暂未启用，预留 AES-GCM 对称加密）
     #[serde(default)]
     pub encrypt_enabled: bool,
@@ -554,6 +604,8 @@ impl Default for Settings {
             ai_base_url: String::new(),
             ai_api_key: String::new(),
             ai_model: String::new(),
+            ai_profiles: Vec::new(),
+            ai_active_profile: String::new(),
             encrypt_enabled: false,
             enc_enabled: false,
             enc_salt: String::new(),
