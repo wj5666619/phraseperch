@@ -84,6 +84,7 @@ pub fn run() {
 
             let handle = app.handle().clone();
             collector::spawn_collector(handle, state.clone());
+            sync::spawn_auto_sync(app.handle().clone(), state);
 
             Ok(())
         })

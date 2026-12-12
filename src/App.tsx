@@ -118,6 +118,7 @@ function MainApp() {
     api.queueList().then(setQueue);
     let unlistenQueue: (() => void) | undefined;
     let unlistenSearch: (() => void) | undefined;
+    let unlistenSync: (() => void) | undefined;
     listen<ClipboardEntry[]>("queue-changed", (e) => setQueue(e.payload)).then(
       (u) => {
         unlistenQueue = u;
@@ -128,9 +129,16 @@ function MainApp() {
     }).then((u) => {
       unlistenSearch = u;
     });
+    listen<string>("sync-error", (e) => {
+      setToast(e.payload);
+      setTimeout(() => setToast(""), 1500);
+    }).then((u) => {
+      unlistenSync = u;
+    });
     return () => {
       unlistenQueue?.();
       unlistenSearch?.();
+      unlistenSync?.();
     };
   }, []);
 
