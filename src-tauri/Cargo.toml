@@ -39,7 +39,6 @@ windows-sys = { version = "0.59", features = [
   "Win32_UI_Shell",
   "Win32_Foundation",
   "Win32_System_Threading",
-  "Win32_Security",
   "Win32_System_DataExchange",
   "Win32_System_Memory",
   "Win32_System_Ole",
@@ -48,12 +47,14 @@ windows-sys = { version = "0.59", features = [
 ] }
 
 [profile.release]
-lto = true
+lto = "fat"
 codegen-units = 1
 opt-level = "z"
 strip = true
 panic = "abort"
 debug = false
+overflow-checks = false
+incremental = false
 
 [profile.release.package.image]
 opt-level = 3

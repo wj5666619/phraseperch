@@ -23,5 +23,15 @@ export default defineConfig({
     target: process.env.TAURI_ENV_PLATFORM === "windows" ? "chrome105" : "safari13",
     minify: !process.env.TAURI_ENV_DEBUG ? "esbuild" : false,
     sourcemap: !!process.env.TAURI_ENV_DEBUG,
+    chunkSizeWarningLimit: 600,
+    rollupOptions: {
+      output: {
+        // 拆分大依赖为独立 vendor chunk，减小主包体积并利于缓存复用
+        manualChunks: {
+          "vendor-virtuoso": ["react-virtuoso"],
+          "vendor-icons": ["lucide-react"],
+        },
+      },
+    },
   },
 });
