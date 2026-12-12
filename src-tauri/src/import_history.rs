@@ -2,6 +2,7 @@
 //! 全程以只读方式打开源库，不写入、不修改原始数据库；导入条目经分类、预览生成后与本地库查重入列。
 
 use crate::classify;
+use crate::crypto;
 use crate::db;
 use crate::models::{self, ClipboardEntry};
 use crate::state::AppState;
@@ -246,7 +247,10 @@ pub fn import_file(path: &str, state: &Arc<AppState>) -> Result<ImportResult, St
       continue;
     }
     let ctype = classify::classify(&trimmed).to_string();
-    if db::exists(&db_conn, &ctype, &trimmed).unwrap_or(false) {
+    // 加密开启时库内为密文，跳过失效的库内查重。
+    if !crypto::entries_encryption_enabled()
+      && db::exists(&db_conn, &ctype, &trimmed).unwrap_or(false)
+    {
       skipped_dup += 1;
       continue;
     }

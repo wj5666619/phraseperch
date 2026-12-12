@@ -25,6 +25,14 @@ fn encrypt_entry(text: &str, ctype: &str) -> String {
     crypto::seal_entry(&key, text)
 }
 
+/// 解密后条目是否命中关键词（大小写不敏感，匹配正文/预览/来源应用/标签）。
+fn entry_matches(e: &ClipboardEntry, needle: &str) -> bool {
+    e.content.to_lowercase().contains(needle)
+        || e.preview.to_lowercase().contains(needle)
+        || e.source_app.to_lowercase().contains(needle)
+        || e.tags.iter().any(|t| t.to_lowercase().contains(needle))
+}
+
 pub fn init_db(conn: &Connection) -> Result<()> {
     conn.execute_batch(
         r#"
@@ -175,17 +183,25 @@ pub fn list_entries(
     limit: i64,
     offset: i64,
 ) -> Result<Vec<ClipboardEntry>> {
-    let mut sql = String::from(
-        "SELECT * FROM entries WHERE 1=1",
-    );
+    let enc = crypto::entries_encryption_enabled();
+    let mut sql = String::from("SELECT * FROM entries WHERE 1=1");
     let mut args: Vec<rusqlite::types::Value> = Vec::new();
 
-    if let Some(q) = search.filter(|s| !s.trim().is_empty()) {
-        sql.push_str(" AND (content LIKE ? OR source_app LIKE ? OR tags LIKE ?)");
-        let like = format!("%{q}%");
-        args.push(like.clone().into());
-        args.push(like.clone().into());
-        args.push(like.into());
+    let q = search.filter(|s| !s.trim().is_empty());
+
+    if let Some(raw) = q {
+        let like = format!("%{raw}%");
+        if !enc {
+            sql.push_str(" AND (content LIKE ? OR source_app LIKE ? OR tags LIKE ?)");
+            args.push(like.clone().into());
+            args.push(like.clone().into());
+            args.push(like.into());
+        } else {
+            // 密文正文无法 SQL 模糊匹配，正文匹配交内存过滤；来源应用/标签为明文。
+            sql.push_str(" AND (source_app LIKE ? OR tags LIKE ?)");
+            args.push(like.clone().into());
+            args.push(like.into());
+        }
     }
     if let Some(t) = type_filter.filter(|s| !s.is_empty()) {
         sql.push_str(" AND content_type = ?");
@@ -212,21 +228,33 @@ pub fn list_entries(
     }
 
     let order = if sort_desc { "DESC" } else { "ASC" };
-    sql.push_str(&format!(
-        " ORDER BY is_pinned DESC, \
-         CASE WHEN is_pinned = 1 THEN pinned_order ELSE sort_at END {order}, \
-         sort_at {order} LIMIT ?1 OFFSET ?2"
-    ));
-    let params: Vec<rusqlite::types::Value> =
-        args.into_iter().chain([limit.into(), offset.into()]).collect();
+    let order_clause = format!(
+        " ORDER BY is_pinned DESC, CASE WHEN is_pinned = 1 THEN pinned_order ELSE sort_at END {order}, sort_at {order}"
+    );
 
-    let mut stmt = conn.prepare(&sql)?;
-    let rows = stmt.query_map(rusqlite::params_from_iter(params.iter()), row_to_entry)?;
-    let mut out = Vec::new();
-    for r in rows {
-        out.push(r?);
+    // 加密开启且按关键词搜索：SQL 全量取出，解密后内存过滤并分页。
+    if enc && q.is_some() {
+        sql.push_str(&order_clause);
+        let mut stmt = conn.prepare(&sql)?;
+        let rows = stmt.query_map(rusqlite::params_from_iter(args.iter()), row_to_entry)?;
+        let all: Vec<ClipboardEntry> = rows.collect::<Result<_, _>>()?;
+        let needle = q.unwrap().to_lowercase();
+        let filtered: Vec<ClipboardEntry> =
+            all.into_iter().filter(|e| entry_matches(e, &needle)).collect();
+        let start = offset.max(0) as usize;
+        Ok(filtered.into_iter().skip(start).take(limit.max(0) as usize).collect())
+    } else {
+        sql.push_str(&format!("{order_clause} LIMIT ?1 OFFSET ?2"));
+        let params: Vec<rusqlite::types::Value> =
+            args.into_iter().chain([limit.into(), offset.into()]).collect();
+        let mut stmt = conn.prepare(&sql)?;
+        let rows = stmt.query_map(rusqlite::params_from_iter(params.iter()), row_to_entry)?;
+        let mut out = Vec::new();
+        for r in rows {
+            out.push(r?);
+        }
+        Ok(out)
     }
-    Ok(out)
 }
 
 pub fn get_entry(conn: &Connection, id: i64) -> Result<Option<ClipboardEntry>> {
@@ -385,4 +413,52 @@ pub fn prune_expired(conn: &Connection, days: i64, now: i64) -> Result<()> {
         params![cutoff],
     )?;
     Ok(())
+}
+
+/// 批量迁移条目内容：`encrypt=true` 历史明文转密文，`false` 密文转回明文。
+/// 仅处理文本类条目；图片/文件/视频路径保持明文。密钥未载入时返回 0。
+/// 返回发生变更的条目数。
+pub fn migrate_entries(conn: &Connection, encrypt: bool) -> Result<usize> {
+    let Some(key) = crypto::runtime_key() else { return Ok(0) };
+    let mut stmt = conn.prepare(
+        "SELECT id, content_type, content, html_content FROM entries",
+    )?;
+    let rows = stmt.query_map([], |r| {
+        Ok((
+            r.get::<_, i64>(0)?,
+            r.get::<_, String>(1)?,
+            r.get::<_, String>(2)?,
+            r.get::<_, Option<String>>(3)?,
+        ))
+    })?;
+    let mut changed = 0usize;
+    for row in rows {
+        let (id, ctype, content, html) = row?;
+        if !is_textual(&ctype) {
+            continue;
+        }
+        let new_content = if encrypt {
+            if crypto::is_entry_encrypted(&content) {
+                content
+            } else {
+                crypto::seal_entry(&key, &content)
+            }
+        } else {
+            crypto::open_entry(&key, &content).unwrap_or(content)
+        };
+        let new_html = match html {
+            Some(h) => Some(if encrypt {
+                if crypto::is_entry_encrypted(&h) { h } else { crypto::seal_entry(&key, &h) }
+            } else {
+                crypto::open_entry(&key, &h).unwrap_or(h)
+            }),
+            None => None,
+        };
+        conn.execute(
+            "UPDATE entries SET content = ?1, html_content = ?2 WHERE id = ?3",
+            params![new_content, new_html, id],
+        )?;
+        changed += 1;
+    }
+    Ok(changed)
 }

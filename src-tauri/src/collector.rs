@@ -1,5 +1,6 @@
 use crate::classify;
 use crate::cleanup_policy;
+use crate::crypto;
 use crate::db;
 use crate::models::{self, ClipboardEntry, Settings};
 use crate::process;
@@ -66,8 +67,10 @@ pub(crate) fn push_entry(app: &AppHandle, state: &Arc<AppState>, mut entry: Clip
 
     let conn = state.db.lock().unwrap();
 
-    // 去重开关开启：数据库查重，避免重启后重复入库相同内容；关闭则允许重复入库
+    // 去重开关开启：数据库查重，避免重启后重复入库相同内容；关闭则允许重复入库。
+    // 加密开启时库内为密文，无法明文比对，跳过库内查重，仅靠内存 recent 去重。
     if s.deduplicate
+        && !crypto::entries_encryption_enabled()
         && db::exists(&conn, &entry.content_type, &entry.content).unwrap_or(false)
     {
         return;

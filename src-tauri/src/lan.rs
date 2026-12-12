@@ -6,6 +6,7 @@
 //!
 //! 配对令牌/局域网密钥加密、配置分享二维码、浏览器内嵌页面与批量打包后置④档。
 
+use crate::crypto;
 use crate::db;
 use crate::models::{self, ClipboardEntry};
 use crate::state::AppState;
@@ -254,7 +255,9 @@ fn ingest_text(ctx: &LanCtx, payload: TextPayload) -> LanMessage {
     let mut inserted = false;
     if !content.is_empty() {
         let conn = ctx.state.db.lock().unwrap();
-        let dup = db::exists(&conn, "text", &content).unwrap_or(false);
+        // 加密开启时库内为密文，跳过失效的库内查重，避免重复入库。
+        let dup = !crypto::entries_encryption_enabled()
+            && db::exists(&conn, "text", &content).unwrap_or(false);
         if !dup {
             let entry = build_text_entry(&content, &sender_name, &sender_id, &sender_name);
             inserted = db::insert_entry(&conn, &entry).is_ok();
