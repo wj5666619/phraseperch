@@ -18,8 +18,14 @@ pub struct ImportResult {
   pub total: i64,
   /// 实际导入条数
   pub imported: i64,
-  /// 跳过条数（空内容 / 重复 / 写入失败）
+  /// 跳过条数（空内容 / 重复 / 写入失败合计，兼容旧前端）
   pub skipped: i64,
+  /// 跳过：空内容
+  pub skipped_empty: i64,
+  /// 跳过：与本地重复
+  pub skipped_dup: i64,
+  /// 跳过：写入失败
+  pub skipped_failed: i64,
 }
 
 /// 一条从源库解析出的原始内容。
@@ -229,17 +235,19 @@ pub fn import_file(path: &str, state: &Arc<AppState>) -> Result<ImportResult, St
 
   let db_conn = state.db.lock().unwrap();
   let mut imported = 0i64;
-  let mut skipped = 0i64;
+  let mut skipped_empty = 0i64;
+  let mut skipped_dup = 0i64;
+  let mut skipped_failed = 0i64;
 
   for row in raw {
     let trimmed = row.text.trim().to_string();
     if trimmed.is_empty() {
-      skipped += 1;
+      skipped_empty += 1;
       continue;
     }
     let ctype = classify::classify(&trimmed).to_string();
     if db::exists(&db_conn, &ctype, &trimmed).unwrap_or(false) {
-      skipped += 1;
+      skipped_dup += 1;
       continue;
     }
     let preview = classify::preview(&trimmed, 120);
@@ -271,14 +279,18 @@ pub fn import_file(path: &str, state: &Arc<AppState>) -> Result<ImportResult, St
     };
     match db::insert_entry(&db_conn, &entry) {
       Ok(_) => imported += 1,
-      Err(_) => skipped += 1,
+      Err(_) => skipped_failed += 1,
     }
   }
 
+  let skipped = skipped_empty + skipped_dup + skipped_failed;
   Ok(ImportResult {
     source: source.to_string(),
     total: (imported + skipped) as i64,
     imported,
     skipped,
+    skipped_empty,
+    skipped_dup,
+    skipped_failed,
   })
 }

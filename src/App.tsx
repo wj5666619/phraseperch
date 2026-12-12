@@ -14,6 +14,7 @@ import {
   ArrowDown,
   StickyNote,
   FolderOpen,
+  ClipboardPaste,
 } from "lucide-react";
 import { listen } from "@tauri-apps/api/event";
 import { convertFileSrc } from "@tauri-apps/api/core";
@@ -416,6 +417,23 @@ function MainApp() {
     await maybeHidePanel();
   };
 
+  const handlePaste = async (entry: ClipboardEntry, plain = false) => {
+    await api.pasteEntry(entry.id, plain);
+    playTick(settings?.sound_feedback ?? true, settings?.sound_volume ?? 0.12);
+    showToast(t("toast.pasted"));
+    reload();
+    await maybeHidePanel();
+  };
+
+  const handleLanSendFile = async (entry: ClipboardEntry) => {
+    try {
+      await api.lanSendFile(entry.id);
+      showToast(t("toast.lanSentFile"));
+    } catch (e) {
+      showToast(String(e));
+    }
+  };
+
   const doDelete = async (id: number) => {
     await removeEntry(id);
     setQueue((q) => q.filter((x) => x.id !== id));
@@ -554,6 +572,12 @@ function MainApp() {
         onClick: () => handleCopy(entry, true),
       },
       {
+        key: "paste",
+        label: t("action.paste"),
+        icon: <ClipboardPaste size={14} />,
+        onClick: () => handlePaste(entry),
+      },
+      {
         key: "pin",
         label: entry.is_pinned ? t("action.unpin") : t("action.pin"),
         icon: <Pin size={14} />,
@@ -597,6 +621,18 @@ function MainApp() {
         icon: <ExternalLink size={14} />,
         onClick: () => api.openExternal(entry.id),
       },
+      ...(entry.content_type === "image" ||
+      entry.content_type === "file" ||
+      entry.content_type === "video"
+        ? [
+            {
+              key: "lan-send",
+              label: t("action.lanSendFile"),
+              icon: <Send size={14} />,
+              onClick: () => handleLanSendFile(entry),
+            },
+          ]
+        : []),
       ...(entry.content_type === "file" || entry.content_type === "video"
         ? [
             {

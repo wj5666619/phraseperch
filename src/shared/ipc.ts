@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { ClipboardEntry, Settings, UpdateStatus, ImportResult, StickerInfo, SyncReport, EncStatus, MqttStatus, LanStatus, LanMessage } from "./types";
+import type { ClipboardEntry, Settings, UpdateStatus, ImportResult, StickerInfo, SyncReport, EncStatus, MqttStatus, LanStatus, LanMessage, DeviceInfo, InstalledApp } from "./types";
 
 export interface ListParams {
   [key: string]: unknown;
@@ -94,6 +94,9 @@ export const api = {
   copyToClipboard(id: number, plain = false): Promise<void> {
     return invoke("copy_to_clipboard", { id, plain });
   },
+  pasteEntry(id: number, plain = false): Promise<void> {
+    return invoke("paste_entry", { id, plain });
+  },
   copyText(text: string): Promise<void> {
     return invoke("copy_text", { text });
   },
@@ -117,6 +120,9 @@ export const api = {
   },
   openExternal(id: number): Promise<void> {
     return invoke("open_external", { id });
+  },
+  listInstalledApps(): Promise<InstalledApp[]> {
+    return invoke("list_installed_apps");
   },
   setBackground(source: string | null): Promise<string> {
     return invoke("set_background", { source });
@@ -195,5 +201,14 @@ export const api = {
   },
   lanSendText(content: string): Promise<LanMessage> {
     return invoke("lan_send_text", { content });
+  },
+  lanDevices(): Promise<DeviceInfo[]> {
+    return invoke("lan_devices");
+  },
+  lanLocalAddrs(): Promise<string[]> {
+    return invoke("lan_local_addrs");
+  },
+  lanSendFile(entryId: number): Promise<LanMessage> {
+    return invoke("lan_send_file", { entry_id: entryId });
   },
 };

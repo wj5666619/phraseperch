@@ -193,11 +193,25 @@ export interface LanMessage {
   filePath: string | null;
 }
 
+export interface DeviceInfo {
+  id: string;
+  name: string;
+  lastSeen: number;
+}
+
+export interface InstalledApp {
+  name: string;
+  path: string;
+}
+
 export interface ImportResult {
   source: string;
   total: number;
   imported: number;
   skipped: number;
+  skippedEmpty: number;
+  skippedDup: number;
+  skippedFailed: number;
 }
 
 export interface StickerInfo {

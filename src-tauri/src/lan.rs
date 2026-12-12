@@ -10,7 +10,7 @@ use crate::db;
 use crate::models::{self, ClipboardEntry};
 use crate::state::AppState;
 use axum::{
-    extract::{Multipart, State as AxumState, WebSocketUpgrade},
+    extract::{Multipart, Path, State as AxumState, WebSocketUpgrade},
     http::StatusCode,
     routing::{get, post},
     Json, Router,
@@ -99,7 +99,7 @@ pub struct LanStatus {
     pub save_dir: String,
 }
 
-#[derive(Debug, Clone, serde::Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TextPayload {
     #[serde(default)]
@@ -553,6 +553,27 @@ fn sanitize_name(name: &str) -> String {
 
 // ---- HTTP handlers ----
 
+/// 回取本机条目对应的磁盘文件，供其他设备经下载 URL 拉取。
+async fn download_handler(
+    AxumState(ctx): AxumState<LanCtx>,
+    Path(id): Path<i64>,
+) -> Result<(StatusCode, Vec<u8>), (StatusCode, String)> {
+    let entry = {
+        let conn = ctx.state.db.lock().unwrap();
+        db::get_entry(&conn, id)
+            .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+            .ok_or((StatusCode::NOT_FOUND, "条目不存在".to_string()))?
+    };
+    let first = entry
+        .content
+        .lines()
+        .find(|p| !p.trim().is_empty())
+        .unwrap_or("");
+    let bytes = std::fs::read(first.trim())
+        .map_err(|e| (StatusCode::NOT_FOUND, format!("文件不可读：{e}")))?;
+    Ok((StatusCode::OK, bytes))
+}
+
 async fn status_handler(AxumState(ctx): AxumState<LanCtx>) -> Json<LanStatus> {
     let save_dir = save_dir(&ctx.state);
     let online = online_map().lock().unwrap().len();
@@ -634,6 +655,7 @@ fn build_router(state: Arc<AppState>, app: AppHandle) -> Router {
         .route("/upload", post(upload_handler))
         .route("/upload_chunk", post(upload_chunk_handler))
         .route("/upload_folder", post(upload_folder_handler))
+        .route("/download/:id", get(download_handler))
         .route("/ws", get(ws_handler))
         .with_state(ctx)
 }
@@ -718,19 +740,154 @@ pub fn lan_open_folder(app: AppHandle, state: tauri::State<'_, Arc<AppState>>) -
     Ok(())
 }
 
-/// 应用内发送文本到远端（首版：仅写本地历史，不重复入库；WS 广播待补）。
+/// 规整目标地址：补全 http:// 前缀。
+fn normalize_target(target: &str) -> String {
+    let t = target.trim().to_string();
+    if t.is_empty() {
+        return t;
+    }
+    if t.starts_with("http://") || t.starts_with("https://") {
+        t
+    } else {
+        format!("http://{t}")
+    }
+}
+
+/// 读取本机设备标识与名称。
+fn local_device(state: &Arc<AppState>) -> (String, String) {
+    let s = state.settings.lock().unwrap();
+    (s.device_id.clone(), s.device_name.clone())
+}
+
+/// 在线设备明细列表。
 #[tauri::command]
-pub fn lan_send_text(content: String) -> LanMessage {
+pub fn lan_devices() -> Vec<DeviceInfo> {
+    online_map().lock().unwrap().values().cloned().collect()
+}
+
+/// 本机可用局域网地址（当前返回默认出口 IPv4；完整网卡枚举后置）。
+#[tauri::command]
+pub fn lan_local_addrs() -> Vec<String> {
+    let ip = local_ip();
+    if ip.is_empty() {
+        Vec::new()
+    } else {
+        vec![ip]
+    }
+}
+
+/// 应用内发送文本到目标设备；推送成功后写入本地历史。
+#[tauri::command]
+pub async fn lan_send_text(
+    state: tauri::State<'_, Arc<AppState>>,
+    content: String,
+) -> Result<LanMessage, String> {
+    let settings = state.settings.lock().unwrap().clone();
+    let target = normalize_target(&settings.lan_target);
+    let (sender_id, sender_name) = local_device(&state);
+
     let msg = LanMessage {
         id: next_id(),
         direction: "out".to_string(),
         msg_type: "text".to_string(),
         content: content.clone(),
         timestamp: now(),
-        sender_id: String::new(),
-        sender_name: "本机".to_string(),
+        sender_id: sender_id.clone(),
+        sender_name: sender_name.clone(),
         file_path: None,
     };
+
+    if !target.is_empty() {
+        let client = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(15))
+            .build()
+            .map_err(|e| e.to_string())?;
+        let payload = TextPayload {
+            sender_id: sender_id.clone(),
+            sender_name: sender_name.clone(),
+            content: content.clone(),
+        };
+        let resp = client
+            .post(format!("{target}/send_text"))
+            .json(&payload)
+            .send()
+            .await
+            .map_err(|e| e.to_string())?;
+        if !resp.status().is_success() {
+            return Err(format!("远端返回 {}", resp.status()));
+        }
+    }
     push_history(msg.clone());
-    msg
+    Ok(msg)
+}
+
+/// 把指定条目对应的磁盘文件推送到目标设备（multipart 上传）。
+#[tauri::command]
+pub async fn lan_send_file(
+    state: tauri::State<'_, Arc<AppState>>,
+    entry_id: i64,
+) -> Result<LanMessage, String> {
+    let settings = state.settings.lock().unwrap().clone();
+    let target = normalize_target(&settings.lan_target);
+    if target.is_empty() {
+        return Err("未设置目标设备地址".to_string());
+    }
+
+    let entry = {
+        let conn = state.db.lock().unwrap();
+        db::get_entry(&conn, entry_id)
+            .map_err(|e| e.to_string())?
+            .ok_or("条目不存在")?
+    };
+    let first = entry
+        .content
+        .lines()
+        .find(|p| !p.trim().is_empty())
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    if first.is_empty() {
+        return Err("条目没有可用文件路径".to_string());
+    }
+    let bytes = std::fs::read(&first).map_err(|e| format!("读取文件失败：{e}"))?;
+    let file_name = std::path::Path::new(&first)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("file")
+        .to_string();
+
+    let (sender_id, sender_name) = local_device(&state);
+    let form = reqwest::multipart::Form::new()
+        .text("sender_id", sender_id.clone())
+        .text("sender_name", sender_name.clone())
+        .part(
+            "file",
+            reqwest::multipart::Part::bytes(bytes).file_name(file_name),
+        );
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(60))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let resp = client
+        .post(format!("{target}/upload"))
+        .multipart(form)
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    if !resp.status().is_success() {
+        return Err(format!("远端返回 {}", resp.status()));
+    }
+
+    let msg = LanMessage {
+        id: next_id(),
+        direction: "out".to_string(),
+        msg_type: "file".to_string(),
+        content: first.clone(),
+        timestamp: now(),
+        sender_id,
+        sender_name,
+        file_path: Some(first),
+    };
+    push_history(msg.clone());
+    Ok(msg)
 }

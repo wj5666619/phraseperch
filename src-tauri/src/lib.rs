@@ -1,4 +1,5 @@
 mod app_icon;
+mod apps;
 mod autostart;
 mod classify;
 mod cleanup_policy;
@@ -141,12 +142,14 @@ pub fn run() {
             commands::hide_main_window,
             commands::save_entry_image,
             commands::copy_to_clipboard,
+            commands::paste_entry,
             commands::queue_list,
             commands::queue_add,
             commands::queue_remove,
             commands::queue_clear,
             commands::queue_paste_next,
             commands::open_external,
+            apps::list_installed_apps,
             commands::set_background,
             commands::get_update_status,
             commands::import_history_db,
@@ -166,6 +169,9 @@ pub fn run() {
             lan::lan_messages,
             lan::lan_open_folder,
             lan::lan_send_text,
+            lan::lan_send_file,
+            lan::lan_devices,
+            lan::lan_local_addrs,
             crypto::encryption_status,
             crypto::setup_encryption,
             crypto::unlock,

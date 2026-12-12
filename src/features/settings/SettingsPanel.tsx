@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { X, ImagePlus, Trash2, Plus } from "lucide-react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import type { Settings, AppCleanupPolicy, UpdateStatus, ImportResult, SyncReport, EncStatus, MqttStatus, LanStatus, LanMessage } from "../../shared/types";
+import type { Settings, AppCleanupPolicy, UpdateStatus, ImportResult, SyncReport, EncStatus, MqttStatus, LanStatus, LanMessage, DeviceInfo, InstalledApp } from "../../shared/types";
 import { api } from "../../shared/ipc";
 import { useT, useLang } from "../../shared/i18n";
 import { formatRelative } from "../../shared/format";
@@ -257,6 +257,7 @@ export default function SettingsPanel({
   const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState<ImportResult | null>(null);
   const [importError, setImportError] = useState("");
+  const [installedApps, setInstalledApps] = useState<InstalledApp[]>([]);
   const [backupBusy, setBackupBusy] = useState(false);
   const [backupMsg, setBackupMsg] = useState("");
   const [backupError, setBackupError] = useState("");
@@ -268,8 +269,11 @@ export default function SettingsPanel({
   const [mqttConnected, setMqttConnected] = useState(false);
   const [lanStatus, setLanStatus] = useState<LanStatus | null>(null);
   const [lanMsgList, setLanMsgList] = useState<LanMessage[]>([]);
+  const [lanDevices, setLanDevices] = useState<DeviceInfo[]>([]);
+  const [lanAddrs, setLanAddrs] = useState<string[]>([]);
   const [lanSend, setLanSend] = useState("");
   const [lanError, setLanError] = useState("");
+  const [lanFileBusy, setLanFileBusy] = useState(false);
   const [encStatus, setEncStatus] = useState<EncStatus | null>(null);
   const [encBusy, setEncBusy] = useState(false);
   const [encError, setEncError] = useState("");
@@ -284,6 +288,9 @@ export default function SettingsPanel({
     api.mqttStatus().then((s) => setMqttConnected(s.connected));
     api.lanStatus().then(setLanStatus);
     api.lanMessages().then(setLanMsgList);
+    api.lanDevices().then(setLanDevices);
+    api.lanLocalAddrs().then(setLanAddrs);
+    api.listInstalledApps().then(setInstalledApps);
     const unlisten = listen<MqttStatus>("mqtt-status", (e) =>
       setMqttConnected(e.payload.connected)
     );
@@ -409,6 +416,8 @@ export default function SettingsPanel({
       const s = await api.lanStatus();
       setLanStatus(s);
       setLanMsgList(await api.lanMessages());
+      setLanDevices(await api.lanDevices());
+      setLanAddrs(await api.lanLocalAddrs());
     } catch (e) {
       setLanError(String(e));
     }
@@ -761,6 +770,14 @@ export default function SettingsPanel({
     const next = { ...settings.app_overrides };
     delete next[type];
     update("app_overrides", next);
+  };
+
+  const pickAppFromList = (type: string, path: string) => {
+    if (!path) {
+      clearApp(type);
+      return;
+    }
+    update("app_overrides", { ...settings.app_overrides, [type]: path });
   };
 
   const appNameOf = (p: string) =>
@@ -1404,6 +1421,18 @@ export default function SettingsPanel({
               desc={prog ? appNameOf(prog) : t("common.systemDefault")}
             >
               <div className="override-actions">
+                <select
+                  className="header-select"
+                  value={prog}
+                  onChange={(e) => pickAppFromList(target.type, e.target.value)}
+                >
+                  <option value="">{t("common.systemDefault")}</option>
+                  {installedApps.map((a) => (
+                    <option key={a.path} value={a.path}>
+                      {a.name}
+                    </option>
+                  ))}
+                </select>
                 <button className="btn" onClick={() => pickApp(target.type)}>
                   {t("settings.chooseProgram")}
                 </button>
@@ -1624,6 +1653,27 @@ export default function SettingsPanel({
               ? `${lanStatus.ip || "—"} :${lanStatus.port} · ${t("settings.lanOnline")} ${lanStatus.online}`
               : t("settings.lanOff")}
           </span>
+        </Row>
+        <Row label={t("settings.lanLocalAddrs")}>
+          <span className="settings-value">
+            {lanAddrs.length > 0 ? lanAddrs.join(" · ") : "—"}
+          </span>
+        </Row>
+        <Row label={t("settings.lanDevices")}>
+          {lanDevices.length > 0 ? (
+            <div className="lan-device-list">
+              {lanDevices.map((d) => (
+                <div key={d.id} className="lan-device-list__item">
+                  <span className="lan-device-list__name">{d.name}</span>
+                  <span className="lan-device-list__meta">
+                    {formatRelative(d.lastSeen, lang)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <span className="settings-value">—</span>
+          )}
         </Row>
         <Row label={t("settings.lanPort")}>
           <input
@@ -1866,11 +1916,33 @@ export default function SettingsPanel({
             </button>
           </div>
         </Row>
+        {importing && <div className="ignore-list__hint">{t("import.importing")}</div>}
         {importResult && (
-          <div className="ignore-list__hint">
-            {t("import.result")
-              .replace("{n}", String(importResult.imported))
-              .replace("{d}", String(importResult.skipped))}
+          <div className="import-report">
+            <div className="import-report__source">
+              {t("import.sourceLabel")}:{" "}
+              {importResult.source === "ditto"
+                ? "Ditto"
+                : importResult.source === "maccy"
+                  ? "Maccy"
+                  : importResult.source}
+            </div>
+            <div className="import-report__stats">
+              <span className="import-stat import-stat--ok">
+                {t("import.imported").replace("{n}", String(importResult.imported))}
+              </span>
+              <span className="import-stat">
+                {t("import.dup").replace("{n}", String(importResult.skippedDup))}
+              </span>
+              <span className="import-stat">
+                {t("import.empty").replace("{n}", String(importResult.skippedEmpty))}
+              </span>
+              {importResult.skippedFailed > 0 && (
+                <span className="import-stat import-stat--fail">
+                  {t("import.failedCount").replace("{n}", String(importResult.skippedFailed))}
+                </span>
+              )}
+            </div>
           </div>
         )}
         {importError && (

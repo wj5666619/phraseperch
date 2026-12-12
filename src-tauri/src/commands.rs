@@ -1024,6 +1024,20 @@ pub fn copy_to_clipboard(
     Ok(())
 }
 
+/// 瞬时粘贴：把指定条目写入剪贴板并立即注入粘贴，不经过顺序粘贴队列。
+#[tauri::command]
+pub fn paste_entry(
+    state: AppStateState,
+    id: i64,
+    plain: Option<bool>,
+) -> Result<(), String> {
+    let plain = plain.unwrap_or(false);
+    write_entry_to_clipboard(state.inner(), id, plain)?;
+    let paste_method = state.settings.lock().unwrap().paste_method.clone();
+    simulate_paste(&paste_method)?;
+    Ok(())
+}
+
 // ===== 顺序粘贴队列（后端持有，供全局热键逐条粘贴） =====
 
 #[tauri::command]
