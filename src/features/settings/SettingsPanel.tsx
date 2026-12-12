@@ -555,6 +555,12 @@ export default function SettingsPanel({
             onClick={() => update("autostart", !settings.autostart)}
           />
         </Row>
+        <Row label={t("settings.startMinimized")} desc={t("settings.startMinimized.desc")}>
+          <button
+            className={`switch ${settings.start_minimized ? "on" : ""}`}
+            onClick={() => update("start_minimized", !settings.start_minimized)}
+          />
+        </Row>
         <Row label={t("settings.hideTray")} desc={t("settings.hideTray.desc")}>
           <button
             className={`switch ${settings.hide_tray_icon ? "on" : ""}`}
@@ -640,6 +646,35 @@ export default function SettingsPanel({
             onClick={() => update("sequential_mode", !settings.sequential_mode)}
           />
         </Row>
+        <Row label={t("settings.richPreview")} desc={t("settings.richPreview.desc")}>
+          <button
+            className={`switch ${settings.show_rich_preview ? "on" : ""}`}
+            onClick={() => update("show_rich_preview", !settings.show_rich_preview)}
+          />
+        </Row>
+        <Row label={t("settings.limitEnabled")} desc={t("settings.limitEnabled.desc")}>
+          <button
+            className={`switch ${settings.persistent_limit_enabled ? "on" : ""}`}
+            onClick={() => update("persistent_limit_enabled", !settings.persistent_limit_enabled)}
+          />
+        </Row>
+        {settings.persistent_limit_enabled && (
+          <Row label={t("settings.limitCount")} desc={t("settings.limitCount.desc")}>
+            <input
+              type="number"
+              min={1}
+              step={100}
+              className="number-input"
+              value={settings.persistent_limit}
+              onChange={(e) =>
+                update(
+                  "persistent_limit",
+                  Math.max(1, Math.floor(Number(e.target.value) || 1))
+                )
+              }
+            />
+          </Row>
+        )}
       </Group>
 
       <Group title={t("settings.group.rules")}>

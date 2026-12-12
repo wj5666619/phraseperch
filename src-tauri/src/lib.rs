@@ -52,6 +52,7 @@ pub fn run() {
             let _ = db::prune_expired(&conn, settings.cleanup_days, now);
 
             let autostart_enabled = settings.autostart;
+            let start_minimized = settings.start_minimized;
 
             let state = Arc::new(AppState {
                 db: Mutex::new(conn),
@@ -66,6 +67,13 @@ pub fn run() {
             // 窗口毛玻璃（Mica）
             if let Some(window) = app.get_webview_window("main") {
                 let _ = apply_mica(&window, None);
+            }
+
+            // 后台启动：默认隐藏主窗口，由托盘图标或全局热键唤起
+            if start_minimized {
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.hide();
+                }
             }
 
             tray::setup(app.handle());
