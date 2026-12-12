@@ -108,6 +108,10 @@ export default function EntryCard({
     entry.content_type === "file" || entry.content_type === "video"
       ? entry.content.split("\n").filter(Boolean)
       : [];
+  const videoName =
+    entry.content_type === "video" && filePaths[0]
+      ? filePaths[0].split(/[\\/]/).pop() ?? filePaths[0]
+      : "";
 
   return (
     <div
@@ -219,6 +223,11 @@ export default function EntryCard({
       <div className="entry-card__preview">
         {imgSrc ? (
           <img className="entry-thumb" src={imgSrc} alt={tr("state.imgAlt")} />
+        ) : entry.content_type === "video" ? (
+          <span className="video-thumb" title={filePaths[0]}>
+            <Film size={26} />
+            <span className="video-thumb__name">{videoName}</span>
+          </span>
         ) : filePaths.length > 0 ? (
           <span className="file-preview">
             {filePaths.map((p, i) => (

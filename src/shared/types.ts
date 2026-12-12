@@ -78,6 +78,7 @@ export interface Settings {
   ignore_apps: string[];
   app_cleanup_policies: AppCleanupPolicy[];
   tag_colors: Record<string, string>;
+  tag_names: string[];
   sound_feedback: boolean;
   sound_paste: boolean;
   sound_volume: number;

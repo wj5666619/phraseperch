@@ -60,6 +60,10 @@ export const enDict: Record<string, string> = {
   "action.add": "Add",
   "action.addPolicy": "New policy",
   "action.chooseImage": "Choose image",
+  "action.rename": "Rename",
+  "action.newTag": "New tag",
+  "action.addEntry": "Add entry",
+  "action.reveal": "Reveal file",
 
   // States
   "state.loading": "Loading…",
@@ -98,6 +102,13 @@ export const enDict: Record<string, string> = {
   "batch.selected": "{n} selected",
   "batch.selectAll": "Select all",
   "batch.deleteSelected": "Delete selected",
+  "batch.saveSelected": "Save selected",
+
+  // Tags
+  "tag.newPlaceholder": "Enter tag name…",
+  "tag.renamePlaceholder": "Enter new name…",
+  "tag.emptyName": "Tag name cannot be empty",
+  "tag.duplicate": "Tag already exists",
 
   // Detail
   "detail.addTagPlaceholder": "Add tag…",
@@ -105,6 +116,12 @@ export const enDict: Record<string, string> = {
   "detail.notePlaceholder": "Add a note…",
   "detail.plainTitle": "Copy plain text only",
   "detail.externalTitle": "Open with the default app (saved edits write back automatically)",
+  "detail.edit": "Edit content",
+  "detail.save": "Save",
+  "detail.cancel": "Cancel",
+  "entry.textPlaceholder": "Type text to save…",
+  "toast.savedBatch": "Saved {n} files",
+  "toast.entryAdded": "Entry added",
 
   // Drawer
   "drawer.settings": "Settings",
@@ -375,6 +392,7 @@ export const enDict: Record<string, string> = {
   "settings.hotkeyRecording": "Press shortcut…",
   "settings.hotkeyErrorModifier": "A shortcut needs at least one modifier (Ctrl / Alt / Shift / Meta)",
   "settings.hotkeyConflict": "Conflicts with another shortcut",
+  "settings.hotkeyFailed": "Failed to register; may be occupied by another app",
   "settings.hk.hotkey": "Open main window",
   "settings.hk.sequential": "Sequential paste",
   "settings.hk.plain": "Plain-text paste",

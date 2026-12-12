@@ -461,6 +461,12 @@ pub fn remove_tag(state: AppStateState, tag: String) -> Result<(), String> {
         let next: Vec<String> = tags.into_iter().filter(|t| t != &tag).collect();
         db::update_tags(&conn, id, &next).map_err(|e| e.to_string())?;
     }
+    // 同步移除独立标签表与配色覆盖
+    let mut settings = state.settings.lock().unwrap().clone();
+    settings.tag_names.retain(|t| t != &tag);
+    settings.tag_colors.remove(&tag.to_lowercase());
+    drop(settings);
+    crate::settings::save(&state.data_dir, &state.settings.lock().unwrap().clone())?;
     Ok(())
 }
 
@@ -490,7 +496,262 @@ pub fn list_tags(state: AppStateState) -> Result<Vec<String>, String> {
             }
         }
     }
+    // 并入独立标签名表（未挂载到条目的标签）
+    for t in state.settings.lock().unwrap().tag_names.iter() {
+        if !set.contains(t) {
+            set.push(t.clone());
+        }
+    }
     Ok(set)
+}
+
+/// 新建独立标签（未挂载条目也可存在）；重名忽略。
+#[tauri::command]
+pub fn add_tag(state: AppStateState, name: String) -> Result<(), String> {
+    let name = name.trim().to_string();
+    if name.is_empty() {
+        return Err("标签名不能为空".to_string());
+    }
+    let mut settings = state.settings.lock().unwrap().clone();
+    if !settings.tag_names.contains(&name) {
+        settings.tag_names.push(name);
+    }
+    drop(settings);
+    crate::settings::save(&state.data_dir, &state.settings.lock().unwrap().clone())?;
+    Ok(())
+}
+
+/// 全局重命名标签：所有条目里的旧标签替换为新标签，合并重复，并迁移标签配色覆盖。
+#[tauri::command]
+pub fn rename_tag(
+    state: AppStateState,
+    old: String,
+    new: String,
+) -> Result<(), String> {
+    let old = old.trim().to_string();
+    let new = new.trim().to_string();
+    if old.is_empty() || new.is_empty() {
+        return Err("标签名不能为空".to_string());
+    }
+
+    // 会话内存条目同步替换
+    {
+        let mut mem = state.memory_entries.lock().unwrap();
+        for e in mem.iter_mut() {
+            if let Some(pos) = e.tags.iter().position(|t| t == &old) {
+                e.tags.remove(pos);
+                if !e.tags.contains(&new) {
+                    e.tags.push(new.clone());
+                }
+            }
+        }
+    }
+
+    let conn = lock_db(&state);
+    db::rename_tag(&conn, &old, &new).map_err(|e| e.to_string())?;
+
+    // 迁移标签配色覆盖与独立标签表：旧 → 新（不覆盖新键已有配色）
+    let mut settings = state.settings.lock().unwrap().clone();
+    let old_key = old.to_lowercase();
+    let new_key = new.to_lowercase();
+    if let Some(color) = settings.tag_colors.remove(&old_key) {
+        settings
+            .tag_colors
+            .entry(new_key)
+            .or_insert(color);
+    }
+    settings.tag_names = settings
+        .tag_names
+        .into_iter()
+        .map(|t| if t == old { new.clone() } else { t })
+        .collect::<Vec<_>>()
+        .into_iter()
+        .fold(Vec::<String>::new(), |mut acc, t| {
+            if !acc.contains(&t) {
+                acc.push(t);
+            }
+            acc
+        });
+    drop(settings);
+    crate::settings::save(&state.data_dir, &state.settings.lock().unwrap().clone())?;
+    Ok(())
+}
+
+/// 截断为预览长度（按字符，换行折叠为空格）。
+fn preview_text(text: &str, max: usize) -> String {
+    let flat: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if flat.chars().count() <= max {
+        flat
+    } else {
+        flat.chars().take(max).collect::<String>()
+    }
+}
+
+/// 详情页编辑条目正文（仅文本/链接/代码等文本条目），回写内容与预览。
+#[tauri::command]
+pub fn update_content(
+    state: AppStateState,
+    id: i64,
+    content: String,
+) -> Result<(), String> {
+    let trimmed = content.trim().to_string();
+    if trimmed.is_empty() {
+        return Err("内容不能为空".to_string());
+    }
+    let preview = preview_text(&trimmed, 120);
+
+    {
+        let mut mem = state.memory_entries.lock().unwrap();
+        if let Some(e) = mem.iter_mut().find(|x| x.id == id) {
+            e.content = trimmed;
+            e.preview = preview;
+            return Ok(());
+        }
+    }
+    let conn = lock_db(&state);
+    db::update_content(&conn, id, &trimmed, &preview).map_err(|e| e.to_string())
+}
+
+/// 手动新增一条文本剪贴板记录，复用采集落库 / 去重 / 事件广播链路。
+#[tauri::command]
+pub fn add_manual_entry(
+    app: tauri::AppHandle,
+    state: AppStateState,
+    text: String,
+) -> Result<(), String> {
+    let trimmed = text.trim().to_string();
+    if trimmed.is_empty() {
+        return Err("内容不能为空".to_string());
+    }
+    let settings = state.settings.lock().unwrap().clone();
+    let now = models::now_millis();
+    let preview = preview_text(&trimmed, 120);
+    let entry = ClipboardEntry {
+        id: 0,
+        content_type: "text".to_string(),
+        content: trimmed,
+        html_content: None,
+        source_app: "手动".to_string(),
+        source_app_path: None,
+        thumbnail: None,
+        timestamp: now,
+        created_at: now,
+        last_used_at: 0,
+        sort_at: now,
+        preview,
+        is_pinned: false,
+        is_favorite: false,
+        is_external: false,
+        pinned_order: 0,
+        file_preview_exists: true,
+        app_icon: None,
+        file_icon: None,
+        tags: vec![],
+        note: String::new(),
+        use_count: 0,
+        device_id: settings.device_id.clone(),
+        device_name: settings.device_name.clone(),
+    };
+    crate::collector::push_entry(&app, &state.inner().clone(), entry);
+    Ok(())
+}
+
+/// 批量另存：把选中图片原图复制到目录；file/video 条目把首个/全部文件复制到目录。
+#[tauri::command]
+pub fn save_entries_batch(
+    state: AppStateState,
+    ids: Vec<i64>,
+    dir: String,
+) -> Result<usize, String> {
+    let out_dir = std::path::PathBuf::from(&dir);
+    std::fs::create_dir_all(&out_dir).map_err(|e| e.to_string())?;
+    let mut saved = 0usize;
+
+    for id in ids {
+        let entry = match find_memory(state.inner(), id) {
+            Some(m) => m,
+            None => {
+                let conn = lock_db(&state);
+                match db::get_entry(&conn, id).map_err(|e| e.to_string())? {
+                    Some(e) => e,
+                    None => continue,
+                }
+            }
+        };
+        match entry.content_type.as_str() {
+            "image" => {
+                let src = std::path::PathBuf::from(&entry.content);
+                if !src.is_file() {
+                    continue;
+                }
+                let ext = src
+                    .extension()
+                    .and_then(|x| x.to_str())
+                    .unwrap_or("png");
+                let dest = out_dir.join(format!("clipboard-{id}.{ext}"));
+                std::fs::copy(&src, &dest).map_err(|e| e.to_string())?;
+                saved += 1;
+            }
+            "file" | "video" => {
+                for line in entry.content.lines() {
+                    let p = line.trim();
+                    if p.is_empty() {
+                        continue;
+                    }
+                    let src = std::path::PathBuf::from(p);
+                    if !src.is_file() {
+                        continue;
+                    }
+                    let name = src
+                        .file_name()
+                        .and_then(|x| x.to_str())
+                        .unwrap_or("file")
+                        .to_string();
+                    let dest = out_dir.join(name);
+                    std::fs::copy(&src, &dest).map_err(|e| e.to_string())?;
+                    saved += 1;
+                }
+            }
+            _ => continue,
+        }
+    }
+    Ok(saved)
+}
+
+/// 在资源管理器中定位条目关联的文件（选中首个文件）。
+#[tauri::command]
+pub fn reveal_file(state: AppStateState, id: i64) -> Result<(), String> {
+    let entry = match find_memory(state.inner(), id) {
+        Some(m) => m,
+        None => {
+            let conn = lock_db(&state);
+            db::get_entry(&conn, id)
+                .map_err(|e| e.to_string())?
+                .ok_or("条目不存在")?
+        }
+    };
+    let first = entry
+        .content
+        .lines()
+        .find(|p| !p.trim().is_empty())
+        .unwrap_or("");
+    let path = std::path::PathBuf::from(first.trim());
+    if !path.exists() {
+        return Err("文件不存在".to_string());
+    }
+    #[cfg(windows)]
+    {
+        std::process::Command::new("explorer")
+            .arg("/select,")
+            .arg(path)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = path;
+    }
+    Ok(())
 }
 
 /// 持久化设置并同步副作用（开机自启、托盘显隐、热键重注册）。

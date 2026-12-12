@@ -12,6 +12,7 @@ import {
   Eye,
   EyeOff,
   Download,
+  PenLine,
 } from "lucide-react";
 import type { ClipboardEntry } from "../../shared/types";
 import { api } from "../../shared/ipc";
@@ -49,6 +50,11 @@ export default function DetailPane({ entry, onClose, onChanged, onDelete }: Prop
   const [revealed, setRevealed] = useState(false);
   const [richPreview, setRichPreview] = useState(true);
   const [myDeviceId, setMyDeviceId] = useState("");
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+
+  const EDITABLE_TYPES = ["text", "link", "code", "rich_text"];
+  const canEdit = entry !== null && EDITABLE_TYPES.includes(entry.content_type);
 
   useEffect(() => {
     api.getSettings().then((s) => {
@@ -62,6 +68,7 @@ export default function DetailPane({ entry, onClose, onChanged, onDelete }: Prop
       setTags(entry.tags);
       setNote(entry.note);
       setRevealed(false);
+      setEditing(false);
     }
   }, [entry]);
 
@@ -96,6 +103,19 @@ export default function DetailPane({ entry, onClose, onChanged, onDelete }: Prop
 
   const saveNote = () => {
     api.updateNote(entry.id, note.trim()).then(onChanged);
+  };
+
+  const startEdit = () => {
+    setDraft(entry.content);
+    setEditing(true);
+  };
+
+  const saveEdit = async () => {
+    const text = draft.trim();
+    if (!text) return;
+    await api.updateContent(entry.id, text);
+    setEditing(false);
+    onChanged();
   };
 
   const saveImage = async () => {
@@ -158,7 +178,24 @@ export default function DetailPane({ entry, onClose, onChanged, onDelete }: Prop
       </div>
 
       <div className="detail-pane__content">
-        {hidden ? (
+        {editing ? (
+          <div className="detail-edit">
+            <textarea
+              rows={8}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              placeholder={tr("entry.textPlaceholder")}
+            />
+            <div className="detail-edit__actions">
+              <button className="btn" onClick={saveEdit}>
+                <PenLine size={15} /> {tr("detail.save")}
+              </button>
+              <button className="btn" onClick={() => setEditing(false)}>
+                {tr("detail.cancel")}
+              </button>
+            </div>
+          </div>
+        ) : hidden ? (
           <div className="detail-sensitive">
             <EyeOff size={20} />
             <span>{tr("state.hiddenSensitive")}</span>
@@ -231,6 +268,11 @@ export default function DetailPane({ entry, onClose, onChanged, onDelete }: Prop
         <button className="btn" onClick={() => api.copyToClipboard(entry.id, false).then(onChanged)}>
           <Copy size={15} /> {tr("action.copy")}
         </button>
+        {canEdit && !editing && (
+          <button className="btn" onClick={startEdit}>
+            <PenLine size={15} /> {tr("detail.edit")}
+          </button>
+        )}
         {entry.content_type === "image" && (
           <button className="btn" onClick={saveImage}>
             <Download size={15} /> {tr("action.saveAs")}

@@ -41,7 +41,7 @@ fn copy_only(app: &AppHandle) {
     let _ = commands::copy_latest_to_clipboard(&state);
 }
 
-/// 绑定单个快捷键；字符串解析失败则跳过，不影响其他热键。
+/// 绑定单个快捷键；字符串解析失败或被占用时返回 false，不影响其他热键。
 fn bind<F: Fn(&AppHandle) + Send + Sync + 'static>(
     app: &AppHandle,
     accel: &str,
@@ -61,18 +61,36 @@ fn bind<F: Fn(&AppHandle) + Send + Sync + 'static>(
 }
 
 /// 按当前设置重新注册全部全局热键；先注销旧的，避免重复回调。
+/// 收集注册失败（解析失败或被其他程序占用）的字段名，广播给前端。
 pub fn register_all(app: &AppHandle) {
     let _ = app.global_shortcut().unregister_all();
     let settings = app.state::<Arc<AppState>>().inner().settings.lock().unwrap().clone();
+    let mut failed: Vec<String> = Vec::new();
 
-    bind(app, &settings.hotkey, |app| toggle_main(app));
-    bind(app, &settings.sequential_hotkey, |app| trigger_paste(app, false));
-    bind(app, &settings.plain_paste_hotkey, |app| trigger_paste(app, true));
-    bind(app, &settings.search_hotkey, |app| focus_search(app));
-    if !settings.copy_only_hotkey.trim().is_empty() {
-        bind(app, &settings.copy_only_hotkey, |app| copy_only(app));
+    if !settings.hotkey.trim().is_empty() && !bind(app, &settings.hotkey, |a| toggle_main(a)) {
+        failed.push("hotkey".into());
+    }
+    if !settings.sequential_hotkey.trim().is_empty()
+        && !bind(app, &settings.sequential_hotkey, |a| trigger_paste(a, false))
+    {
+        failed.push("sequential_hotkey".into());
+    }
+    if !settings.plain_paste_hotkey.trim().is_empty()
+        && !bind(app, &settings.plain_paste_hotkey, |a| trigger_paste(a, true))
+    {
+        failed.push("plain_paste_hotkey".into());
+    }
+    if !settings.search_hotkey.trim().is_empty() && !bind(app, &settings.search_hotkey, |a| focus_search(a)) {
+        failed.push("search_hotkey".into());
+    }
+    if !settings.copy_only_hotkey.trim().is_empty()
+        && !bind(app, &settings.copy_only_hotkey, |a| copy_only(a))
+    {
+        failed.push("copy_only_hotkey".into());
     }
     if settings.takeover_win_v {
-        bind(app, "Meta+V", |app| focus_search(app));
+        let _ = bind(app, "Meta+V", |a| focus_search(a));
     }
+
+    let _ = app.emit("hotkey-failed", failed);
 }

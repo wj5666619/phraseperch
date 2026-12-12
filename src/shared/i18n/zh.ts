@@ -60,6 +60,10 @@ export const zhDict: Record<string, string> = {
   "action.add": "添加",
   "action.addPolicy": "新增策略",
   "action.chooseImage": "选择图片",
+  "action.rename": "重命名",
+  "action.newTag": "新建标签",
+  "action.addEntry": "新增条目",
+  "action.reveal": "定位文件",
 
   // 视图状态
   "state.loading": "加载中…",
@@ -98,6 +102,13 @@ export const zhDict: Record<string, string> = {
   "batch.selected": "已选 {n} 条",
   "batch.selectAll": "全选",
   "batch.deleteSelected": "删除所选",
+  "batch.saveSelected": "另存所选",
+
+  // 标签
+  "tag.newPlaceholder": "输入标签名…",
+  "tag.renamePlaceholder": "输入新名称…",
+  "tag.emptyName": "标签名不能为空",
+  "tag.duplicate": "该标签已存在",
 
   // 详情
   "detail.addTagPlaceholder": "添加标签…",
@@ -105,6 +116,12 @@ export const zhDict: Record<string, string> = {
   "detail.notePlaceholder": "写点备注…",
   "detail.plainTitle": "仅复制纯文本内容",
   "detail.externalTitle": "用系统默认应用打开（文本编辑保存后自动回写）",
+  "detail.edit": "编辑正文",
+  "detail.save": "保存",
+  "detail.cancel": "取消",
+  "entry.textPlaceholder": "输入要保存的文本…",
+  "toast.savedBatch": "已另存 {n} 个文件",
+  "toast.entryAdded": "已新增条目",
 
   // 抽屉
   "drawer.settings": "设置",
@@ -375,6 +392,7 @@ export const zhDict: Record<string, string> = {
   "settings.hotkeyRecording": "按下组合键…",
   "settings.hotkeyErrorModifier": "快捷键需要至少一个修饰键（Ctrl / Alt / Shift / Meta）",
   "settings.hotkeyConflict": "与「{name}」之外的快捷键冲突",
+  "settings.hotkeyFailed": "注册失败，可能已被其他程序占用",
   "settings.hk.hotkey": "唤起主窗口",
   "settings.hk.sequential": "顺序粘贴",
   "settings.hk.plain": "纯文本粘贴",

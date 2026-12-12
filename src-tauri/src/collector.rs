@@ -20,7 +20,7 @@ pub fn spawn_collector(app: AppHandle, state: Arc<AppState>) {
 
 const MEMORY_MAX: usize = 200;
 
-fn push_entry(app: &AppHandle, state: &Arc<AppState>, mut entry: ClipboardEntry) {
+pub(crate) fn push_entry(app: &AppHandle, state: &Arc<AppState>, mut entry: ClipboardEntry) {
     let s = state.settings.lock().unwrap().clone();
 
     // 来源设备标记：本机采集条目写入本机设备标识；跨端并入不经此入口

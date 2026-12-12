@@ -200,6 +200,9 @@ pub struct Settings {
     /// 标签名（小写）→ 覆盖配色 hex；缺省时按哈希自动配色
     #[serde(default)]
     pub tag_colors: std::collections::HashMap<String, String>,
+    /// 独立标签名表（可在未选中条目时新建；条目挂载时去重合并）
+    #[serde(default)]
+    pub tag_names: Vec<String>,
     /// 复制/粘贴成功时播放短提示音
     #[serde(default = "default_true")]
     pub sound_feedback: bool,
@@ -540,6 +543,7 @@ impl Default for Settings {
             ignore_apps: Vec::new(),
             app_cleanup_policies: Vec::new(),
             tag_colors: std::collections::HashMap::new(),
+            tag_names: Vec::new(),
             sound_feedback: true,
             sound_paste: true,
             sound_volume: default_sound_volume(),

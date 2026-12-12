@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Pencil, Plus, X } from "lucide-react";
 import { api } from "../../shared/ipc";
 import type { ClipboardEntry, Settings } from "../../shared/types";
 import { TAG_PALETTE, tagColor, tagStyle, setTagOverrides } from "../../shared/tagColor";
@@ -16,6 +17,10 @@ export default function TagManager({ entries, activeTag, onSelectTag, onChanged 
   const [tags, setTags] = useState<string[]>([]);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [paletteOpen, setPaletteOpen] = useState<string | null>(null);
+  const [newName, setNewName] = useState("");
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState("");
+  const [error, setError] = useState("");
 
   const refresh = async () => setTags(await api.listTags());
   useEffect(() => {
@@ -49,18 +54,73 @@ export default function TagManager({ entries, activeTag, onSelectTag, onChanged 
     setPaletteOpen(null);
   };
 
+  const commitCreate = async () => {
+    const name = newName.trim();
+    if (!name) {
+      setError(tr("tag.emptyName"));
+      return;
+    }
+    if (tags.includes(name)) {
+      setError(tr("tag.duplicate"));
+      return;
+    }
+    await api.addTag(name);
+    setNewName("");
+    setError("");
+    refresh();
+    onChanged();
+  };
+
+  const startRename = (tag: string) => {
+    setRenaming(tag);
+    setRenameValue(tag);
+    setError("");
+  };
+
+  const commitRename = async (old: string) => {
+    const next = renameValue.trim();
+    if (!next) {
+      setError(tr("tag.emptyName"));
+      return;
+    }
+    if (next !== old && tags.includes(next)) {
+      setError(tr("tag.duplicate"));
+      return;
+    }
+    await api.renameTag(old, next);
+    setRenaming(null);
+    setError("");
+    refresh();
+    onChanged();
+  };
+
   const remove = async (tag: string) => {
     await api.removeTag(tag);
     refresh();
     onChanged();
   };
 
-  if (tags.length === 0) {
-    return <div className="panel-empty">{tr("state.emptyTags")}</div>;
-  }
-
   return (
     <div className="tag-manager">
+      <div className="tag-manager__new">
+        <input
+          value={newName}
+          placeholder={tr("tag.newPlaceholder")}
+          onChange={(e) => setNewName(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") commitCreate();
+          }}
+        />
+        <button className="btn" onClick={commitCreate}>
+          <Plus size={14} /> {tr("action.newTag")}
+        </button>
+      </div>
+      {error && <div className="tag-manager__error">{error}</div>}
+
+      {tags.length === 0 && !error && (
+        <div className="panel-empty">{tr("state.emptyTags")}</div>
+      )}
+
       {tags.map((t) => (
         <div key={t}>
           <div
@@ -76,10 +136,34 @@ export default function TagManager({ entries, activeTag, onSelectTag, onChanged 
                 setPaletteOpen(paletteOpen === t ? null : t);
               }}
             />
-            <span className="tag-chip" style={tagStyle(t)}>
-              {t}
-            </span>
+            {renaming === t ? (
+              <input
+                autoFocus
+                className="tag-rename__input"
+                value={renameValue}
+                onChange={(e) => setRenameValue(e.target.value)}
+                onClick={(e) => e.stopPropagation()}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") commitRename(t);
+                  if (e.key === "Escape") setRenaming(null);
+                }}
+              />
+            ) : (
+              <span className="tag-chip" style={tagStyle(t)}>
+                {t}
+              </span>
+            )}
             <span className="tag-manager__count">{countOf(t)}</span>
+            <button
+              className="icon-btn"
+              title={tr("action.rename")}
+              onClick={(e) => {
+                e.stopPropagation();
+                startRename(t);
+              }}
+            >
+              <Pencil size={13} />
+            </button>
             <button
               className="icon-btn"
               onClick={(e) => {
@@ -87,7 +171,7 @@ export default function TagManager({ entries, activeTag, onSelectTag, onChanged 
                 remove(t);
               }}
             >
-              ×
+              <X size={14} />
             </button>
           </div>
           {paletteOpen === t && (

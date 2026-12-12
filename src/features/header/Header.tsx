@@ -1,4 +1,4 @@
-import { Search, Settings, Star, Clock, Tag, Pin } from "lucide-react";
+import { Search, Settings, Star, Clock, Tag, Pin, Plus } from "lucide-react";
 import { useT } from "../../shared/i18n";
 
 export type ViewMode = "all" | "favorites" | "tags";
@@ -19,6 +19,7 @@ interface Props {
   showTagManager: boolean;
   onOpenSticker: () => void;
   onOpenSettings: () => void;
+  onAddEntry: () => void;
 }
 
 const TYPE_FILTERS = [
@@ -56,6 +57,7 @@ export default function Header({
   showTagManager,
   onOpenSticker,
   onOpenSettings,
+  onAddEntry,
 }: Props) {
   const t = useT();
   return (
@@ -80,6 +82,9 @@ export default function Header({
           </div>
         )}
         <div className="app-header__actions">
+          <button className="icon-btn" title={t("action.addEntry")} onClick={onAddEntry}>
+            <Plus size={18} />
+          </button>
           <button className="icon-btn" title={t("drawer.sticker")} onClick={onOpenSticker}>
             <Pin size={18} />
           </button>

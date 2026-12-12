@@ -267,6 +267,29 @@ pub fn update_tags(conn: &Connection, id: i64, tags: &[String]) -> Result<()> {
     Ok(())
 }
 
+/// 全局重命名标签：把所有条目里的旧标签替换为新标签，重复标签去重合并。
+pub fn rename_tag(conn: &Connection, old: &str, new: &str) -> Result<()> {
+    let mut stmt = conn.prepare("SELECT id, tags FROM entries")?;
+    let rows: Vec<(i64, String)> = stmt
+        .query_map([], |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?)))?
+        .collect::<Result<Vec<_>, _>>()?;
+    for (id, tags_json) in rows {
+        let tags: Vec<String> = serde_json::from_str(&tags_json).unwrap_or_default();
+        if !tags.iter().any(|t| t == old) {
+            continue;
+        }
+        let mut next: Vec<String> = Vec::new();
+        for t in tags {
+            let push = if t == old { new } else { &t };
+            if !next.contains(&push.to_string()) {
+                next.push(push.to_string());
+            }
+        }
+        update_tags(conn, id, &next)?;
+    }
+    Ok(())
+}
+
 pub fn update_note(conn: &Connection, id: i64, note: &str) -> Result<()> {
     conn.execute(
         "UPDATE entries SET note = ?1 WHERE id = ?2",

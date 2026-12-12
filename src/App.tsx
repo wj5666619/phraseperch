@@ -13,9 +13,11 @@ import {
   ArrowUp,
   ArrowDown,
   StickyNote,
+  FolderOpen,
 } from "lucide-react";
 import { listen } from "@tauri-apps/api/event";
 import { convertFileSrc } from "@tauri-apps/api/core";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
 import {
   getCurrentWindow,
@@ -37,6 +39,7 @@ import { playTick } from "./shared/sound";
 import { accentVars } from "./shared/utils/palette";
 import ContextMenu, { type MenuItem } from "./shared/components/ContextMenu";
 import ConfirmDialog from "./shared/components/ConfirmDialog";
+import TextInputDialog from "./shared/components/TextInputDialog";
 import type { ClipboardEntry, Settings } from "./shared/types";
 import { I18nProvider, normalizeLang, useT, type Lang } from "./shared/i18n";
 
@@ -71,6 +74,7 @@ function MainApp() {
   const [selected, setSelected] = useState<ClipboardEntry | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [drawer, setDrawer] = useState<DrawerPanel>(null);
+  const [addOpen, setAddOpen] = useState(false);
   const [toast, setToast] = useState("");
   const [menu, setMenu] = useState<{
     entry: ClipboardEntry;
@@ -301,6 +305,13 @@ function MainApp() {
     setTimeout(() => setToast(""), 1500);
   };
 
+  const confirmAddEntry = async (text: string) => {
+    await api.addManualEntry(text);
+    setAddOpen(false);
+    showToast(t("toast.entryAdded"));
+    reload();
+  };
+
   // 复制/粘贴后收起面板；开启「钉住面板」则保持驻留不收起。
   const maybeHidePanel = async () => {
     if (settings?.keep_panel_open) return;
@@ -455,6 +466,14 @@ function MainApp() {
     });
   };
 
+  const doBatchSave = async () => {
+    const dir = await openDialog({ directory: true });
+    if (typeof dir !== "string" || !dir) return;
+    const ids = [...selectedIds].sort((a, b) => a - b);
+    const n = await api.saveEntriesBatch(ids, dir);
+    showToast(t("toast.savedBatch").replace("{n}", String(n)));
+  };
+
   const enqueue = async (entry: ClipboardEntry) => {
     if (queueIds.has(entry.id)) {
       await api.queueRemove(entry.id);
@@ -578,6 +597,16 @@ function MainApp() {
         icon: <ExternalLink size={14} />,
         onClick: () => api.openExternal(entry.id),
       },
+      ...(entry.content_type === "file" || entry.content_type === "video"
+        ? [
+            {
+              key: "reveal",
+              label: t("action.reveal"),
+              icon: <FolderOpen size={14} />,
+              onClick: () => api.revealFile(entry.id),
+            },
+          ]
+        : []),
       ...(entry.content_type === "image"
         ? [
             {
@@ -711,6 +740,7 @@ function MainApp() {
         showTagManager={settings?.tag_manager_enabled ?? true}
         onOpenSticker={() => openDrawer("sticker")}
         onOpenSettings={() => openDrawer("settings")}
+        onAddEntry={() => setAddOpen(true)}
       />
 
       <div className="app-body">
@@ -723,6 +753,9 @@ function MainApp() {
               <div className="batch-bar__actions">
                 <button className="btn" onClick={selectAllFiltered}>
                   {t("batch.selectAll")}
+                </button>
+                <button className="btn" onClick={doBatchSave}>
+                  <FolderOpen size={15} /> {t("batch.saveSelected")}
                 </button>
                 <button className="btn" onClick={clearSelection}>
                   {t("action.cancel")}
@@ -897,6 +930,15 @@ function MainApp() {
           setConfirm(null);
         }}
         onCancel={() => setConfirm(null)}
+      />
+
+      <TextInputDialog
+        open={addOpen}
+        title={t("action.addEntry")}
+        placeholder={t("entry.textPlaceholder")}
+        confirmText={t("action.add")}
+        onConfirm={confirmAddEntry}
+        onCancel={() => setAddOpen(false)}
       />
 
       {toast && <div className="toast">{toast}</div>}

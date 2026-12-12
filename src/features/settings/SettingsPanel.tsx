@@ -249,6 +249,7 @@ export default function SettingsPanel({
   const [settings, setSettings] = useState<Settings | null>(null);
   const [recording, setRecording] = useState<HotkeyField | null>(null);
   const [hotkeyError, setHotkeyError] = useState("");
+  const [failedFields, setFailedFields] = useState<Set<string>>(new Set());
   const [appInput, setAppInput] = useState("");
   const [customInput, setCustomInput] = useState("");
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus | null>(null);
@@ -286,8 +287,12 @@ export default function SettingsPanel({
     const unlisten = listen<MqttStatus>("mqtt-status", (e) =>
       setMqttConnected(e.payload.connected)
     );
+    const unlistenHotkey = listen<string[]>("hotkey-failed", (e) =>
+      setFailedFields(new Set(e.payload))
+    );
     return () => {
       unlisten.then((fn) => fn());
+      unlistenHotkey.then((fn) => fn());
     };
   }, []);
 
@@ -1367,12 +1372,17 @@ export default function SettingsPanel({
       <Group title={t("settings.group.hotkey")}>
         {HOTKEY_FIELDS.map((f) => (
           <Row key={f.key} label={t(f.labelKey)}>
-            <HotkeyRecorder
-              value={settings[f.key]}
-              recording={recording === f.key}
-              onStart={() => startRecord(f.key)}
-              onCapture={capture(f.key)}
-            />
+            <div className="hotkey-row">
+              <HotkeyRecorder
+                value={settings[f.key]}
+                recording={recording === f.key}
+                onStart={() => startRecord(f.key)}
+                onCapture={capture(f.key)}
+              />
+              {failedFields.has(f.key) && (
+                <div className="hotkey-error">{t("settings.hotkeyFailed")}</div>
+              )}
+            </div>
           </Row>
         ))}
         <Row label={t("settings.takeoverWinV")} desc={t("settings.takeoverWinV.desc")}>

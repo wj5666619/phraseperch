@@ -46,11 +46,29 @@ export const api = {
   updateTags(id: number, tags: string[]): Promise<void> {
     return invoke("update_tags", { id, tags });
   },
+  renameTag(oldTag: string, newTag: string): Promise<void> {
+    return invoke("rename_tag", { old: oldTag, new: newTag });
+  },
+  updateContent(id: number, content: string): Promise<void> {
+    return invoke("update_content", { id, content });
+  },
+  addManualEntry(text: string): Promise<void> {
+    return invoke("add_manual_entry", { text });
+  },
+  saveEntriesBatch(ids: number[], dir: string): Promise<number> {
+    return invoke("save_entries_batch", { ids, dir });
+  },
+  revealFile(id: number): Promise<void> {
+    return invoke("reveal_file", { id });
+  },
   updateNote(id: number, note: string): Promise<void> {
     return invoke("update_note", { id, note });
   },
   listTags(): Promise<string[]> {
     return invoke("list_tags");
+  },
+  addTag(name: string): Promise<void> {
+    return invoke("add_tag", { name });
   },
   removeTag(tag: string): Promise<void> {
     return invoke("remove_tag", { tag });
