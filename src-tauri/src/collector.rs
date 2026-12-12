@@ -17,7 +17,44 @@ pub fn spawn_collector(app: AppHandle, state: Arc<AppState>) {
     });
 }
 
+const MEMORY_MAX: usize = 200;
+
 fn push_entry(app: &AppHandle, state: &Arc<AppState>, mut entry: ClipboardEntry) {
+    let s = state.settings.lock().unwrap().clone();
+
+    // 持久化关闭：新条目仅驻留会话内存，不落盘。
+    if !s.persistent {
+        let dup = {
+            let mem = state.memory_entries.lock().unwrap();
+            mem.iter()
+                .any(|e| e.content_type == entry.content_type && e.content == entry.content)
+        };
+        if dup {
+            return;
+        }
+        {
+            let mut mem = state.memory_entries.lock().unwrap();
+            entry.id = -((mem.len() + 1) as i64);
+            mem.insert(0, entry.clone());
+            if mem.len() > MEMORY_MAX {
+                mem.pop();
+            }
+        }
+        if s.sequential_mode {
+            {
+                let mut queue = state.queue.lock().unwrap();
+                if !queue.iter().any(|x| x.id == entry.id) {
+                    queue.push(entry.clone());
+                }
+            }
+            let snapshot = state.queue.lock().unwrap().clone();
+            let _ = app.emit("queue-changed", &snapshot);
+        }
+        let _ = app.emit("entry-added", &entry);
+        crate::mqtt::publish_notice(state);
+        return;
+    }
+
     let conn = state.db.lock().unwrap();
 
     // 数据库查重，避免重启后重复入库相同文本

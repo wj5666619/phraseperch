@@ -178,6 +178,8 @@ export const zhDict: Record<string, string> = {
   "settings.tagManager.desc": "在头部显示标签分组管理入口",
   "settings.takeoverWinV": "接管 Win+V",
   "settings.takeoverWinV.desc": "用 Win+V 呼出本应用，覆盖系统剪贴板历史",
+  "settings.persistent": "持久化历史记录",
+  "settings.persistent.desc": "关闭后新复制的条目仅保存在本次会话内存，退出即清空，不写入磁盘",
   "settings.limitEnabled": "限制记录条数",
   "settings.limitEnabled.desc": "条目总数超过上限时自动清理最早的非置顶记录",
   "settings.limitCount": "条数上限",

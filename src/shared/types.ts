@@ -39,6 +39,7 @@ export interface Settings {
   plain_paste_hotkey: string;
   search_hotkey: string;
   deduplicate: boolean;
+  persistent: boolean;
   persistent_limit_enabled: boolean;
   persistent_limit: number;
   capture_files: boolean;

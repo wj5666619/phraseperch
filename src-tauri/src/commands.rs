@@ -14,6 +14,79 @@ fn lock_db(state: &Arc<AppState>) -> MutexGuard<'_, Connection> {
     state.db.lock().unwrap()
 }
 
+/// 按 id 查会话内存条目（未持久化条目 id 为负数）。
+fn find_memory(state: &Arc<AppState>, id: i64) -> Option<ClipboardEntry> {
+    state
+        .memory_entries
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|e| e.id == id)
+        .cloned()
+}
+
+/// 内存条目是否命中列表过滤条件。
+fn memory_match(
+    e: &ClipboardEntry,
+    search: Option<&str>,
+    type_filter: Option<&str>,
+    tag: Option<&str>,
+    favorites_only: bool,
+    source_app: Option<&str>,
+    start_ts: Option<i64>,
+    end_ts: Option<i64>,
+) -> bool {
+    if favorites_only && !e.is_favorite {
+        return false;
+    }
+    if let Some(t) = type_filter.filter(|s| !s.is_empty()) {
+        if e.content_type != t {
+            return false;
+        }
+    }
+    if let Some(q) = search.filter(|s| !s.trim().is_empty()) {
+        if !e.content.contains(q) && !e.source_app.contains(q) && !e.tags.join(",").contains(q) {
+            return false;
+        }
+    }
+    if let Some(tg) = tag.filter(|s| !s.is_empty()) {
+        if !e.tags.iter().any(|x| x == tg) {
+            return false;
+        }
+    }
+    if let Some(a) = source_app.filter(|s| !s.is_empty()) {
+        if e.source_app != a {
+            return false;
+        }
+    }
+    if let Some(s) = start_ts {
+        if e.timestamp < s {
+            return false;
+        }
+    }
+    if let Some(en) = end_ts {
+        if e.timestamp >= en {
+            return false;
+        }
+    }
+    true
+}
+
+fn compare_entries(a: &ClipboardEntry, b: &ClipboardEntry, desc: bool) -> std::cmp::Ordering {
+    let pinned = b.is_pinned.cmp(&a.is_pinned);
+    if pinned != std::cmp::Ordering::Equal {
+        return pinned;
+    }
+    let av = if a.is_pinned { a.pinned_order } else { a.sort_at };
+    let bv = if b.is_pinned { b.pinned_order } else { b.sort_at };
+    let ord = av.cmp(&bv);
+    if desc {
+        ord.reverse()
+    } else {
+        ord
+    }
+}
+
 /// 填充瞬态字段 file_preview_exists：file 条目逐行检查路径是否至少一个存在；
 /// image 条目检查落盘图片是否仍存在；其余类型恒为存在。同时解析来源 exe 图标缓存。
 fn fill_existence(entry: &mut ClipboardEntry, data_dir: &std::path::Path) {
@@ -67,10 +140,37 @@ pub fn list_entries(
         start_ts,
         end_ts,
         sort_desc.unwrap_or(true),
-        limit.unwrap_or(200),
-        offset.unwrap_or(0),
+        100_000,
+        0,
     )
     .map_err(|e| e.to_string())?;
+
+    // 叠加会话内存条目（持久化关闭时不落盘）
+    let fav = favorites_only.unwrap_or(false);
+    {
+        let mem = state.memory_entries.lock().unwrap();
+        for e in mem.iter() {
+            if memory_match(
+                e,
+                search.as_deref(),
+                type_filter.as_deref(),
+                tag.as_deref(),
+                fav,
+                source_app.as_deref(),
+                start_ts,
+                end_ts,
+            ) {
+                out.push(e.clone());
+            }
+        }
+    }
+
+    let sort_desc = sort_desc.unwrap_or(true);
+    out.sort_by(|a, b| compare_entries(a, b, sort_desc));
+    let limit = limit.unwrap_or(200) as usize;
+    let offset = offset.unwrap_or(0) as usize;
+    out = out.into_iter().skip(offset).take(limit).collect();
+
     out.iter_mut()
         .for_each(|e| fill_existence(e, &state.data_dir));
     Ok(out)
@@ -78,6 +178,9 @@ pub fn list_entries(
 
 #[tauri::command]
 pub fn get_entry(state: AppStateState, id: i64) -> Result<Option<ClipboardEntry>, String> {
+    if let Some(m) = find_memory(state.inner(), id) {
+        return Ok(Some(m));
+    }
     let conn = lock_db(&state);
     let mut entry = db::get_entry(&conn, id).map_err(|e| e.to_string())?;
     if let Some(e) = entry.as_mut() {
@@ -88,6 +191,22 @@ pub fn get_entry(state: AppStateState, id: i64) -> Result<Option<ClipboardEntry>
 
 #[tauri::command]
 pub fn delete_entry(state: AppStateState, id: i64) -> Result<(), String> {
+    if find_memory(state.inner(), id).is_some() {
+        let mut mem = state.memory_entries.lock().unwrap();
+        if let Some(idx) = mem.iter().position(|e| e.id == id) {
+            let e = mem.remove(idx);
+            if e.content_type == "image" {
+                let _ = std::fs::remove_file(&e.content);
+                if let Some(thumb) = e.thumbnail {
+                    let _ = std::fs::remove_file(thumb);
+                }
+            }
+        }
+        drop(mem);
+        crate::external::cancel_watch(state.inner(), id);
+        crate::sticker::prune_geometry(&state.data_dir, id);
+        return Ok(());
+    }
     let entry = {
         let conn = lock_db(&state);
         db::get_entry(&conn, id).map_err(|e| e.to_string())?
@@ -134,6 +253,22 @@ pub fn clear_history(state: AppStateState, keep_pinned: Option<bool>) -> Result<
         let conn = lock_db(&state);
         db::clear_history(&conn, keep_pinned).map_err(|e| e.to_string())?;
     }
+    // 会话内存条目同步清理（保留置顶）
+    {
+        let mut mem = state.memory_entries.lock().unwrap();
+        let mut kept = Vec::new();
+        for e in mem.drain(..) {
+            if keep_pinned && e.is_pinned {
+                kept.push(e);
+            } else if e.content_type == "image" {
+                let _ = std::fs::remove_file(&e.content);
+                if let Some(thumb) = e.thumbnail {
+                    let _ = std::fs::remove_file(thumb);
+                }
+            }
+        }
+        *mem = kept;
+    }
     for path in images {
         let _ = std::fs::remove_file(path);
     }
@@ -144,12 +279,26 @@ pub fn clear_history(state: AppStateState, keep_pinned: Option<bool>) -> Result<
 
 #[tauri::command]
 pub fn toggle_pin(state: AppStateState, id: i64) -> Result<bool, String> {
+    {
+        let mut mem = state.memory_entries.lock().unwrap();
+        if let Some(e) = mem.iter_mut().find(|x| x.id == id) {
+            e.is_pinned = !e.is_pinned;
+            return Ok(e.is_pinned);
+        }
+    }
     let conn = lock_db(&state);
     db::toggle_pin(&conn, id).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 pub fn toggle_favorite(state: AppStateState, id: i64) -> Result<bool, String> {
+    {
+        let mut mem = state.memory_entries.lock().unwrap();
+        if let Some(e) = mem.iter_mut().find(|x| x.id == id) {
+            e.is_favorite = !e.is_favorite;
+            return Ok(e.is_favorite);
+        }
+    }
     let conn = lock_db(&state);
     db::toggle_favorite(&conn, id).map_err(|e| e.to_string())
 }
@@ -165,12 +314,26 @@ pub fn update_pinned_order(
 
 #[tauri::command]
 pub fn update_tags(state: AppStateState, id: i64, tags: Vec<String>) -> Result<(), String> {
+    {
+        let mut mem = state.memory_entries.lock().unwrap();
+        if let Some(e) = mem.iter_mut().find(|x| x.id == id) {
+            e.tags = tags;
+            return Ok(());
+        }
+    }
     let conn = lock_db(&state);
     db::update_tags(&conn, id, &tags).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 pub fn update_note(state: AppStateState, id: i64, note: String) -> Result<(), String> {
+    {
+        let mut mem = state.memory_entries.lock().unwrap();
+        if let Some(e) = mem.iter_mut().find(|x| x.id == id) {
+            e.note = note;
+            return Ok(());
+        }
+    }
     let conn = lock_db(&state);
     db::update_note(&conn, id, &note).map_err(|e| e.to_string())
 }
@@ -210,6 +373,13 @@ pub fn list_tags(state: AppStateState) -> Result<Vec<String>, String> {
         for t in tags {
             if !set.contains(&t) {
                 set.push(t);
+            }
+        }
+    }
+    for e in state.memory_entries.lock().unwrap().iter() {
+        for t in &e.tags {
+            if !set.contains(t) {
+                set.push(t.clone());
             }
         }
     }
@@ -304,11 +474,13 @@ fn write_entry_to_clipboard(
     id: i64,
     plain: bool,
 ) -> Result<ClipboardEntry, String> {
-    let entry = {
-        let conn = lock_db(state);
-        db::get_entry(&conn, id).map_err(|e| e.to_string())?
-    }
-    .ok_or("条目不存在")?;
+    let entry = match find_memory(state, id) {
+        Some(m) => m,
+        None => {
+            let conn = lock_db(state);
+            db::get_entry(&conn, id).map_err(|e| e.to_string())?.ok_or("条目不存在")?
+        }
+    };
 
     let mut clipboard = Clipboard::new().map_err(|e| e.to_string())?;
     match entry.content_type.as_str() {
@@ -357,7 +529,20 @@ fn write_entry_to_clipboard(
     let now = models::now_millis();
     let move_top = state.settings.lock().unwrap().move_to_top_after_paste;
     let delete_after = state.settings.lock().unwrap().delete_after_paste;
-    {
+    if find_memory(state, id).is_some() {
+        let mut mem = state.memory_entries.lock().unwrap();
+        if let Some(idx) = mem.iter().position(|x| x.id == id) {
+            if delete_after {
+                mem.remove(idx);
+            } else {
+                let e = &mut mem[idx];
+                e.last_used_at = now;
+                if move_top {
+                    e.sort_at = now;
+                }
+            }
+        }
+    } else {
         let conn = lock_db(state);
         db::mark_used(&conn, id, move_top, now).map_err(|e| e.to_string())?;
         if delete_after {
@@ -424,11 +609,13 @@ pub fn queue_add(
     state: AppStateState,
     id: i64,
 ) -> Result<usize, String> {
-    let entry = {
-        let conn = lock_db(&state);
-        db::get_entry(&conn, id).map_err(|e| e.to_string())?
-    }
-    .ok_or("条目不存在")?;
+    let entry = match find_memory(state.inner(), id) {
+        Some(m) => m,
+        None => {
+            let conn = lock_db(&state);
+            db::get_entry(&conn, id).map_err(|e| e.to_string())?.ok_or("条目不存在")?
+        }
+    };
     let mut q = state.queue.lock().unwrap();
     let was_empty = q.is_empty();
     if !q.iter().any(|x| x.id == entry.id) {
@@ -504,11 +691,13 @@ pub fn open_external(
 ) -> Result<(), String> {
     use tauri_plugin_opener::OpenerExt;
 
-    let entry = {
-        let conn = lock_db(&state);
-        db::get_entry(&conn, id).map_err(|e| e.to_string())?
-    }
-    .ok_or("条目不存在")?;
+    let entry = match find_memory(state.inner(), id) {
+        Some(m) => m,
+        None => {
+            let conn = lock_db(&state);
+            db::get_entry(&conn, id).map_err(|e| e.to_string())?.ok_or("条目不存在")?
+        }
+    };
 
     // 按内容类型查找绑定的自定义程序；code 回退 text
     let settings = state.settings.lock().unwrap().clone();

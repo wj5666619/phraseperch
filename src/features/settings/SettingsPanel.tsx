@@ -878,6 +878,12 @@ export default function SettingsPanel({
             onClick={() => update("tag_manager_enabled", !settings.tag_manager_enabled)}
           />
         </Row>
+        <Row label={t("settings.persistent")} desc={t("settings.persistent.desc")}>
+          <button
+            className={`switch ${settings.persistent ? "on" : ""}`}
+            onClick={() => update("persistent", !settings.persistent)}
+          />
+        </Row>
         <Row label={t("settings.limitEnabled")} desc={t("settings.limitEnabled.desc")}>
           <button
             className={`switch ${settings.persistent_limit_enabled ? "on" : ""}`}

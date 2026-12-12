@@ -178,6 +178,8 @@ export const enDict: Record<string, string> = {
   "settings.tagManager.desc": "Show the tag grouping entry in the header",
   "settings.takeoverWinV": "Take over Win+V",
   "settings.takeoverWinV.desc": "Open PhrasePerch with Win+V instead of the system clipboard history",
+  "settings.persistent": "Persist history",
+  "settings.persistent.desc": "When off, newly copied clips stay in session memory only and are cleared on exit, not written to disk",
   "settings.limitEnabled": "Limit clip count",
   "settings.limitEnabled.desc": "Auto-prune oldest unpinned clips above the limit",
   "settings.limitCount": "Max clips",

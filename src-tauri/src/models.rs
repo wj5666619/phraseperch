@@ -99,6 +99,8 @@ pub struct Settings {
     pub search_hotkey: String,
     #[serde(default = "default_true")]
     pub deduplicate: bool,
+    #[serde(default = "default_true")]
+    pub persistent: bool,
     #[serde(default)]
     pub persistent_limit_enabled: bool,
     #[serde(default = "default_limit")]
@@ -472,6 +474,7 @@ impl Default for Settings {
             plain_paste_hotkey: default_plain_hotkey(),
             search_hotkey: default_search_hotkey(),
             deduplicate: true,
+            persistent: true,
             persistent_limit_enabled: false,
             persistent_limit: default_limit(),
             capture_files: true,
