@@ -384,6 +384,8 @@ export const zhDict: Record<string, string> = {
   "settings.skin.retro": "复古暖棕",
   "settings.skin.terminal": "终端墨绿",
   "settings.skin.ink": "水墨灰黑",
+  "settings.skin.sakura": "樱花粉",
+  "settings.skin.receipt": "票据米白",
 
   // ===== 历史导入 =====
   "import.title": "历史导入",

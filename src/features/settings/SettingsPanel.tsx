@@ -44,6 +44,8 @@ const SKINS = [
   { value: "retro", labelKey: "settings.skin.retro" },
   { value: "terminal", labelKey: "settings.skin.terminal" },
   { value: "ink", labelKey: "settings.skin.ink" },
+  { value: "sakura", labelKey: "settings.skin.sakura" },
+  { value: "receipt", labelKey: "settings.skin.receipt" },
 ];
 
 const HOTKEY_FIELDS = [

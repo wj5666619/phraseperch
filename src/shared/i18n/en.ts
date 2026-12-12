@@ -384,6 +384,8 @@ export const enDict: Record<string, string> = {
   "settings.skin.retro": "Retro",
   "settings.skin.terminal": "Terminal",
   "settings.skin.ink": "Ink",
+  "settings.skin.sakura": "Sakura",
+  "settings.skin.receipt": "Receipt",
 
   // ===== History import =====
   "import.title": "Import history",

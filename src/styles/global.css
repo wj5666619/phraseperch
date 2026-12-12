@@ -168,6 +168,50 @@ body[data-skin="ink"] {
   --popover-bg: rgba(28, 30, 34, 0.93);
 }
 
+/* ===== 皮肤 · 樱花粉（浅色） ===== */
+body[data-skin="sakura"] {
+  color-scheme: light;
+  --accent: #ec4899;
+  --accent-rgb: 236, 72, 153;
+  --accent-2: #f472b6;
+  --accent-soft: rgba(var(--accent-rgb), 0.16);
+  --bg-window-rgb: 252, 244, 248;
+  --bg-panel: rgba(255, 255, 255, 0.55);
+  --bg-input: rgba(190, 60, 120, 0.07);
+  --bg-element: rgba(255, 255, 255, 0.6);
+  --bg-button: rgba(255, 255, 255, 0.72);
+  --card-selected: rgba(var(--accent-rgb), 0.13);
+  --text-primary: #3a2230;
+  --text-secondary: #7c5a6c;
+  --text-muted: #987a8a;
+  --line-soft: rgba(190, 60, 120, 0.13);
+  --line-strong: rgba(190, 60, 120, 0.24);
+  --glass-border: 1px solid rgba(255, 255, 255, 0.5);
+  --popover-bg: rgba(255, 250, 253, 0.95);
+}
+
+/* ===== 皮肤 · 票据米白（浅色） ===== */
+body[data-skin="receipt"] {
+  color-scheme: light;
+  --accent: #475569;
+  --accent-rgb: 71, 85, 105;
+  --accent-2: #334155;
+  --accent-soft: rgba(var(--accent-rgb), 0.16);
+  --bg-window-rgb: 246, 244, 238;
+  --bg-panel: rgba(255, 255, 255, 0.5);
+  --bg-input: rgba(60, 55, 40, 0.07);
+  --bg-element: rgba(255, 255, 255, 0.55);
+  --bg-button: rgba(255, 255, 255, 0.68);
+  --card-selected: rgba(var(--accent-rgb), 0.13);
+  --text-primary: #2b2924;
+  --text-secondary: #5c574c;
+  --text-muted: #7d776a;
+  --line-soft: rgba(60, 55, 40, 0.13);
+  --line-strong: rgba(60, 55, 40, 0.24);
+  --glass-border: 1px solid rgba(255, 255, 255, 0.5);
+  --popover-bg: rgba(255, 253, 247, 0.95);
+}
+
 /* 背景透明度 --bg-alpha 由内联样式根据设置项写入，范围 0.30–1.00 */
 
 * {
