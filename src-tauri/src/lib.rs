@@ -17,6 +17,7 @@ mod mqtt;
 mod lan;
 mod light;
 mod notify;
+mod preview;
 mod process;
 mod settings;
 mod state;
@@ -70,6 +71,7 @@ pub fn run() {
 
             let autostart_enabled = settings.autostart;
             let start_minimized = settings.start_minimized;
+            let entry_enc = settings.encrypt_enabled;
 
             let state = Arc::new(AppState {
                 db: Mutex::new(conn),
@@ -82,6 +84,9 @@ pub fn run() {
                 secret: Mutex::new(None),
             });
             app.manage(state.clone());
+
+            // 启动时同步条目加密运行时槽：密钥待解锁后载入，条目开关按设置落盘值。
+            crypto::sync_runtime(None, entry_enc);
 
             // 窗口毛玻璃（Mica）
             if let Some(window) = app.get_webview_window("main") {
@@ -176,6 +181,8 @@ pub fn run() {
             lan::lan_send_file,
             lan::lan_devices,
             lan::lan_local_addrs,
+            preview::open_preview,
+            preview::close_preview,
             admin::admin_status,
             admin::restart_as_admin_command,
             clipboard::clipboard_history_command,

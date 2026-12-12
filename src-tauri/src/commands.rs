@@ -763,11 +763,15 @@ fn persist_settings(
     // 落盘副本：启用凭据加密且已解锁时，把明文凭据加密为密文再写盘，内存保留明文。
     let mut disk = settings.clone();
     let key = state.secret.lock().unwrap();
-    if settings.enc_enabled && key.is_some() {
-        crypto::seal_secrets(&mut disk, key.as_ref().unwrap());
+    let key_copy = *key;
+    if settings.enc_enabled && key_copy.is_some() {
+        crypto::seal_secrets(&mut disk, key_copy.as_ref().unwrap());
     }
+    drop(key);
     crate::settings::save(&state.data_dir, &disk)?;
     *state.settings.lock().unwrap() = settings.clone();
+    // 同步条目加密运行时槽（密钥沿用凭据口令派生密钥，未解锁则保持明文容错）。
+    crypto::sync_runtime(key_copy, settings.encrypt_enabled);
     // 同步开机自启注册表项
     let _ = crate::autostart::set_autostart(settings.autostart);
     // 托盘图标显隐

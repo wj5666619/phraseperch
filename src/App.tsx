@@ -775,6 +775,7 @@ function MainApp() {
         showSearch={settings?.show_search ?? true}
         showTagManager={settings?.tag_manager_enabled ?? true}
         onOpenSticker={() => openDrawer("sticker")}
+        onOpenPreview={() => void api.openPreview()}
         onOpenSettings={() => openDrawer("settings")}
         onAddEntry={() => setAddOpen(true)}
       />

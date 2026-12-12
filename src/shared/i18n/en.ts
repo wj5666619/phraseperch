@@ -391,6 +391,8 @@ export const enDict: Record<string, string> = {
 
   "settings.group.security": "Security",
   "settings.encStatus": "Credential encryption",
+  "settings.entryEnc": "Encrypt entries",
+  "settings.entryEnc.desc": "Set and unlock a credential password first; image/file/video paths stay plaintext, search and dedup are limited for encrypted entries",
   "settings.encOn": "Enabled",
   "settings.encOff": "Disabled",
   "settings.encUnlocked": "Unlocked, credentials available",
@@ -479,6 +481,9 @@ export const enDict: Record<string, string> = {
   "sticker.flip": "Flip horizontally",
   "sticker.pin": "Pin on top",
   "sticker.unpin": "Unpin",
+  // ===== Compact preview window =====
+  "preview.title": "Preview",
+  "preview.empty": "No records",
   "sticker.reset": "Reset view",
   "sticker.copied": "Copied to clipboard",
   "sticker.saved": "Image saved",

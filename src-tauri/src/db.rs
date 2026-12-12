@@ -1,5 +1,29 @@
+use crate::crypto;
 use crate::models::ClipboardEntry;
 use rusqlite::{params, Connection, Result};
+
+/// 文本类条目（非图片/文件/视频）内容入库加密；图片/文件/视频的磁盘路径保持明文。
+fn is_textual(ctype: &str) -> bool {
+    !matches!(ctype, "image" | "file" | "video")
+}
+
+/// 读出后解密：开关关闭或密钥未载入时保持原值；密文解不开则容错保留原值。
+fn decrypt_entry(v: String) -> String {
+    if !crypto::entries_encryption_enabled() || !crypto::is_entry_encrypted(&v) {
+        return v;
+    }
+    let Some(key) = crypto::runtime_key() else { return v; };
+    crypto::open_entry(&key, &v).unwrap_or(v)
+}
+
+/// 入库前加密：仅文本类条目；无密钥时保持明文，避免丢数据。
+fn encrypt_entry(text: &str, ctype: &str) -> String {
+    if !crypto::entries_encryption_enabled() || !is_textual(ctype) {
+        return text.to_string();
+    }
+    let Some(key) = crypto::runtime_key() else { return text.to_string(); };
+    crypto::seal_entry(&key, text)
+}
 
 pub fn init_db(conn: &Connection) -> Result<()> {
     conn.execute_batch(
@@ -58,11 +82,15 @@ fn migrate(conn: &Connection) -> Result<()> {
 fn row_to_entry(row: &rusqlite::Row) -> Result<ClipboardEntry> {
     let tags_json: String = row.get("tags")?;
     let tags: Vec<String> = serde_json::from_str(&tags_json).unwrap_or_default();
+    let content = decrypt_entry(row.get::<_, String>("content")?);
+    let html_content: Option<String> = row
+        .get::<_, Option<String>>("html_content")?
+        .map(decrypt_entry);
     Ok(ClipboardEntry {
         id: row.get("id")?,
         content_type: row.get("content_type")?,
-        content: row.get("content")?,
-        html_content: row.get("html_content")?,
+        content,
+        html_content,
         source_app: row.get("source_app")?,
         source_app_path: row.get("source_app_path")?,
         thumbnail: row.get("thumbnail")?,
@@ -95,6 +123,11 @@ pub fn exists(conn: &Connection, ctype: &str, content: &str) -> Result<bool> {
 
 pub fn insert_entry(conn: &Connection, e: &ClipboardEntry) -> Result<i64> {
     let tags_json = serde_json::to_string(&e.tags).unwrap_or_else(|_| "[]".to_string());
+    let content = encrypt_entry(&e.content, &e.content_type);
+    let html_content = e
+        .html_content
+        .as_deref()
+        .map(|h| encrypt_entry(h, &e.content_type));
     conn.execute(
         r#"INSERT INTO entries
             (content_type, content, html_content, source_app, source_app_path, thumbnail,
@@ -104,8 +137,8 @@ pub fn insert_entry(conn: &Connection, e: &ClipboardEntry) -> Result<i64> {
            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20)"#,
         params![
             e.content_type,
-            e.content,
-            e.html_content,
+            content,
+            html_content,
             e.source_app,
             e.source_app_path,
             e.thumbnail,
@@ -305,9 +338,13 @@ pub fn update_content(
     content: &str,
     preview: &str,
 ) -> Result<()> {
+    let ctype: String = conn
+        .query_row("SELECT content_type FROM entries WHERE id = ?1", params![id], |r| r.get(0))
+        .unwrap_or_else(|_| "text".to_string());
+    let cipher = encrypt_entry(content, &ctype);
     conn.execute(
         "UPDATE entries SET content = ?1, preview = ?2 WHERE id = ?3",
-        params![content, preview, id],
+        params![cipher, preview, id],
     )?;
     Ok(())
 }

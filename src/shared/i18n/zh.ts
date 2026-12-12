@@ -391,6 +391,8 @@ export const zhDict: Record<string, string> = {
 
   "settings.group.security": "数据安全",
   "settings.encStatus": "凭据加密",
+  "settings.entryEnc": "条目内容加密",
+  "settings.entryEnc.desc": "需先设置并解锁凭据口令；图片/文件/视频路径保持明文，搜索与去重对密文条目受限",
   "settings.encOn": "已启用",
   "settings.encOff": "未启用",
   "settings.encUnlocked": "已解锁，凭据可用",
@@ -479,6 +481,9 @@ export const zhDict: Record<string, string> = {
   "sticker.flip": "水平翻转",
   "sticker.pin": "置顶窗口",
   "sticker.unpin": "取消置顶",
+  // ===== 紧凑预览小窗 =====
+  "preview.title": "紧凑预览",
+  "preview.empty": "暂无记录",
   "sticker.reset": "重置视图",
   "sticker.copied": "已复制到剪贴板",
   "sticker.saved": "图片已保存",

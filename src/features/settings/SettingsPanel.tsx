@@ -1888,6 +1888,13 @@ export default function SettingsPanel({
           </span>
         </Row>
 
+        <Row label={t("settings.entryEnc")} desc={t("settings.entryEnc.desc")}>
+          <button
+            className={`switch ${settings.encrypt_enabled ? "on" : ""}`}
+            onClick={() => update("encrypt_enabled", !settings.encrypt_enabled)}
+          />
+        </Row>
+
         {!encStatus?.enabled && (
           <>
             <Row label={t("settings.encPw")}>

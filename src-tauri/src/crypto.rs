@@ -10,7 +10,8 @@ use base64::Engine;
 use pbkdf2::pbkdf2_hmac_array;
 use serde::Serialize;
 use sha2::Sha256;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use tauri::State;
 
 use crate::models::Settings;
@@ -20,6 +21,48 @@ const ITERATIONS: u32 = 100_000;
 const NONCE_LEN: usize = 12;
 /// 口令校验串：用派生密钥加密后存 verifier，解锁时解密比对。
 const VERIFY_PLAIN: &str = "phraseperch::verify";
+
+/// 条目密文前缀：`enc1:` + base64(nonce || ciphertext)，用于识别既有明文 / 密文。
+const ENTRY_PREFIX: &str = "enc1:";
+
+/// 运行时密钥槽（口令派生 32B 密钥，拷贝驻留内存）；未解锁为 None。
+static RUNTIME_KEY: Mutex<Option<[u8; 32]>> = Mutex::new(None);
+/// 条目落库加密开关（与凭据加密开关解耦，由 settings.encrypt_enabled 驱动）。
+static ENTRIES_ENABLED: AtomicBool = AtomicBool::new(false);
+
+/// 同步运行时加密槽：密钥（拷贝）与条目加密开关。
+pub(crate) fn sync_runtime(key: Option<[u8; 32]>, entries_enabled: bool) {
+    *RUNTIME_KEY.lock().unwrap() = key;
+    ENTRIES_ENABLED.store(entries_enabled, Ordering::Relaxed);
+}
+
+/// 读取运行时密钥拷贝；未解锁返回 None。
+pub(crate) fn runtime_key() -> Option<[u8; 32]> {
+    *RUNTIME_KEY.lock().unwrap()
+}
+
+/// 条目落库加密是否启用。
+pub(crate) fn entries_encryption_enabled() -> bool {
+    ENTRIES_ENABLED.load(Ordering::Relaxed)
+}
+
+/// 判断条目内容是否为已加密密文。
+pub(crate) fn is_entry_encrypted(v: &str) -> bool {
+    v.starts_with(ENTRY_PREFIX)
+}
+
+/// 明文 → `enc1:` + base64(nonce || ciphertext)。
+pub(crate) fn seal_entry(key: &[u8; 32], plain: &str) -> String {
+    format!("{}{}", ENTRY_PREFIX, seal(key, plain))
+}
+
+/// 解密条目密文；非本模块密文或口令错误时返回错误。
+pub(crate) fn open_entry(key: &[u8; 32], blob: &str) -> Result<String, String> {
+    let b = blob
+        .strip_prefix(ENTRY_PREFIX)
+        .ok_or_else(|| "非条目密文".to_string())?;
+    open(key, b)
+}
 
 fn derive_key(password: &str, salt: &[u8]) -> [u8; 32] {
     pbkdf2_hmac_array::<Sha256, 32>(password.as_bytes(), salt, ITERATIONS)
@@ -126,6 +169,7 @@ pub fn setup_encryption(
     *state.secret.lock().unwrap() = Some(key);
     let mut mem = state.settings.lock().unwrap();
     open_secrets(&mut mem, &key);
+    sync_runtime(Some(key), mem.encrypt_enabled);
     Ok(())
 }
 
@@ -148,6 +192,7 @@ pub fn unlock(state: State<'_, Arc<AppState>>, password: String) -> Result<bool,
     let mut mem = state.settings.lock().unwrap();
     open_secrets(&mut mem, &key);
     *state.secret.lock().unwrap() = Some(key);
+    sync_runtime(Some(key), mem.encrypt_enabled);
     Ok(true)
 }
 
@@ -158,6 +203,7 @@ pub fn lock(state: State<'_, Arc<AppState>>) {
     let mut mem = state.settings.lock().unwrap();
     mem.sync_username = String::new();
     mem.sync_password = String::new();
+    sync_runtime(None, false);
 }
 
 /// 修改口令：校验旧口令后重新派生并加密凭据。
@@ -192,6 +238,7 @@ pub fn change_encryption_password(
     *state.secret.lock().unwrap() = Some(new_key);
     let mut mem = state.settings.lock().unwrap();
     open_secrets(&mut mem, &new_key);
+    sync_runtime(Some(new_key), mem.encrypt_enabled);
     Ok(())
 }
 
@@ -209,5 +256,6 @@ pub fn reset_encryption(state: State<'_, Arc<AppState>>) -> Result<(), String> {
     let disk = state.settings.lock().unwrap().clone();
     crate::settings::save(&state.data_dir, &disk)?;
     *state.secret.lock().unwrap() = None;
+    sync_runtime(None, false);
     Ok(())
 }

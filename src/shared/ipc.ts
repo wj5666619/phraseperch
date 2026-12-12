@@ -238,4 +238,10 @@ export const api = {
   uninstallTheme(id: string): Promise<void> {
     return invoke("uninstall_theme", { id });
   },
+  openPreview(): Promise<void> {
+    return invoke("open_preview");
+  },
+  closePreview(): Promise<void> {
+    return invoke("close_preview");
+  },
 };
