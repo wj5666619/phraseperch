@@ -7,6 +7,14 @@ import type { Settings, AppCleanupPolicy, AiProfile, UpdateStatus, ImportResult,
 import { api } from "../../shared/ipc";
 import { useT, useLang } from "../../shared/i18n";
 import { formatRelative } from "../../shared/format";
+import { ConfigQrBlock } from "./ConfigQrBlock";
+import {
+  buildWebdavQr,
+  buildMqttQr,
+  webdavQrReady,
+  mqttQrReady,
+  qrText,
+} from "../../shared/utils/configQr";
 
 function Row({
   label,
@@ -687,6 +695,21 @@ export default function SettingsPanel({
   const switchProfile = (id: string) => {
     update("ai_active_profile", id);
   };
+
+  const webdavQr = buildWebdavQr({
+    url: settings.sync_webdav_url,
+    username: settings.sync_username,
+    password: settings.sync_password,
+    dir: settings.sync_dir,
+  });
+  const mqttQr = buildMqttQr({
+    server: settings.mqtt_server,
+    port: settings.mqtt_port,
+    protocol: settings.mqtt_protocol,
+    username: settings.mqtt_username,
+    password: settings.mqtt_password,
+    topic: settings.mqtt_topic,
+  });
 
   const addCustomPattern = () => {
     const raw = customInput.trim();
@@ -1421,6 +1444,17 @@ export default function SettingsPanel({
             {syncBusy ? t("settings.syncing") : t("settings.syncNow")}
           </button>
         </Row>
+        <Row label="">
+          <ConfigQrBlock
+            value={qrText(webdavQr)}
+            ready={webdavQrReady(webdavQr)}
+            title={t("settings.qr.webdavTitle")}
+            hint={t("settings.qr.webdavHint")}
+            emptyHint={t("settings.qr.webdavEmpty")}
+            revealLabel={t("settings.qr.reveal")}
+            revealHint={t("settings.qr.revealHint")}
+          />
+        </Row>
         {syncError && <div className="hotkey-error">{syncError}</div>}
       </Group>
 
@@ -1497,6 +1531,17 @@ export default function SettingsPanel({
           <button
             className={`switch ${settings.mqtt_notify ? "on" : ""}`}
             onClick={() => update("mqtt_notify", !settings.mqtt_notify)}
+          />
+        </Row>
+        <Row label="">
+          <ConfigQrBlock
+            value={qrText(mqttQr)}
+            ready={mqttQrReady(mqttQr)}
+            title={t("settings.qr.mqttTitle")}
+            hint={t("settings.qr.mqttHint")}
+            emptyHint={t("settings.qr.mqttEmpty")}
+            revealLabel={t("settings.qr.reveal")}
+            revealHint={t("settings.qr.revealHint")}
           />
         </Row>
       </Group>

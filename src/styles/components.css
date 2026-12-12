@@ -1351,3 +1351,66 @@ body[data-font="2"] .detail-pane__body {
   color: #eb5757;
 }
 
+/* 配置分享二维码 */
+.config-qr {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 4px 0;
+}
+.config-qr__code {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 96px;
+}
+.config-qr__code svg,
+.config-qr__code canvas {
+  border-radius: 10px;
+  background: #fff;
+}
+.config-qr__placeholder {
+  width: 80px;
+  height: 80px;
+  border-radius: 10px;
+  background: var(--bg-element);
+  border: 1px dashed var(--line-strong);
+}
+.config-qr__reveal {
+  width: 80px;
+  min-height: 80px;
+  padding: 10px;
+  border: 1px solid var(--line-soft);
+  border-radius: 10px;
+  background: var(--bg-element);
+  color: var(--text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+}
+.config-qr__reveal:hover {
+  border-color: rgba(var(--accent-rgb), 0.5);
+  color: var(--text-primary);
+}
+.config-qr__label {
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: var(--text-muted);
+}
+.config-qr__meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.config-qr__title {
+  font-size: 13px;
+  color: var(--text-primary);
+}
+.config-qr__hint {
+  font-size: 12px;
+  color: var(--text-secondary);
+  word-break: break-word;
+}
+
