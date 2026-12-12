@@ -67,6 +67,7 @@ const HOTKEY_FIELDS = [
   { key: "sequential_hotkey", labelKey: "settings.hk.sequential" },
   { key: "plain_paste_hotkey", labelKey: "settings.hk.plain" },
   { key: "search_hotkey", labelKey: "settings.hk.search" },
+  { key: "copy_only_hotkey", labelKey: "settings.hk.copyOnly" },
 ] as const;
 
 const CONTENT_TYPES = [
@@ -258,6 +259,8 @@ export default function SettingsPanel({
   const [backupBusy, setBackupBusy] = useState(false);
   const [backupMsg, setBackupMsg] = useState("");
   const [backupError, setBackupError] = useState("");
+  const [mergeBusy, setMergeBusy] = useState(false);
+  const [mergeMsg, setMergeMsg] = useState("");
   const [syncBusy, setSyncBusy] = useState(false);
   const [syncReport, setSyncReport] = useState<SyncReport | null>(null);
   const [syncError, setSyncError] = useState("");
@@ -376,6 +379,23 @@ export default function SettingsPanel({
       setSyncError(String(e));
     } finally {
       setSyncBusy(false);
+    }
+  };
+
+  const doMerge = async () => {
+    setMergeBusy(true);
+    setMergeMsg("");
+    try {
+      const [groups, removed] = await api.mergeDuplicates();
+      setMergeMsg(
+        t("merge.done")
+          .replace("{g}", String(groups))
+          .replace("{n}", String(removed))
+      );
+    } catch (e) {
+      setMergeMsg(String(e));
+    } finally {
+      setMergeBusy(false);
     }
   };
 
@@ -889,6 +909,14 @@ export default function SettingsPanel({
             onClick={() => update("deduplicate", !settings.deduplicate)}
           />
         </Row>
+        <Row label={t("merge.title")} desc={t("merge.title.desc")}>
+          <div className="override-actions">
+            <button className="btn" disabled={mergeBusy} onClick={doMerge}>
+              {t("merge.action")}
+            </button>
+          </div>
+        </Row>
+        {mergeMsg && <div className="ignore-list__hint">{mergeMsg}</div>}
         <Row label={t("settings.captureFiles")} desc={t("settings.captureFiles.desc")}>
           <button
             className={`switch ${settings.capture_files ? "on" : ""}`}
@@ -1368,6 +1396,12 @@ export default function SettingsPanel({
             onClick={() => update("hide_unselected_actions", !settings.hide_unselected_actions)}
           />
         </Row>
+        <Row label={t("settings.keepPanelOpen")} desc={t("settings.keepPanelOpen.desc")}>
+          <button
+            className={`switch ${settings.keep_panel_open ? "on" : ""}`}
+            onClick={() => update("keep_panel_open", !settings.keep_panel_open)}
+          />
+        </Row>
         <Row label={t("settings.tagSize")}>
           <select
             value={settings.tag_size}
@@ -1663,6 +1697,14 @@ export default function SettingsPanel({
           <button
             className={`switch ${settings.lan_notify ? "on" : ""}`}
             onClick={() => update("lan_notify", !settings.lan_notify)}
+          />
+        </Row>
+        <Row label={t("settings.lanTarget")} desc={t("settings.lanTarget.desc")}>
+          <input
+            className="ignore-list__input"
+            value={settings.lan_target}
+            placeholder={t("settings.lanTargetPlaceholder")}
+            onChange={(e) => update("lan_target", e.target.value)}
           />
         </Row>
         <Row label={t("settings.lanSend")}>

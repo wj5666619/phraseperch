@@ -266,6 +266,8 @@ pub fn import_file(path: &str, state: &Arc<AppState>) -> Result<ImportResult, St
       tags: vec![],
       note: String::new(),
       use_count: 0,
+      device_id: String::new(),
+      device_name: String::new(),
     };
     match db::insert_entry(&db_conn, &entry) {
       Ok(_) => imported += 1,

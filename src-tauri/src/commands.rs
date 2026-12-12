@@ -5,7 +5,7 @@ use crate::crypto;
 use arboard::Clipboard;
 use rusqlite::Connection;
 use std::sync::{Arc, MutexGuard};
-use tauri::State;
+use tauri::{Manager, State};
 use tauri_plugin_updater::UpdaterExt;
 
 type AppStateState<'a> = State<'a, Arc<AppState>>;
@@ -277,6 +277,93 @@ pub fn clear_history(state: AppStateState, keep_pinned: Option<bool>) -> Result<
     Ok(())
 }
 
+/// 全历史重复合并：按内容类型+正文分组，合并重复条目到代表条目（保留固定/收藏/标签/备注），
+/// 代表条目移到顶部，删除其余重复条目。返回 (合并组数, 删除条数)。
+#[tauri::command]
+pub fn merge_duplicates(state: AppStateState) -> Result<(usize, usize), String> {
+    let entries = {
+        let conn = lock_db(&state);
+        db::list_entries(
+            &conn,
+            None,
+            None,
+            None,
+            false,
+            None,
+            None,
+            None,
+            true,
+            100_000,
+            0,
+        )
+        .map_err(|e| e.to_string())?
+    };
+
+    let mut groups: std::collections::HashMap<(String, String), Vec<ClipboardEntry>> =
+        std::collections::HashMap::new();
+    for e in &entries {
+        groups
+            .entry((e.content_type.clone(), e.content.clone()))
+            .or_default()
+            .push(e.clone());
+    }
+
+    let mut merged = 0usize;
+    let mut removed = 0usize;
+    let now = models::now_millis();
+
+    for mut group in groups.into_values() {
+        if group.len() < 2 {
+            continue;
+        }
+        // 代表条目优先：置顶 > 收藏 > id 最小（最早创建）
+        group.sort_by(|a, b| {
+            b.is_pinned
+                .cmp(&a.is_pinned)
+                .then(b.is_favorite.cmp(&a.is_favorite))
+                .then(a.id.cmp(&b.id))
+        });
+        let survivor = group.remove(0);
+
+        let mut tags = survivor.tags.clone();
+        let mut note = survivor.note.clone();
+        for dup in &group {
+            for t in &dup.tags {
+                if !tags.contains(t) {
+                    tags.push(t.clone());
+                }
+            }
+            if note.trim().is_empty() && !dup.note.trim().is_empty() {
+                note = dup.note.clone();
+            }
+        }
+
+        {
+            let conn = lock_db(&state);
+            let _ = db::update_tags(&conn, survivor.id, &tags);
+            let _ = db::update_note(&conn, survivor.id, &note);
+            let _ = db::mark_used(&conn, survivor.id, true, now);
+        }
+
+        for dup in group {
+            // 图片指纹复用时 survivor 与 dup 共享同一落盘文件，仅在路径不同时回收
+            if dup.content_type == "image" && dup.content != survivor.content {
+                let _ = std::fs::remove_file(&dup.content);
+                if let Some(thumb) = &dup.thumbnail {
+                    let _ = std::fs::remove_file(thumb);
+                }
+            }
+            {
+                let conn = lock_db(&state);
+                db::delete_entry(&conn, dup.id).map_err(|e| e.to_string())?;
+            }
+            removed += 1;
+        }
+        merged += 1;
+    }
+    Ok((merged, removed))
+}
+
 #[tauri::command]
 pub fn toggle_pin(state: AppStateState, id: i64) -> Result<bool, String> {
     {
@@ -468,6 +555,36 @@ pub fn copy_text(text: String) -> Result<(), String> {
     Ok(())
 }
 
+/// 隐藏主窗口（复制/粘贴后收起面板；钉住面板开启时不调用）。
+#[tauri::command]
+pub fn hide_main_window(app: tauri::AppHandle) -> Result<(), String> {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.hide();
+    }
+    Ok(())
+}
+
+/// 图片条目另存到目标路径：文件图片直接复制原文件保留原格式；采集图片复制落盘 PNG。
+#[tauri::command]
+pub fn save_entry_image(state: AppStateState, id: i64, target: String) -> Result<(), String> {
+    let entry = match find_memory(state.inner(), id) {
+        Some(m) => m,
+        None => {
+            let conn = lock_db(&state);
+            db::get_entry(&conn, id).map_err(|e| e.to_string())?.ok_or("条目不存在")?
+        }
+    };
+    if entry.content_type != "image" {
+        return Err("不是图片条目".to_string());
+    }
+    let src = std::path::PathBuf::from(&entry.content);
+    if !src.is_file() {
+        return Err("源图片不存在".to_string());
+    }
+    std::fs::copy(&src, &target).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 /// 把指定条目写入系统剪贴板（plain=true 仅写纯文本），并标记已用。
 fn write_entry_to_clipboard(
     state: &Arc<AppState>,
@@ -550,6 +667,36 @@ fn write_entry_to_clipboard(
         }
     }
     Ok(entry)
+}
+
+/// 只复制最近一条条目到剪贴板，不执行粘贴注入（供全局只复制热键调用）。
+pub fn copy_latest_to_clipboard(state: &Arc<AppState>) -> Result<ClipboardEntry, String> {
+    let id = {
+        let mem = state.memory_entries.lock().unwrap();
+        mem.first().map(|e| e.id)
+    };
+    let id = match id {
+        Some(id) => id,
+        None => {
+            let conn = lock_db(state);
+            let list = db::list_entries(
+                &conn,
+                None,
+                None,
+                None,
+                false,
+                None,
+                None,
+                None,
+                true,
+                1,
+                0,
+            )
+            .map_err(|e| e.to_string())?;
+            list.first().map(|e| e.id).ok_or("暂无剪贴记录")?
+        }
+    };
+    write_entry_to_clipboard(state, id, false)
 }
 
 /// 模拟粘贴，把当前剪贴板内容粘贴到前台应用；method 决定注入组合键（Windows 原生 keybd_event）。

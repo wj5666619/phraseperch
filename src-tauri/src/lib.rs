@@ -49,7 +49,18 @@ pub fn run() {
             let conn = Connection::open(db_path).expect("open database");
             db::init_db(&conn).expect("init database");
 
-            let settings = settings::load(&data_dir);
+            let mut settings = settings::load(&data_dir);
+            // 补本机设备标识：device_id 首次生成 uuid；device_name 取计算机名，持久化
+            if settings.device_id.is_empty() {
+                settings.device_id = uuid::Uuid::new_v4().simple().to_string();
+            }
+            if settings.device_name.is_empty() {
+                settings.device_name = std::env::var("COMPUTERNAME")
+                    .or_else(|_| std::env::var("HOSTNAME"))
+                    .unwrap_or_else(|_| "本机".to_string());
+            }
+            let _ = settings::save(&data_dir, &settings);
+
             // 启动时清理超期的非置顶条目
             let now = models::now_millis();
             let _ = db::prune_expired(&conn, settings.cleanup_days, now);
@@ -106,6 +117,7 @@ pub fn run() {
             commands::get_entry,
             commands::delete_entry,
             commands::clear_history,
+            commands::merge_duplicates,
             commands::toggle_pin,
             commands::toggle_favorite,
             commands::update_pinned_order,
@@ -120,6 +132,8 @@ pub fn run() {
             commands::import_settings,
             commands::import_settings_from_file,
             commands::copy_text,
+            commands::hide_main_window,
+            commands::save_entry_image,
             commands::copy_to_clipboard,
             commands::queue_list,
             commands::queue_add,

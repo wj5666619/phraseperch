@@ -12,6 +12,7 @@ import {
   Eye,
   EyeOff,
   Sparkles,
+  Download,
 } from "lucide-react";
 import type { ClipboardEntry } from "../../shared/types";
 import { api } from "../../shared/ipc";
@@ -20,6 +21,7 @@ import { tagStyle } from "../../shared/tagColor";
 import { hasSensitiveTag } from "../../shared/sensitive";
 import HtmlPreview from "../../shared/components/HtmlPreview";
 import { convertFileSrc } from "@tauri-apps/api/core";
+import { save } from "@tauri-apps/plugin-dialog";
 import { useT, useLang } from "../../shared/i18n";
 
 const I18N_TYPE_KEYS: Record<string, string> = {
@@ -50,9 +52,13 @@ export default function DetailPane({ entry, onClose, onChanged, onDelete }: Prop
   const [aiBusy, setAiBusy] = useState(false);
   const [aiSummary, setAiSummary] = useState("");
   const [aiTagHint, setAiTagHint] = useState("");
+  const [myDeviceId, setMyDeviceId] = useState("");
 
   useEffect(() => {
-    api.getSettings().then((s) => setRichPreview(s.show_rich_preview !== false));
+    api.getSettings().then((s) => {
+      setRichPreview(s.show_rich_preview !== false);
+      setMyDeviceId(s.device_id);
+    });
   }, []);
 
   useEffect(() => {
@@ -75,6 +81,10 @@ export default function DetailPane({ entry, onClose, onChanged, onDelete }: Prop
     entry.content_type === "file" || entry.content_type === "video"
       ? entry.content.split("\n").filter(Boolean)
       : [];
+  const remoteDevice =
+    entry.device_id && entry.device_id !== myDeviceId && entry.device_name
+      ? entry.device_name
+      : "";
 
   const commitTags = (next: string[]) => {
     setTags(next);
@@ -125,6 +135,25 @@ export default function DetailPane({ entry, onClose, onChanged, onDelete }: Prop
     setAiTagHint("");
   };
 
+  const saveImage = async () => {
+    const ext = (() => {
+      const m = /\.([a-zA-Z0-9]+)$/.exec(entry.content);
+      return m ? m[1].toLowerCase() : "png";
+    })();
+    const path = await save({
+      filters: [
+        { name: "Images", extensions: ["png", "jpg", "jpeg", "webp", "gif"] },
+      ],
+      defaultPath: `clipboard-${entry.id}.${ext}`,
+    });
+    if (typeof path !== "string" || !path) return;
+    try {
+      await api.saveEntryImage(entry.id, path);
+    } catch {
+      /* 保存失败静默 */
+    }
+  };
+
   return (
     <aside className="detail-pane">
       <div className="detail-pane__head">
@@ -152,6 +181,11 @@ export default function DetailPane({ entry, onClose, onChanged, onDelete }: Prop
               </span>
             )}
             {entry.source_app}
+          </span>
+        )}
+        {remoteDevice && (
+          <span className="entry-device" title={remoteDevice}>
+            {remoteDevice}
           </span>
         )}
         <span className="entry-time">{formatRelative(entry.timestamp, lang)}</span>
@@ -266,6 +300,11 @@ export default function DetailPane({ entry, onClose, onChanged, onDelete }: Prop
         <button className="btn" onClick={() => api.copyToClipboard(entry.id, false).then(onChanged)}>
           <Copy size={15} /> {tr("action.copy")}
         </button>
+        {entry.content_type === "image" && (
+          <button className="btn" onClick={saveImage}>
+            <Download size={15} /> {tr("action.saveAs")}
+          </button>
+        )}
         <button
           className="btn"
           title={tr("detail.plainTitle")}

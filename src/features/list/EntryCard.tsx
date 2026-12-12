@@ -53,6 +53,7 @@ interface Props {
   tagSize: number;
   showSourceIcon: boolean;
   actionsSelectedOnly: boolean;
+  myDeviceId?: string;
   onSelect: (entry: ClipboardEntry) => void;
   onTogglePin: (id: number) => void;
   onToggleFavorite: (id: number) => void;
@@ -75,6 +76,7 @@ export default function EntryCard({
   tagSize,
   showSourceIcon,
   actionsSelectedOnly,
+  myDeviceId,
   onSelect,
   onTogglePin,
   onToggleFavorite,
@@ -89,6 +91,11 @@ export default function EntryCard({
   const meta = TYPE_META[entry.content_type] ?? TYPE_META.text;
   const sensitive = hasSensitiveTag(entry.tags);
   const sourceInitial = entry.source_app.trim().charAt(0).toUpperCase();
+  // 跨端条目：设备标识与本机不同且带来设备名时，展示对端来源设备
+  const remoteDevice =
+    entry.device_id && entry.device_id !== myDeviceId && entry.device_name
+      ? entry.device_name
+      : "";
   const imgSrc =
     entry.content_type === "image" && showThumbnail
       ? convertFileSrc(entry.thumbnail || entry.content)
@@ -143,6 +150,11 @@ export default function EntryCard({
               <span className="source-avatar">{sourceInitial}</span>
             )}
             {entry.source_app}
+          </span>
+        )}
+        {remoteDevice && (
+          <span className="entry-device" title={remoteDevice}>
+            {remoteDevice}
           </span>
         )}
         {sensitive && <span className="sensitive-chip">sensitive</span>}

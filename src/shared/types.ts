@@ -21,6 +21,8 @@ export interface ClipboardEntry {
   tags: string[];
   note: string;
   use_count: number;
+  device_id?: string;
+  device_name?: string;
 }
 
 export interface AppCleanupPolicy {
@@ -50,6 +52,7 @@ export interface Settings {
   sequential_hotkey: string;
   plain_paste_hotkey: string;
   search_hotkey: string;
+  copy_only_hotkey: string;
   deduplicate: boolean;
   persistent: boolean;
   persistent_limit_enabled: boolean;
@@ -117,6 +120,7 @@ export interface Settings {
   show_app_border: boolean;
   show_source_app_icon: boolean;
   hide_unselected_actions: boolean;
+  keep_panel_open: boolean;
   background_image_opacity: number;
   // R3 骨架（预留，暂未启用）
   sync_enabled: boolean;
@@ -132,6 +136,10 @@ export interface Settings {
   enc_enabled: boolean;
   enc_salt: string;
   enc_verifier: string;
+  e2e_enabled: boolean;
+  e2e_public_key: string;
+  offline_vision_enabled: boolean;
+  offline_vision_model: string;
   sync_webdav_url: string;
   sync_username: string;
   sync_password: string;
@@ -142,6 +150,7 @@ export interface Settings {
   sync_last_at: number;
   sync_last_push_at: number;
   device_id: string;
+  device_name: string;
   mqtt_enabled: boolean;
   mqtt_protocol: string;
   mqtt_server: string;
@@ -155,6 +164,7 @@ export interface Settings {
   lan_save_dir: string;
   lan_auto_close: boolean;
   lan_notify: boolean;
+  lan_target: string;
 }
 
 export interface UpdateStatus {

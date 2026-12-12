@@ -82,7 +82,8 @@ pub fn open_sticker(
         .always_on_top(true)
         .transparent(true)
         .resizable(true)
-        .skip_taskbar(true);
+        .skip_taskbar(true)
+        .min_inner_size(120.0, 100.0);
 
     match load_geometry(&state.data_dir, id) {
         Some(g) => {

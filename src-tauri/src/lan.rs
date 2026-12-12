@@ -16,7 +16,7 @@ use axum::{
     Json, Router,
 };
 use serde::Serialize;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -36,6 +36,22 @@ static HISTORY: OnceLock<Mutex<Vec<LanMessage>>> = OnceLock::new();
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 static SERVER: Mutex<Option<JoinHandle<()>>> = Mutex::new(None);
 static SHUTDOWN: Mutex<Option<watch::Sender<bool>>> = Mutex::new(None);
+
+/// 在途分片上传的文件名集合（到齐判定以 part 文件存在性为准，此处仅作在途标记）。
+static CHUNKS: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+
+fn chunks() -> &'static Mutex<HashSet<String>> {
+    CHUNKS.get_or_init(|| Mutex::new(HashSet::new()))
+}
+
+/// 分片临时目录（按文件名隔离），落在 transfers/chunks 下。
+fn chunk_dir(state: &Arc<AppState>, file_name: &str) -> PathBuf {
+    state
+        .data_dir
+        .join("transfers")
+        .join("chunks")
+        .join(sanitize_name(file_name))
+}
 
 fn online_map() -> &'static Mutex<HashMap<String, DeviceInfo>> {
     ONLINE.get_or_init(|| Mutex::new(HashMap::new()))
@@ -135,7 +151,12 @@ fn save_dir(state: &Arc<AppState>) -> PathBuf {
     }
 }
 
-fn build_text_entry(content: &str, source: &str) -> ClipboardEntry {
+fn build_text_entry(
+    content: &str,
+    source: &str,
+    device_id: &str,
+    device_name: &str,
+) -> ClipboardEntry {
     let now = now();
     let preview: String = content.chars().take(PREVIEW_LEN).collect();
     ClipboardEntry {
@@ -161,10 +182,17 @@ fn build_text_entry(content: &str, source: &str) -> ClipboardEntry {
         tags: Vec::new(),
         note: String::new(),
         use_count: 0,
+        device_id: device_id.to_string(),
+        device_name: device_name.to_string(),
     }
 }
 
-fn build_file_entry(file_path: &str, source: &str) -> ClipboardEntry {
+fn build_file_entry(
+    file_path: &str,
+    source: &str,
+    device_id: &str,
+    device_name: &str,
+) -> ClipboardEntry {
     let now = now();
     let name = std::path::Path::new(file_path)
         .file_name()
@@ -194,6 +222,8 @@ fn build_file_entry(file_path: &str, source: &str) -> ClipboardEntry {
         tags: Vec::new(),
         note: String::new(),
         use_count: 0,
+        device_id: device_id.to_string(),
+        device_name: device_name.to_string(),
     }
 }
 
@@ -226,7 +256,7 @@ fn ingest_text(ctx: &LanCtx, payload: TextPayload) -> LanMessage {
         let conn = ctx.state.db.lock().unwrap();
         let dup = db::exists(&conn, "text", &content).unwrap_or(false);
         if !dup {
-            let entry = build_text_entry(&content, &sender_name);
+            let entry = build_text_entry(&content, &sender_name, &sender_id, &sender_name);
             inserted = db::insert_entry(&conn, &entry).is_ok();
         }
     }
@@ -239,6 +269,22 @@ fn ingest_text(ctx: &LanCtx, payload: TextPayload) -> LanMessage {
     msg
 }
 
+/// 文件条目去重入库（复用：单文件上传、分片合并、文件夹批量接收）。
+fn ingest_file_entry(
+    state: &Arc<AppState>,
+    path_str: &str,
+    sender_name: &str,
+    sender_id: &str,
+) -> bool {
+    let conn = state.db.lock().unwrap();
+    let dup = db::exists(&conn, "file", path_str).unwrap_or(false);
+    if dup {
+        return false;
+    }
+    let entry = build_file_entry(path_str, sender_name, sender_id, sender_name);
+    db::insert_entry(&conn, &entry).is_ok()
+}
+
 /// 接收 multipart 文件，落盘到保存目录后并入本地。
 async fn ingest_upload(
     ctx: &LanCtx,
@@ -248,6 +294,7 @@ async fn ingest_upload(
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
 
     let mut sender_name = "局域网设备".to_string();
+    let mut sender_id = String::new();
     let mut file_path: Option<PathBuf> = None;
 
     while let Some(field) = multipart
@@ -261,6 +308,11 @@ async fn ingest_upload(
             if !value.trim().is_empty() {
                 sender_name = value.trim().to_string();
             }
+            continue;
+        }
+        if name == "sender_id" {
+            let value = field.text().await.map_err(|e| e.to_string())?;
+            sender_id = value.trim().to_string();
             continue;
         }
         let file_name = field
@@ -279,15 +331,7 @@ async fn ingest_upload(
     };
     let path_str = path.to_string_lossy().to_string();
 
-    let mut inserted = false;
-    {
-        let conn = ctx.state.db.lock().unwrap();
-        let dup = db::exists(&conn, "file", &path_str).unwrap_or(false);
-        if !dup {
-            let entry = build_file_entry(&path_str, &sender_name);
-            inserted = db::insert_entry(&conn, &entry).is_ok();
-        }
-    }
+    let inserted = ingest_file_entry(&ctx.state, &path_str, &sender_name, &sender_id);
 
     let msg = LanMessage {
         id: next_id(),
@@ -295,7 +339,7 @@ async fn ingest_upload(
         msg_type: "file".to_string(),
         content: path_str.clone(),
         timestamp: now(),
-        sender_id: uuid::Uuid::new_v4().simple().to_string(),
+        sender_id: sender_id.clone(),
         sender_name: sender_name.clone(),
         file_path: Some(path_str),
     };
@@ -306,6 +350,199 @@ async fn ingest_upload(
         crate::notify::show(&ctx.state, &ctx.app, "局域网互传", &format!("收到来自 {} 的文件", sender_name));
     }
     Ok(msg)
+}
+
+/// 检查某文件名的分片是否全部到齐（0..chunk_total 的 part 均存在）。
+fn chunks_complete(cdir: &PathBuf, chunk_total: i32) -> bool {
+    (0..chunk_total).all(|i| cdir.join(format!("{i}.part")).exists())
+}
+
+/// 分片上传（大文件）：分片落临时目录，末片到齐后按序合并去重入库。
+async fn upload_chunk_handler(
+    AxumState(ctx): AxumState<LanCtx>,
+    mut multipart: Multipart,
+) -> Result<Json<LanMessage>, (StatusCode, String)> {
+    let mut file_name = String::new();
+    let mut chunk_index: i32 = 0;
+    let mut chunk_total: i32 = 1;
+    let mut sender_name = "局域网设备".to_string();
+    let mut sender_id = String::new();
+    let mut bytes: Option<Vec<u8>> = None;
+
+    while let Some(field) = multipart
+        .next_field()
+        .await
+        .map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?
+    {
+        let name = field.name().unwrap_or("").to_string();
+        match name.as_str() {
+            "file_name" => {
+                file_name = field.text().await.unwrap_or_default().trim().to_string()
+            }
+            "chunk_index" => {
+                chunk_index = field
+                    .text()
+                    .await
+                    .ok()
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(0)
+            }
+            "chunk_total" => {
+                chunk_total = field
+                    .text()
+                    .await
+                    .ok()
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(1)
+            }
+            "sender_name" => {
+                let v = field.text().await.unwrap_or_default();
+                if !v.trim().is_empty() {
+                    sender_name = v.trim().to_string();
+                }
+            }
+            "sender_id" => {
+                sender_id = field.text().await.unwrap_or_default().trim().to_string()
+            }
+            "file" => {
+                bytes = Some(
+                    field
+                        .bytes()
+                        .await
+                        .map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?
+                        .to_vec(),
+                )
+            }
+            _ => {}
+        }
+    }
+
+    if file_name.is_empty() || bytes.is_none() {
+        return Err((StatusCode::BAD_REQUEST, "缺少分片数据".to_string()));
+    }
+    let file_name = sanitize_name(&file_name);
+    let cdir = chunk_dir(&ctx.state, &file_name);
+    std::fs::create_dir_all(&cdir).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+
+    // 写分片（重试时覆盖同序号 part）
+    let part_path = cdir.join(format!("{chunk_index}.part"));
+    std::fs::write(&part_path, &bytes.unwrap()).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+
+    let merged: Option<(String, bool)> = if chunks_complete(&cdir, chunk_total) {
+        let dir = save_dir(&ctx.state);
+        std::fs::create_dir_all(&dir).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+        let dest = dir.join(format!("{}-{}", now(), file_name));
+        let mut out = std::fs::File::create(&dest).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+        for i in 0..chunk_total {
+            let part = cdir.join(format!("{i}.part"));
+            let data = std::fs::read(&part).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+            std::io::Write::write_all(&mut out, &data).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+            let _ = std::fs::remove_file(&part);
+        }
+        let _ = std::fs::remove_dir(&cdir);
+        chunks().lock().unwrap().remove(&file_name);
+
+        let path_str = dest.to_string_lossy().to_string();
+        let inserted = ingest_file_entry(&ctx.state, &path_str, &sender_name, &sender_id);
+        Some((path_str, inserted))
+    } else {
+        chunks().lock().unwrap().insert(file_name.clone());
+        None
+    };
+
+    let msg = LanMessage {
+        id: next_id(),
+        direction: "in".to_string(),
+        msg_type: if merged.is_some() { "file" } else { "chunk" }.to_string(),
+        content: merged
+            .as_ref()
+            .map(|(p, _)| p.clone())
+            .unwrap_or_else(|| format!("分片 {chunk_index}/{chunk_total}")),
+        timestamp: now(),
+        sender_id: sender_id.clone(),
+        sender_name: sender_name.clone(),
+        file_path: merged.as_ref().map(|(p, _)| p.clone()),
+    };
+    push_history(msg.clone());
+
+    let notify = ctx.state.settings.lock().unwrap().lan_notify;
+    if let Some((_, true)) = merged {
+        if notify {
+            crate::notify::show(
+                &ctx.state,
+                &ctx.app,
+                "局域网互传",
+                &format!("收到来自 {} 的文件", sender_name),
+            );
+        }
+    }
+    Ok(Json(msg))
+}
+
+/// 文件夹接收：multipart 多文件，字段名即相对路径，保持目录结构落盘后批量入库。
+async fn upload_folder_handler(
+    AxumState(ctx): AxumState<LanCtx>,
+    mut multipart: Multipart,
+) -> Result<Json<LanMessage>, (StatusCode, String)> {
+    let dir = save_dir(&ctx.state);
+    std::fs::create_dir_all(&dir).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    let mut sender_name = "局域网设备".to_string();
+    let mut sender_id = String::new();
+    let mut count = 0usize;
+    let mut first_path: Option<String> = None;
+
+    while let Some(field) = multipart
+        .next_field()
+        .await
+        .map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?
+    {
+        let rel = field.name().unwrap_or("").to_string();
+        if rel == "sender_name" {
+            let v = field.text().await.unwrap_or_default();
+            if !v.trim().is_empty() {
+                sender_name = v.trim().to_string();
+            }
+            continue;
+        }
+        if rel == "sender_id" {
+            sender_id = field.text().await.unwrap_or_default().trim().to_string();
+            continue;
+        }
+        let bytes = field.bytes().await.map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?;
+        // 清洗相对路径，剔除路径穿越段，逐段消毒后重组
+        let rel_parts: Vec<String> = rel
+            .split('/')
+            .filter(|p| !p.is_empty() && *p != "." && *p != "..")
+            .map(sanitize_name)
+            .filter(|p| !p.is_empty())
+            .collect();
+        if rel_parts.is_empty() {
+            continue;
+        }
+        let dest = dir.join(rel_parts.iter().collect::<PathBuf>());
+        if let Some(parent) = dest.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        std::fs::write(&dest, &bytes).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+        let path_str = dest.to_string_lossy().to_string();
+        if ingest_file_entry(&ctx.state, &path_str, &sender_name, &sender_id) {
+            count += 1;
+            first_path = first_path.or(Some(path_str));
+        }
+    }
+
+    let msg = LanMessage {
+        id: next_id(),
+        direction: "in".to_string(),
+        msg_type: "folder".to_string(),
+        content: format!("{count} 个文件"),
+        timestamp: now(),
+        sender_id,
+        sender_name,
+        file_path: first_path,
+    };
+    push_history(msg.clone());
+    Ok(Json(msg))
 }
 
 fn sanitize_name(name: &str) -> String {
@@ -395,6 +632,8 @@ fn build_router(state: Arc<AppState>, app: AppHandle) -> Router {
         .route("/status", get(status_handler))
         .route("/send_text", post(send_text_handler))
         .route("/upload", post(upload_handler))
+        .route("/upload_chunk", post(upload_chunk_handler))
+        .route("/upload_folder", post(upload_folder_handler))
         .route("/ws", get(ws_handler))
         .with_state(ctx)
 }

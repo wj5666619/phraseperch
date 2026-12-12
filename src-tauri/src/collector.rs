@@ -23,6 +23,14 @@ const MEMORY_MAX: usize = 200;
 fn push_entry(app: &AppHandle, state: &Arc<AppState>, mut entry: ClipboardEntry) {
     let s = state.settings.lock().unwrap().clone();
 
+    // 来源设备标记：本机采集条目写入本机设备标识；跨端并入不经此入口
+    if entry.device_id.is_empty() {
+        entry.device_id = s.device_id.clone();
+    }
+    if entry.device_name.is_empty() {
+        entry.device_name = s.device_name.clone();
+    }
+
     // 持久化关闭：新条目仅驻留会话内存，不落盘。
     if !s.persistent {
         let dup = {
@@ -30,7 +38,7 @@ fn push_entry(app: &AppHandle, state: &Arc<AppState>, mut entry: ClipboardEntry)
             mem.iter()
                 .any(|e| e.content_type == entry.content_type && e.content == entry.content)
         };
-        if dup {
+        if s.deduplicate && dup {
             return;
         }
         {
@@ -58,8 +66,10 @@ fn push_entry(app: &AppHandle, state: &Arc<AppState>, mut entry: ClipboardEntry)
 
     let conn = state.db.lock().unwrap();
 
-    // 数据库查重，避免重启后重复入库相同文本
-    if db::exists(&conn, &entry.content_type, &entry.content).unwrap_or(false) {
+    // 去重开关开启：数据库查重，避免重启后重复入库相同内容；关闭则允许重复入库
+    if s.deduplicate
+        && db::exists(&conn, &entry.content_type, &entry.content).unwrap_or(false)
+    {
         return;
     }
 
@@ -207,6 +217,8 @@ fn save_image(
         tags: vec![],
         note: String::new(),
         use_count: 0,
+        device_id: String::new(),
+        device_name: String::new(),
     })
 }
 
@@ -303,6 +315,8 @@ fn collect_once(app: &AppHandle, state: &Arc<AppState>) {
                 tags: vec![],
                 note: String::new(),
                 use_count: 0,
+                device_id: String::new(),
+                device_name: String::new(),
             };
             push_entry(app, state, entry);
             return;
@@ -356,7 +370,7 @@ fn collect_once(app: &AppHandle, state: &Arc<AppState>) {
         let now = models::now_millis();
         let key = format!("{ctype}:{trimmed}");
 
-        {
+        if settings.deduplicate {
             let recent = state.recent.lock().unwrap();
             if recent.iter().any(|r| r == &key) {
                 return;
@@ -412,6 +426,8 @@ fn collect_once(app: &AppHandle, state: &Arc<AppState>) {
             tags: vec![],
             note: String::new(),
             use_count: 0,
+            device_id: String::new(),
+            device_name: String::new(),
         };
         push_entry(app, state, entry);
     }

@@ -46,6 +46,12 @@ fn migrate(conn: &Connection) -> Result<()> {
     if !cols.contains(&"pinned_order".to_string()) {
         conn.execute_batch("ALTER TABLE entries ADD COLUMN pinned_order INTEGER NOT NULL DEFAULT 0")?;
     }
+    if !cols.contains(&"device_id".to_string()) {
+        conn.execute_batch("ALTER TABLE entries ADD COLUMN device_id TEXT NOT NULL DEFAULT ''")?;
+    }
+    if !cols.contains(&"device_name".to_string()) {
+        conn.execute_batch("ALTER TABLE entries ADD COLUMN device_name TEXT NOT NULL DEFAULT ''")?;
+    }
     Ok(())
 }
 
@@ -75,6 +81,8 @@ fn row_to_entry(row: &rusqlite::Row) -> Result<ClipboardEntry> {
         tags,
         note: row.get("note")?,
         use_count: row.get("use_count")?,
+        device_id: row.get::<_, String>("device_id").unwrap_or_default(),
+        device_name: row.get::<_, String>("device_name").unwrap_or_default(),
     })
 }
 
@@ -91,8 +99,9 @@ pub fn insert_entry(conn: &Connection, e: &ClipboardEntry) -> Result<i64> {
         r#"INSERT INTO entries
             (content_type, content, html_content, source_app, source_app_path, thumbnail,
              timestamp, created_at, last_used_at, sort_at, preview,
-             is_pinned, is_favorite, is_external, pinned_order, tags, note, use_count)
-           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)"#,
+             is_pinned, is_favorite, is_external, pinned_order, tags, note, use_count,
+             device_id, device_name)
+           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20)"#,
         params![
             e.content_type,
             e.content,
@@ -112,6 +121,8 @@ pub fn insert_entry(conn: &Connection, e: &ClipboardEntry) -> Result<i64> {
             tags_json,
             e.note,
             e.use_count,
+            e.device_id,
+            e.device_name,
         ],
     )?;
     Ok(conn.last_insert_rowid())

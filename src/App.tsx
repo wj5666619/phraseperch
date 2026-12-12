@@ -45,6 +45,10 @@ const NORMAL_W = 980;
 const NORMAL_H = 680;
 const RESUME_DELAY = 1200;
 
+type GroupRow =
+  | { kind: "section"; key: string; title: string }
+  | { kind: "entry"; filteredIndex: number; entry: ClipboardEntry };
+
 const win = getCurrentWindow();
 
 function MainApp() {
@@ -89,7 +93,7 @@ function MainApp() {
   const dockTimer = useRef<number | null>(null);
   const listRef = useRef<VirtuosoHandle>(null);
 
-  // 拖动详情栏分隔线调整宽度（260–480）
+  // 拖动详情栏分隔线调整宽度（260–480）；主列表宽度随剩余空间自适应
   const startResizeDetail = (e: React.MouseEvent) => {
     e.preventDefault();
     const startX = e.clientX;
@@ -105,6 +109,9 @@ function MainApp() {
     window.addEventListener("mousemove", onMove);
     window.addEventListener("mouseup", onUp);
   };
+
+  // 双击边缘恢复默认详情栏宽度（主列表随之回到默认占比）
+  const DEFAULT_DETAIL_WIDTH = 320;
 
   useEffect(() => {
     api.getSettings().then((s) => {
@@ -126,7 +133,14 @@ function MainApp() {
       }
     );
     listen("focus-search", () => {
-      document.querySelector<HTMLInputElement>(".search-box input")?.focus();
+      const input = document.querySelector<HTMLInputElement>(".search-box input");
+      // 校验搜索框存在且可见，聚焦并选中已有文本；不可见时回退到列表容器，避免焦点丢失
+      if (input && input.offsetParent !== null) {
+        input.focus();
+        input.select();
+      } else {
+        document.querySelector<HTMLElement>(".entry-list")?.focus();
+      }
     }).then((u) => {
       unlistenSearch = u;
     });
@@ -285,6 +299,12 @@ function MainApp() {
     setTimeout(() => setToast(""), 1500);
   };
 
+  // 复制/粘贴后收起面板；开启「钉住面板」则保持驻留不收起。
+  const maybeHidePanel = async () => {
+    if (settings?.keep_panel_open) return;
+    await api.hideMainWindow();
+  };
+
   const query = search.trim().toLowerCase();
 
   const sourceApps = useMemo(() => {
@@ -316,6 +336,45 @@ function MainApp() {
     [entries, view, activeTag, typeFilter, sourceApp, dateRange, query]
   );
 
+  // 分组分段视图：固定 → 今天 → 图片 → 链接 → 其他；条目携带 filtered 下标兼容键盘导航。
+  const groupedRows = useMemo<GroupRow[]>(() => {
+    const startOfToday = new Date(
+      new Date().getFullYear(),
+      new Date().getMonth(),
+      new Date().getDate()
+    ).getTime();
+    const pinned: number[] = [];
+    const today: number[] = [];
+    const images: number[] = [];
+    const links: number[] = [];
+    const others: number[] = [];
+    filtered.forEach((e, i) => {
+      if (e.is_pinned) {
+        pinned.push(i);
+      } else if (e.timestamp >= startOfToday) {
+        today.push(i);
+      } else if (e.content_type === "image") {
+        images.push(i);
+      } else if (e.content_type === "link") {
+        links.push(i);
+      } else {
+        others.push(i);
+      }
+    });
+    const rows: GroupRow[] = [];
+    const pushSection = (key: string, title: string, idxs: number[]) => {
+      if (!idxs.length) return;
+      rows.push({ kind: "section", key, title });
+      idxs.forEach((i) => rows.push({ kind: "entry", filteredIndex: i, entry: filtered[i] }));
+    };
+    pushSection("pinned", t("view.pinned"), pinned);
+    pushSection("today", t("filter.time.today"), today);
+    pushSection("image", t("filter.type.image"), images);
+    pushSection("link", t("filter.type.link"), links);
+    pushSection("other", t("group.other"), others);
+    return rows;
+  }, [filtered, t]);
+
   const queueIds = useMemo(() => new Set(queue.map((q) => q.id)), [queue]);
 
   // 筛选条件下推服务端检索（同时保留下方内存过滤作为兜底）
@@ -341,6 +400,7 @@ function MainApp() {
     playTick(settings?.sound_feedback ?? true, settings?.sound_volume ?? 0.12);
     showToast(plain ? t("toast.copiedPlain") : t("toast.copied"));
     reload();
+    await maybeHidePanel();
   };
 
   const doDelete = async (id: number) => {
@@ -420,6 +480,7 @@ function MainApp() {
     if (count > 0) playTick(settings?.sound_paste ?? true, settings?.sound_volume ?? 0.12);
     setQueue([]);
     reload();
+    await maybeHidePanel();
   };
 
   const buildMenu = (entry: ClipboardEntry): MenuItem[] => {
@@ -618,7 +679,7 @@ function MainApp() {
       />
 
       <div className="app-body">
-        <main className="entry-list">
+        <main className="entry-list" tabIndex={0}>
           {showScrollTop && (settings?.show_scroll_top_button ?? true) && (
             <button className="scroll-top" title={t("state.backToTop")} onClick={scrollTop}>
               <ArrowUp size={16} />
@@ -634,55 +695,74 @@ function MainApp() {
           ) : (
             <Virtuoso
               ref={listRef}
-              data={filtered}
-              computeItemKey={(_, entry) => entry.id}
+              data={groupedRows}
+              computeItemKey={(_, row) =>
+                row.kind === "section" ? `sec-${row.key}` : `entry-${row.entry.id}`
+              }
               atTopStateChange={(atTop) => setShowScrollTop(!atTop)}
-              itemContent={(index, entry) => (
-                <div style={{ marginBottom: 10 }}>
-                  <EntryCard
-                    index={index}
-                    entry={entry}
-                    active={activeIndex === index}
-                    selected={selected?.id === entry.id}
-                    queued={queueIds.has(entry.id)}
-                    showType={settings?.show_type ?? true}
-                    showTime={settings?.show_time ?? true}
-                    showTags={settings?.show_tags ?? true}
-                    showThumbnail={settings?.show_thumbnail ?? true}
-                    tagSize={settings?.tag_size ?? 1}
-                    showSourceIcon={settings?.show_source_app_icon ?? true}
-                    actionsSelectedOnly={settings?.hide_unselected_actions ?? false}
-                    onSelect={(e) => {
-                      if (settings?.click_copy_only) {
-                        const plain = settings?.click_paste_mode === "left_plain";
-                        handleCopy(e, plain);
-                        return;
-                      }
-                      setSelected(e);
-                      setActiveIndex(index);
-                    }}
-                    onTogglePin={togglePin}
-                    onToggleFavorite={toggleFavorite}
-                    onCopy={handleCopy}
-                    onDelete={(id) => {
-                      const target = filtered.find((x) => x.id === id);
-                      if (target) requestDelete(target);
-                    }}
-                    onQueue={enqueue}
-                    onContextMenuEntry={(e, entry) => {
-                      e.preventDefault();
-                      setMenu({ entry, x: e.clientX, y: e.clientY });
-                    }}
-                  />
-                </div>
-              )}
+              itemContent={(_, row) => {
+                if (row.kind === "section") {
+                  return (
+                    <div className="section-title" key={row.key}>
+                      {row.title}
+                    </div>
+                  );
+                }
+                const entry = row.entry;
+                const idx = row.filteredIndex;
+                return (
+                  <div style={{ marginBottom: 10 }}>
+                    <EntryCard
+                      index={idx}
+                      entry={entry}
+                      active={activeIndex === idx}
+                      selected={selected?.id === entry.id}
+                      queued={queueIds.has(entry.id)}
+                      showType={settings?.show_type ?? true}
+                      showTime={settings?.show_time ?? true}
+                      showTags={settings?.show_tags ?? true}
+                      showThumbnail={settings?.show_thumbnail ?? true}
+                      tagSize={settings?.tag_size ?? 1}
+                      showSourceIcon={settings?.show_source_app_icon ?? true}
+                      actionsSelectedOnly={settings?.hide_unselected_actions ?? false}
+                      myDeviceId={settings?.device_id}
+                      onSelect={(e) => {
+                        if (settings?.click_copy_only) {
+                          const plain = settings?.click_paste_mode === "left_plain";
+                          handleCopy(e, plain);
+                          return;
+                        }
+                        setSelected(e);
+                        setActiveIndex(idx);
+                      }}
+                      onTogglePin={togglePin}
+                      onToggleFavorite={toggleFavorite}
+                      onCopy={handleCopy}
+                      onDelete={(id) => {
+                        const target = filtered.find((x) => x.id === id);
+                        if (target) requestDelete(target);
+                      }}
+                      onQueue={enqueue}
+                      onContextMenuEntry={(e, entry) => {
+                        e.preventDefault();
+                        setMenu({ entry, x: e.clientX, y: e.clientY });
+                      }}
+                    />
+                  </div>
+                );
+              }}
             />
           )}
         </main>
 
         {settings?.split_view !== false && (
           <aside className="detail-split" style={{ width: detailWidth }}>
-            <div className="detail-resizer" onMouseDown={startResizeDetail} />
+            <div
+              className="detail-resizer"
+              onMouseDown={startResizeDetail}
+              onDoubleClick={() => setDetailWidth(DEFAULT_DETAIL_WIDTH)}
+              title={t("state.resetWidth")}
+            />
             {selected ? (
               <DetailPane
                 entry={selected}

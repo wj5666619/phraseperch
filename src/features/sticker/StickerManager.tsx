@@ -60,6 +60,7 @@ export default function StickerManager() {
           <Trash2 size={13} /> {tr("sticker.manager.closeAll")}
         </button>
       </div>
+      {/* 后续可按条目标签/分组分段陈列（分组视图为后续迭代项） */}
       <div className="sticker-manager__list">
         {stickers.map((s) => (
           <div key={s.label} className="sticker-manager__item" onClick={() => focus(s.label)}>

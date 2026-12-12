@@ -28,6 +28,9 @@ export const api = {
   clearHistory(keepPinned = true): Promise<void> {
     return invoke("clear_history", { keepPinned });
   },
+  mergeDuplicates(): Promise<[number, number]> {
+    return invoke("merge_duplicates");
+  },
   togglePin(id: number): Promise<boolean> {
     return invoke("toggle_pin", { id });
   },
@@ -73,6 +76,9 @@ export const api = {
   copyText(text: string): Promise<void> {
     return invoke("copy_text", { text });
   },
+  hideMainWindow(): Promise<void> {
+    return invoke("hide_main_window");
+  },
   queueList(): Promise<ClipboardEntry[]> {
     return invoke("queue_list");
   },
@@ -99,6 +105,9 @@ export const api = {
   },
   importHistoryDb(path: string): Promise<ImportResult> {
     return invoke("import_history_db", { path });
+  },
+  saveEntryImage(id: number, target: string): Promise<void> {
+    return invoke("save_entry_image", { id, target });
   },
   openSticker(id: number): Promise<void> {
     return invoke("open_sticker", { id });

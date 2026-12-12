@@ -12,9 +12,27 @@
   min-width: 0;
   min-height: 0;
   padding: 4px 4px 8px;
+  outline: none;
 }
 .entry-list .virtuoso {
   height: 100%;
+}
+.section-title {
+  margin: 10px 4px 6px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary, #888);
+  text-transform: uppercase;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.section-title::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: rgba(128, 128, 128, 0.18);
 }
 
 /* ===== 顶部 Header ===== */
@@ -191,6 +209,20 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.entry-device {
+  display: inline-flex;
+  align-items: center;
+  font-size: 10px;
+  color: var(--text-muted);
+  background: var(--panel-hover, rgba(127, 127, 127, 0.12));
+  border: 1px solid var(--border, rgba(127, 127, 127, 0.25));
+  padding: 2px 7px;
+  border-radius: 999px;
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .sensitive-chip {
   font-size: 10px;
   font-weight: 700;
@@ -247,10 +279,10 @@
 }
 .detail-resizer {
   position: absolute;
-  left: -3px;
+  left: -6px;
   top: 0;
   bottom: 0;
-  width: 6px;
+  width: 12px;
   cursor: col-resize;
   z-index: 2;
   border-radius: 3px;

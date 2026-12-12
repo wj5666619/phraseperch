@@ -13,6 +13,8 @@ fn toggle_main(app: &AppHandle) {
         } else {
             let _ = w.show();
             let _ = w.set_focus();
+            // 呼出后把焦点交给搜索框（前端 focus-search 事件校验可见性后聚焦）
+            let _ = app.emit("focus-search", ());
         }
     }
 }
@@ -31,6 +33,12 @@ fn trigger_paste(app: &AppHandle, plain: bool) {
     let _ = commands::paste_next_inner(&state, plain);
     let queue = state.queue.lock().unwrap().clone();
     let _ = app.emit("queue-changed", queue);
+}
+
+/// 只复制最近一条条目到剪贴板，不执行粘贴注入。
+fn copy_only(app: &AppHandle) {
+    let state = app.state::<Arc<AppState>>().inner().clone();
+    let _ = commands::copy_latest_to_clipboard(&state);
 }
 
 /// 绑定单个快捷键；字符串解析失败则跳过，不影响其他热键。
@@ -61,6 +69,9 @@ pub fn register_all(app: &AppHandle) {
     bind(app, &settings.sequential_hotkey, |app| trigger_paste(app, false));
     bind(app, &settings.plain_paste_hotkey, |app| trigger_paste(app, true));
     bind(app, &settings.search_hotkey, |app| focus_search(app));
+    if !settings.copy_only_hotkey.trim().is_empty() {
+        bind(app, &settings.copy_only_hotkey, |app| copy_only(app));
+    }
     if settings.takeover_win_v {
         bind(app, "Meta+V", |app| focus_search(app));
     }

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { getCurrentWindow, LogicalSize, PhysicalPosition } from "@tauri-apps/api/window";
+import { getCurrentWindow, LogicalSize, PhysicalPosition, currentMonitor } from "@tauri-apps/api/window";
 import { save } from "@tauri-apps/plugin-dialog";
 import {
   Copy,
@@ -13,6 +13,7 @@ import {
   Minus,
   Plus,
   X,
+  Check,
 } from "lucide-react";
 import { api } from "../../shared/ipc";
 import type { ClipboardEntry } from "../../shared/types";
@@ -40,6 +41,7 @@ function StickerInner() {
   const [rotation, setRotation] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [alwaysOnTop, setAlwaysOnTop] = useState(true);
+  const [copied, setCopied] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   const imgRef = useRef<HTMLImageElement | null>(null);
@@ -47,6 +49,10 @@ function StickerInner() {
   // 图片原始像素尺寸与当前窗口图片区逻辑尺寸（不含 PAD）
   const natRef = useRef<{ w: number; h: number }>({ w: 0, h: 0 });
   const sizeRef = useRef<{ w: number; h: number }>({ w: 320, h: 320 });
+  const opacityRef = useRef(1);
+  useEffect(() => {
+    opacityRef.current = opacity;
+  }, [opacity]);
 
   useEffect(() => {
     if (Number.isNaN(id)) {
@@ -130,7 +136,7 @@ function StickerInner() {
     fitToImage();
   }, [fitToImage]);
 
-  // 围绕窗口中心按比例缩放：直接改窗口尺寸，而非 CSS 视觉缩放
+  // 围绕窗口中心按比例缩放：直接改窗口尺寸，而非 CSS 视觉缩放；位置/尺寸限制在当前显示器工作区内
   const zoomBy = useCallback(
     async (factor: number) => {
       const { w: natW, h: natH } = natRef.current;
@@ -141,17 +147,37 @@ function StickerInner() {
 
       let newW = Math.round(curW * factor);
       newW = Math.min(Math.max(newW, MIN_W), MAX_WINDOW);
-      const newH = Math.round(newW / ar);
+      let newH = Math.round(newW / ar);
       if (newW === curW && newH === curH) return;
 
       sizeRef.current = { w: newW, h: newH };
       try {
-        const pos = await win.innerPosition();
         const sf = await win.scaleFactor();
+        const mon = await currentMonitor();
+        const workW = mon?.workArea.size.width ?? Infinity;
+        const workH = mon?.workArea.size.height ?? Infinity;
+
+        // 窗口物理尺寸按工作区裁剪，超出则反推逻辑尺寸
+        let winW = Math.min(Math.round((newW + PAD * 2) * sf), workW);
+        let winH = Math.min(Math.round((newH + PAD * 2) * sf), workH);
+        if (winW < Math.round((newW + PAD * 2) * sf)) {
+          newW = Math.max(MIN_W, Math.round(winW / sf) - PAD * 2);
+        }
+        if (winH < Math.round((newH + PAD * 2) * sf)) {
+          newH = Math.max(80, Math.round(winH / sf) - PAD * 2);
+        }
+
+        const pos = await win.innerPosition();
         const dPW = Math.round((newW - curW) * sf);
         const dPH = Math.round((newH - curH) * sf);
-        const newX = pos.x - Math.round(dPW / 2);
-        const newY = pos.y - Math.round(dPH / 2);
+        let newX = pos.x - Math.round(dPW / 2);
+        let newY = pos.y - Math.round(dPH / 2);
+        // 位置 clamp 到工作区内，避免贴纸被拖出屏幕
+        const maxX = Math.max(0, workW - winW);
+        const maxY = Math.max(0, workH - winH);
+        newX = Math.min(Math.max(newX, 0), maxX);
+        newY = Math.min(Math.max(newY, 0), maxY);
+
         await win.setSize(new LogicalSize(newW + PAD * 2, newH + PAD * 2));
         await win.setPosition(new PhysicalPosition(newX, newY));
         const base = rotated90 ? natH : natW;
@@ -179,6 +205,13 @@ function StickerInner() {
     applySize(h, w);
   }, [applySize]);
 
+  // 透明度变更并回显百分比 toast
+  const applyOpacity = useCallback((v: number) => {
+    const next = Math.min(1, Math.max(0.2, v));
+    setOpacity(next);
+    showToast(`${Math.round(next * 100)}%`);
+  }, [showToast]);
+
   const copyImage = useCallback(async () => {
     const img = imgRef.current;
     if (!img) return;
@@ -196,7 +229,9 @@ function StickerInner() {
         await navigator.clipboard.write([
           new ClipboardItem({ "image/png": blob }),
         ]);
+        setCopied(true);
         showToast(t("sticker.copied"));
+        window.setTimeout(() => setCopied(false), 1500);
       }
     } catch {
       /* 剪贴板不可用时静默 */
@@ -222,10 +257,11 @@ function StickerInner() {
     try {
       await win.setAlwaysOnTop(next);
       setAlwaysOnTop(next);
+      showToast(next ? t("sticker.pin") : t("sticker.unpin"));
     } catch {
       /* 置顶切换失败保持现状 */
     }
-  }, [win, alwaysOnTop]);
+  }, [win, alwaysOnTop, showToast, t]);
 
   // 快捷键：Esc 关闭、空格重置、Ctrl+C 复制、Ctrl+S 另存、1/2/3/4 透明度、R 旋转
   useEffect(() => {
@@ -242,21 +278,21 @@ function StickerInner() {
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
         void saveImage();
-      } else if (e.key === "1") setOpacity(0.25);
-      else if (e.key === "2") setOpacity(0.5);
-      else if (e.key === "3") setOpacity(0.75);
-      else if (e.key === "4") setOpacity(1);
+      } else if (e.key === "1") applyOpacity(0.25);
+      else if (e.key === "2") applyOpacity(0.5);
+      else if (e.key === "3") applyOpacity(0.75);
+      else if (e.key === "4") applyOpacity(1);
       else if (e.key === "r" || e.key === "R") rotate();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [close, reset, copyImage, saveImage, rotate]);
+  }, [close, reset, copyImage, saveImage, rotate, applyOpacity]);
 
   const onWheel = (e: React.WheelEvent) => {
     e.preventDefault();
     if (e.shiftKey) {
       const delta = e.deltaY > 0 ? -0.05 : 0.05;
-      setOpacity((o) => Math.min(1, Math.max(0.2, +(o + delta).toFixed(2))));
+      applyOpacity(opacityRef.current + delta);
       return;
     }
     void zoomBy(e.deltaY < 0 ? 1.08 : 0.925);
@@ -278,7 +314,15 @@ function StickerInner() {
   const transform = `rotate(${rotation}deg) scaleX(${flipped ? -1 : 1})`;
 
   return (
-    <div className="sticker" style={{ opacity }} onWheel={onWheel}>
+    <div
+      className="sticker"
+      style={{ opacity }}
+      onWheel={onWheel}
+      onDoubleClick={(e) => {
+        const target = e.target as HTMLElement;
+        if (!target.closest("button") && !target.closest(".sticker__bar")) close();
+      }}
+    >
       {toast && <div className="sticker__toast">{toast}</div>}
       <img
         ref={imgRef}
@@ -296,7 +340,7 @@ function StickerInner() {
           title={t("sticker.copy")}
           onClick={() => void copyImage()}
         >
-          <Copy size={13} />
+          {copied ? <Check size={13} /> : <Copy size={13} />}
         </button>
         <button
           className="sticker__btn"

@@ -55,6 +55,12 @@ pub struct ClipboardEntry {
     pub note: String,
     #[serde(default)]
     pub use_count: i32,
+    /// 来源设备标识（本机 settings.device_id；跨端条目为对端设备 id）
+    #[serde(default)]
+    pub device_id: String,
+    /// 来源设备名称（本机计算机名；跨端条目为对端设备名）
+    #[serde(default)]
+    pub device_name: String,
 }
 
 /// 按应用采集策略：可针对指定程序选择「不记录」或「记录并按规则脱敏」。
@@ -141,6 +147,9 @@ pub struct Settings {
     pub plain_paste_hotkey: String,
     #[serde(default = "default_search_hotkey")]
     pub search_hotkey: String,
+    /// 只复制不粘贴热键：把最近条目写入剪贴板，不执行粘贴注入（空 = 未绑定）
+    #[serde(default)]
+    pub copy_only_hotkey: String,
     #[serde(default = "default_true")]
     pub deduplicate: bool,
     #[serde(default = "default_true")]
@@ -326,6 +335,9 @@ pub struct Settings {
     /// 仅当前选中条目常显操作按钮（未选中隐藏）
     #[serde(default)]
     pub hide_unselected_actions: bool,
+    /// 钉住面板：复制/粘贴后保持主窗口驻留，不自动收起（false 时复制/粘贴后收起主窗口）
+    #[serde(default)]
+    pub keep_panel_open: bool,
     /// 自定义背景图不透明度 0.0–1.0
     #[serde(default = "default_bg_image_opacity")]
     pub background_image_opacity: f64,
@@ -370,6 +382,23 @@ pub struct Settings {
     #[serde(default)]
     pub enc_verifier: String,
 
+    // ── ④档骨架（高风险后置：仅预留字段与选型注释，暂不落地实质实现）──
+    // E2E 云同步方向：条目经端到端加密后再上云，云端/服务端仅见密文；
+    // 密钥由本机口令/设备密钥派生，公钥加密会话密钥，私钥永不离机。
+    /// E2E 端到端加密云同步开关（预留）
+    #[serde(default)]
+    pub e2e_enabled: bool,
+    /// 本机公钥（base64，预留；用于对端公钥加密会话密钥）
+    #[serde(default)]
+    pub e2e_public_key: String,
+    // 离线识图方向：本地 OCR / 图像识别模型，全程不联网；模型文件随包或首次启动按需下载。
+    /// 离线识图模型开关（预留）
+    #[serde(default)]
+    pub offline_vision_enabled: bool,
+    /// 离线识图模型标识（预留：本地模型路径或模型名）
+    #[serde(default)]
+    pub offline_vision_model: String,
+
     /// WebDAV 根地址（如 https://dav.example.com/remote.php/dav/files/name）
     #[serde(default)]
     pub sync_webdav_url: String,
@@ -401,6 +430,9 @@ pub struct Settings {
     /// 本机设备唯一标识（首次启动生成 uuid v4 并持久化），用于 MQTT client_id 与消息归属
     #[serde(default)]
     pub device_id: String,
+    /// 本机设备名称（计算机名，启动时取 hostname 并持久化）
+    #[serde(default)]
+    pub device_name: String,
     /// MQTT 跨端通知总开关
     #[serde(default)]
     pub mqtt_enabled: bool,
@@ -441,6 +473,9 @@ pub struct Settings {
     /// 收到其他设备并入条目时是否弹出系统通知
     #[serde(default = "default_true")]
     pub lan_notify: bool,
+    /// 主动推送目标设备地址（host:port，预留；文件/文件夹推送链路后续接线）
+    #[serde(default)]
+    pub lan_target: String,
 }
 
 fn default_true() -> bool {
@@ -543,6 +578,7 @@ impl Default for Settings {
             sequential_hotkey: default_sequential_hotkey(),
             plain_paste_hotkey: default_plain_hotkey(),
             search_hotkey: default_search_hotkey(),
+            copy_only_hotkey: String::new(),
             deduplicate: true,
             persistent: true,
             persistent_limit_enabled: false,
@@ -610,6 +646,7 @@ impl Default for Settings {
             show_app_border: true,
             show_source_app_icon: true,
             hide_unselected_actions: false,
+            keep_panel_open: false,
             background_image_opacity: default_bg_image_opacity(),
             sync_enabled: false,
             sync_provider: default_none(),
@@ -624,6 +661,10 @@ impl Default for Settings {
             enc_enabled: false,
             enc_salt: String::new(),
             enc_verifier: String::new(),
+            e2e_enabled: false,
+            e2e_public_key: String::new(),
+            offline_vision_enabled: false,
+            offline_vision_model: String::new(),
             sync_webdav_url: String::new(),
             sync_username: String::new(),
             sync_password: String::new(),
@@ -634,6 +675,7 @@ impl Default for Settings {
             sync_last_at: 0,
             sync_last_push_at: 0,
             device_id: String::new(),
+            device_name: String::new(),
             mqtt_enabled: false,
             mqtt_protocol: default_mqtt_protocol(),
             mqtt_server: default_mqtt_server(),
@@ -647,6 +689,7 @@ impl Default for Settings {
             lan_save_dir: String::new(),
             lan_auto_close: default_true(),
             lan_notify: default_true(),
+            lan_target: String::new(),
         }
     }
 }
