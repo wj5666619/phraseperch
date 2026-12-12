@@ -11,7 +11,6 @@ import {
   ExternalLink,
   Eye,
   EyeOff,
-  Sparkles,
   Download,
 } from "lucide-react";
 import type { ClipboardEntry } from "../../shared/types";
@@ -49,9 +48,6 @@ export default function DetailPane({ entry, onClose, onChanged, onDelete }: Prop
   const [note, setNote] = useState("");
   const [revealed, setRevealed] = useState(false);
   const [richPreview, setRichPreview] = useState(true);
-  const [aiBusy, setAiBusy] = useState(false);
-  const [aiSummary, setAiSummary] = useState("");
-  const [aiTagHint, setAiTagHint] = useState("");
   const [myDeviceId, setMyDeviceId] = useState("");
 
   useEffect(() => {
@@ -66,8 +62,6 @@ export default function DetailPane({ entry, onClose, onChanged, onDelete }: Prop
       setTags(entry.tags);
       setNote(entry.note);
       setRevealed(false);
-      setAiSummary("");
-      setAiTagHint("");
     }
   }, [entry]);
 
@@ -102,37 +96,6 @@ export default function DetailPane({ entry, onClose, onChanged, onDelete }: Prop
 
   const saveNote = () => {
     api.updateNote(entry.id, note.trim()).then(onChanged);
-  };
-
-  const isTextEntry = ["text", "link", "code", "rich_text"].includes(
-    entry.content_type
-  );
-
-  const runAi = async (kind: "summary" | "tags") => {
-    setAiBusy(true);
-    try {
-      const out = await api.aiSuggest(entry.id, kind);
-      if (kind === "summary") setAiSummary(out);
-      else setAiTagHint(out);
-    } catch (e) {
-      setAiSummary(typeof e === "string" ? e : tr("settings.aiFailed"));
-    } finally {
-      setAiBusy(false);
-    }
-  };
-
-  const applyAiTags = () => {
-    const parsed = aiTagHint
-      .split(/[,，、]/)
-      .map((s) => s.trim())
-      .filter(Boolean);
-    if (!parsed.length) return;
-    const next = [...tags];
-    parsed.forEach((t) => {
-      if (!next.includes(t)) next.push(t);
-    });
-    commitTags(next);
-    setAiTagHint("");
   };
 
   const saveImage = async () => {
@@ -219,43 +182,11 @@ export default function DetailPane({ entry, onClose, onChanged, onDelete }: Prop
           />
         )}
 
-        {isTextEntry && (
-          <div className="detail-pane__section">
-            <div className="detail-pane__section-title">
-              <Sparkles size={14} /> {tr("detail.aiTitle")}
-            </div>
-            <div className="ai-actions">
-              <button
-                className="btn"
-                disabled={aiBusy}
-                onClick={() => runAi("summary")}
-              >
-                {tr("detail.aiSummary")}
-              </button>
-              <button
-                className="btn"
-                disabled={aiBusy}
-                onClick={() => runAi("tags")}
-              >
-                {tr("detail.aiTags")}
-              </button>
-            </div>
-            {aiSummary && <div className="ai-result">{aiSummary}</div>}
-            {aiTagHint && (
-              <div className="ai-result ai-result--tags">
-                <span>{aiTagHint}</span>
-                <button className="btn" onClick={applyAiTags}>
-                  {tr("detail.aiApplyTags")}
-                </button>
-              </div>
-            )}
-          </div>
-        )}
-
         <div className="detail-pane__section">
           <div className="detail-pane__section-title">
             <TagIcon size={14} /> {tr("view.tags")}
-          </div>          <div className="tag-edit">
+          </div>
+          <div className="tag-edit">
             {tags.map((t) => (
               <span className="tag-chip" key={t} style={tagStyle(t)}>
                 {t}

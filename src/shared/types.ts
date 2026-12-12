@@ -35,18 +35,6 @@ export interface AppCleanupPolicy {
   cleanupRules: string[];
 }
 
-export interface AiProfile {
-  id: string;
-  name: string;
-  provider: string;
-  base_url: string;
-  api_key: string;
-  model: string;
-  enable_thinking: boolean;
-  reasoning_effort: string;
-  thinking_budget: number;
-}
-
 export interface Settings {
   hotkey: string;
   sequential_hotkey: string;
@@ -107,7 +95,6 @@ export interface Settings {
   cleanup_days: number;
   app_overrides: Record<string, string>;
   show_search: boolean;
-  show_emoji: boolean;
   show_tags: boolean;
   show_time: boolean;
   show_type: boolean;
@@ -125,21 +112,12 @@ export interface Settings {
   // R3 骨架（预留，暂未启用）
   sync_enabled: boolean;
   sync_provider: string;
-  ai_enabled: boolean;
-  ai_provider: string;
-  ai_base_url: string;
-  ai_api_key: string;
-  ai_model: string;
-  ai_profiles: AiProfile[];
-  ai_active_profile: string;
   encrypt_enabled: boolean;
   enc_enabled: boolean;
   enc_salt: string;
   enc_verifier: string;
   e2e_enabled: boolean;
   e2e_public_key: string;
-  offline_vision_enabled: boolean;
-  offline_vision_model: string;
   sync_webdav_url: string;
   sync_username: string;
   sync_password: string;

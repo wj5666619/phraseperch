@@ -57,10 +57,6 @@ fn open(key: &[u8; 32], blob: &str) -> Result<String, String> {
 pub(crate) fn seal_secrets(s: &mut Settings, key: &[u8; 32]) {
     s.sync_username = seal(key, &s.sync_username);
     s.sync_password = seal(key, &s.sync_password);
-    s.ai_api_key = seal(key, &s.ai_api_key);
-    for p in s.ai_profiles.iter_mut() {
-        p.api_key = seal(key, &p.api_key);
-    }
 }
 
 /// 把落盘密文凭据解密回内存明文；空字段保持空。
@@ -73,18 +69,6 @@ pub(crate) fn open_secrets(s: &mut Settings, key: &[u8; 32]) {
     if !s.sync_password.is_empty() {
         if let Ok(v) = open(key, &s.sync_password) {
             s.sync_password = v;
-        }
-    }
-    if !s.ai_api_key.is_empty() {
-        if let Ok(v) = open(key, &s.ai_api_key) {
-            s.ai_api_key = v;
-        }
-    }
-    for p in s.ai_profiles.iter_mut() {
-        if !p.api_key.is_empty() {
-            if let Ok(v) = open(key, &p.api_key) {
-                p.api_key = v;
-            }
         }
     }
 }
@@ -174,10 +158,6 @@ pub fn lock(state: State<'_, Arc<AppState>>) {
     let mut mem = state.settings.lock().unwrap();
     mem.sync_username = String::new();
     mem.sync_password = String::new();
-    mem.ai_api_key = String::new();
-    for p in mem.ai_profiles.iter_mut() {
-        p.api_key = String::new();
-    }
 }
 
 /// 修改口令：校验旧口令后重新派生并加密凭据。
@@ -224,10 +204,6 @@ pub fn reset_encryption(state: State<'_, Arc<AppState>>) -> Result<(), String> {
     s.enc_verifier = String::new();
     s.sync_username = String::new();
     s.sync_password = String::new();
-    s.ai_api_key = String::new();
-    for p in s.ai_profiles.iter_mut() {
-        p.api_key = String::new();
-    }
     drop(s);
 
     let disk = state.settings.lock().unwrap().clone();

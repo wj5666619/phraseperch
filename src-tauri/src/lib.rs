@@ -1,5 +1,4 @@
 mod app_icon;
-mod ai;
 mod autostart;
 mod classify;
 mod cleanup_policy;
@@ -160,7 +159,6 @@ pub fn run() {
             lan::lan_messages,
             lan::lan_open_folder,
             lan::lan_send_text,
-            ai::ai_suggest,
             crypto::encryption_status,
             crypto::setup_encryption,
             crypto::unlock,

@@ -92,50 +92,6 @@ fn default_policy_action() -> String {
     "clean".to_string()
 }
 
-/// AI 配置档案：一组可切换的模型连接与思考参数。
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct AiProfile {
-    pub id: String,
-    /// 档案显示名
-    #[serde(default)]
-    pub name: String,
-    /// 提供方标识（none / openai-compatible / ollama，多协议后置）
-    #[serde(default = "default_none")]
-    pub provider: String,
-    #[serde(default)]
-    pub base_url: String,
-    /// 档案内 API 密钥（随凭据加密落盘）
-    #[serde(default)]
-    pub api_key: String,
-    #[serde(default)]
-    pub model: String,
-    /// 深度思考开关
-    #[serde(default)]
-    pub enable_thinking: bool,
-    /// 推理强度：low / medium / high / 空（由模型决定）
-    #[serde(default)]
-    pub reasoning_effort: String,
-    /// 思考 Token 上限（0 表示不限制）
-    #[serde(default)]
-    pub thinking_budget: i64,
-}
-
-impl Default for AiProfile {
-    fn default() -> Self {
-        Self {
-            id: String::new(),
-            name: String::new(),
-            provider: default_none(),
-            base_url: String::new(),
-            api_key: String::new(),
-            model: String::new(),
-            enable_thinking: false,
-            reasoning_effort: String::new(),
-            thinking_budget: 0,
-        }
-    }
-}
-
 /// 应用设置（本地持久化到 JSON）
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Settings {
@@ -296,9 +252,6 @@ pub struct Settings {
     /// 列表/外观显示开关：是否显示顶部搜索栏
     #[serde(default = "default_true")]
     pub show_search: bool,
-    /// 是否显示表情按钮与条目表情
-    #[serde(default = "default_true")]
-    pub show_emoji: bool,
     /// 是否显示条目标签行
     #[serde(default = "default_true")]
     pub show_tags: bool,
@@ -348,27 +301,6 @@ pub struct Settings {
     /// R3 骨架：同步后端标识（none / webdav / lan / mqtt）
     #[serde(default = "default_none")]
     pub sync_provider: String,
-    /// R3 骨架：AI 助手总开关（暂未启用，预留本地 / 云端模型选型）
-    #[serde(default)]
-    pub ai_enabled: bool,
-    /// R3 骨架：AI 提供方标识（none / ollama / openai-compatible）
-    #[serde(default = "default_none")]
-    pub ai_provider: String,
-    /// OpenAI 兼容接口根地址（如 https://api.openai.com/v1）
-    #[serde(default)]
-    pub ai_base_url: String,
-    /// API 密钥（本地明文存储，后续纳入落库加密）
-    #[serde(default)]
-    pub ai_api_key: String,
-    /// 模型标识（如 gpt-4o-mini）
-    #[serde(default)]
-    pub ai_model: String,
-    /// AI 多档案列表（旧单组 ai_* 字段保留作迁移回退）
-    #[serde(default)]
-    pub ai_profiles: Vec<AiProfile>,
-    /// 当前活动档案 id（空表示回退到旧单组）
-    #[serde(default)]
-    pub ai_active_profile: String,
     /// R3 骨架：条目落库加密开关（暂未启用，预留 AES-GCM 对称加密）
     #[serde(default)]
     pub encrypt_enabled: bool,
@@ -391,14 +323,6 @@ pub struct Settings {
     /// 本机公钥（base64，预留；用于对端公钥加密会话密钥）
     #[serde(default)]
     pub e2e_public_key: String,
-    // 离线识图方向：本地 OCR / 图像识别模型，全程不联网；模型文件随包或首次启动按需下载。
-    /// 离线识图模型开关（预留）
-    #[serde(default)]
-    pub offline_vision_enabled: bool,
-    /// 离线识图模型标识（预留：本地模型路径或模型名）
-    #[serde(default)]
-    pub offline_vision_model: String,
-
     /// WebDAV 根地址（如 https://dav.example.com/remote.php/dav/files/name）
     #[serde(default)]
     pub sync_webdav_url: String,
@@ -633,7 +557,6 @@ impl Default for Settings {
             cleanup_days: 0,
             app_overrides: std::collections::HashMap::new(),
             show_search: true,
-            show_emoji: true,
             show_tags: true,
             show_time: true,
             show_type: true,
@@ -650,21 +573,12 @@ impl Default for Settings {
             background_image_opacity: default_bg_image_opacity(),
             sync_enabled: false,
             sync_provider: default_none(),
-            ai_enabled: false,
-            ai_provider: default_none(),
-            ai_base_url: String::new(),
-            ai_api_key: String::new(),
-            ai_model: String::new(),
-            ai_profiles: Vec::new(),
-            ai_active_profile: String::new(),
             encrypt_enabled: false,
             enc_enabled: false,
             enc_salt: String::new(),
             enc_verifier: String::new(),
             e2e_enabled: false,
             e2e_public_key: String::new(),
-            offline_vision_enabled: false,
-            offline_vision_model: String::new(),
             sync_webdav_url: String::new(),
             sync_username: String::new(),
             sync_password: String::new(),

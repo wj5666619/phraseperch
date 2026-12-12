@@ -381,30 +381,6 @@
   flex: 1;
   min-width: 120px;
 }
-.ai-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.ai-result {
-  margin-top: 8px;
-  padding: 8px 10px;
-  border-radius: 10px;
-  background: var(--bg-element);
-  font-size: 12.5px;
-  line-height: 1.5;
-  word-break: break-word;
-}
-.ai-result--tags {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.ai-result--tags span {
-  flex: 1;
-  min-width: 0;
-}
 .tag-chip button {
   color: inherit;
   margin-left: 2px;
@@ -609,83 +585,6 @@
   border-radius: var(--radius-pill);
   padding: 3px 10px;
   cursor: pointer;
-}
-
-/* ===== 表情面板 ===== */
-.emoji-group {
-  margin-bottom: 18px;
-}
-.emoji-group__name {
-  font-size: 12px;
-  color: var(--text-muted);
-  margin-bottom: 8px;
-}
-.emoji-grid {
-  display: grid;
-  grid-template-columns: repeat(8, 1fr);
-  gap: 6px;
-}
-.emoji-btn {
-  font-size: 22px;
-  padding: 8px 0;
-  border-radius: 12px;
-  background: var(--bg-element);
-  transition: transform var(--duration-fast), background var(--duration-fast);
-}
-.emoji-btn:hover {
-  transform: translateY(-2px);
-  background: var(--bg-button);
-}
-.emoji-btn.copied {
-  background: var(--accent-soft);
-}
-.emoji-search {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 14px;
-  padding: 8px 12px;
-  border-radius: 12px;
-  background: var(--bg-element);
-  color: var(--text-muted);
-}
-.emoji-search input {
-  flex: 1;
-  background: transparent;
-  border: none;
-  outline: none;
-  color: var(--text-main);
-  font-size: 13px;
-}
-.emoji-cell {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.emoji-cell .emoji-btn {
-  width: 100%;
-}
-.emoji-fav {
-  position: absolute;
-  top: 2px;
-  right: 2px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  height: 16px;
-  border-radius: 6px;
-  color: var(--text-muted);
-  opacity: 0;
-  transition: opacity var(--duration-fast), color var(--duration-fast);
-}
-.emoji-cell:hover .emoji-fav {
-  opacity: 1;
-}
-.emoji-fav.on {
-  opacity: 1;
-  color: var(--accent, #5b8cff);
 }
 
 /* ===== 空状态 / 提示 ===== */

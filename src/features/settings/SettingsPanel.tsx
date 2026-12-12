@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { X, ImagePlus, Trash2, Plus } from "lucide-react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import type { Settings, AppCleanupPolicy, AiProfile, UpdateStatus, ImportResult, SyncReport, EncStatus, MqttStatus, LanStatus, LanMessage } from "../../shared/types";
+import type { Settings, AppCleanupPolicy, UpdateStatus, ImportResult, SyncReport, EncStatus, MqttStatus, LanStatus, LanMessage } from "../../shared/types";
 import { api } from "../../shared/ipc";
 import { useT, useLang } from "../../shared/i18n";
 import { formatRelative } from "../../shared/format";
@@ -689,50 +689,6 @@ export default function SettingsPanel({
     );
   };
 
-  const activeProfile =
-    settings.ai_profiles.find((p) => p.id === settings.ai_active_profile) ??
-    settings.ai_profiles[0] ??
-    null;
-
-  const updateActiveProfile = (patch: Partial<AiProfile>) => {
-    if (!activeProfile) return;
-    update(
-      "ai_profiles",
-      settings.ai_profiles.map((p) =>
-        p.id === activeProfile.id ? { ...p, ...patch } : p
-      )
-    );
-  };
-
-  const addProfile = () => {
-    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    const profile: AiProfile = {
-      id,
-      name: t("settings.aiProfile.defaultName"),
-      provider: "openai-compatible",
-      base_url: "",
-      api_key: "",
-      model: "",
-      enable_thinking: false,
-      reasoning_effort: "",
-      thinking_budget: 0,
-    };
-    const profiles = [...settings.ai_profiles, profile];
-    setSettings({ ...settings, ai_profiles: profiles, ai_active_profile: id });
-    api.saveSettings({ ...settings, ai_profiles: profiles, ai_active_profile: id });
-  };
-
-  const removeProfile = (id: string) => {
-    const next = settings.ai_profiles.filter((p) => p.id !== id);
-    const active = settings.ai_active_profile === id ? next[0]?.id ?? "" : settings.ai_active_profile;
-    setSettings({ ...settings, ai_profiles: next, ai_active_profile: active });
-    api.saveSettings({ ...settings, ai_profiles: next, ai_active_profile: active });
-  };
-
-  const switchProfile = (id: string) => {
-    update("ai_active_profile", id);
-  };
-
   const webdavQr = buildWebdavQr({
     url: settings.sync_webdav_url,
     username: settings.sync_username,
@@ -1351,12 +1307,6 @@ export default function SettingsPanel({
             onClick={() => update("show_search", !settings.show_search)}
           />
         </Row>
-        <Row label={t("settings.showEmoji")} desc={t("settings.showEmoji.desc")}>
-          <button
-            className={`switch ${settings.show_emoji ? "on" : ""}`}
-            onClick={() => update("show_emoji", !settings.show_emoji)}
-          />
-        </Row>
         <Row label={t("settings.showTags")} desc={t("settings.showTags.desc")}>
           <button
             className={`switch ${settings.show_tags ? "on" : ""}`}
@@ -1740,113 +1690,6 @@ export default function SettingsPanel({
           </Row>
         )}
         {lanError && <div className="hotkey-error">{lanError}</div>}
-      </Group>
-
-      <Group title={t("settings.group.ai")}>
-        <Row label={t("settings.aiEnabled")} desc={t("settings.aiEnabled.desc")}>
-          <button
-            className={`switch ${settings.ai_enabled ? "on" : ""}`}
-            onClick={() => update("ai_enabled", !settings.ai_enabled)}
-          />
-        </Row>
-        <Row label={t("settings.aiProfile.label")}>
-          <select
-            value={activeProfile?.id ?? ""}
-            onChange={(e) => switchProfile(e.target.value)}
-          >
-            {settings.ai_profiles.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name || p.model || p.id}
-              </option>
-            ))}
-          </select>
-        </Row>
-        <Row label="">
-          <div className="policy-card__types">
-            <button type="button" onClick={addProfile}>
-              <Plus size={14} />
-              {t("settings.aiProfile.add")}
-            </button>
-            {activeProfile && (
-              <button type="button" onClick={() => removeProfile(activeProfile.id)}>
-                <Trash2 size={14} />
-                {t("settings.aiProfile.remove")}
-              </button>
-            )}
-          </div>
-        </Row>
-        {activeProfile && (
-          <>
-            <Row label={t("settings.aiProfile.name")}>
-              <input
-                className="ignore-list__input"
-                value={activeProfile.name}
-                placeholder={t("settings.aiProfile.namePlaceholder")}
-                onChange={(e) => updateActiveProfile({ name: e.target.value })}
-              />
-            </Row>
-            <Row label={t("settings.aiUrl")} desc={t("settings.aiUrl.desc")}>
-              <input
-                className="ignore-list__input"
-                value={activeProfile.base_url}
-                placeholder="https://api.openai.com/v1"
-                onChange={(e) => updateActiveProfile({ base_url: e.target.value })}
-              />
-            </Row>
-            <Row label={t("settings.aiKey")}>
-              <input
-                type="password"
-                className="ignore-list__input"
-                value={activeProfile.api_key}
-                onChange={(e) => updateActiveProfile({ api_key: e.target.value })}
-              />
-            </Row>
-            <Row label={t("settings.aiModel")}>
-              <input
-                className="ignore-list__input"
-                value={activeProfile.model}
-                placeholder="gpt-4o-mini"
-                onChange={(e) => updateActiveProfile({ model: e.target.value })}
-              />
-            </Row>
-            <Row label={t("settings.aiProfile.thinking")} desc={t("settings.aiProfile.thinking.desc")}>
-              <button
-                className={`switch ${activeProfile.enable_thinking ? "on" : ""}`}
-                onClick={() =>
-                  updateActiveProfile({ enable_thinking: !activeProfile.enable_thinking })
-                }
-              />
-            </Row>
-            {activeProfile.enable_thinking && (
-              <>
-                <Row label={t("settings.aiProfile.effort")}>
-                  <select
-                    value={activeProfile.reasoning_effort}
-                    onChange={(e) =>
-                      updateActiveProfile({ reasoning_effort: e.target.value })
-                    }
-                  >
-                    <option value="">{t("settings.aiProfile.effortAuto")}</option>
-                    <option value="low">Low</option>
-                    <option value="medium">Medium</option>
-                    <option value="high">High</option>
-                  </select>
-                </Row>
-                <Row label={t("settings.aiProfile.budget")} desc={t("settings.aiProfile.budget.desc")}>
-                  <input
-                    type="number"
-                    min={0}
-                    className="ignore-list__input"
-                    value={activeProfile.thinking_budget}
-                    onChange={(e) =>
-                      updateActiveProfile({ thinking_budget: Number(e.target.value) })
-                    }
-                  />
-                </Row>
-              </>
-            )}
-          </>
-        )}
       </Group>
 
       <Group title={t("settings.group.security")}>

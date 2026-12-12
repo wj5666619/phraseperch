@@ -671,9 +671,7 @@ function MainApp() {
         onSourceApp={setSourceApp}
         sourceApps={sourceApps}
         showSearch={settings?.show_search ?? true}
-        showEmoji={settings?.show_emoji ?? true}
         showTagManager={settings?.tag_manager_enabled ?? true}
-        onOpenEmoji={() => openDrawer("emoji")}
         onOpenSticker={() => openDrawer("sticker")}
         onOpenSettings={() => openDrawer("settings")}
       />

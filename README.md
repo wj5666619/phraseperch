@@ -41,7 +41,7 @@
 ```
 phraseperch/
 ├── src/                      # 前端
-│   ├── features/             # header / list / detail / tags / emoji / settings / drawer
+│   ├── features/             # header / list / detail / tags / sticker / settings / drawer
 │   ├── shared/               # 类型、IPC 封装、数据 Hook、工具与通用组件
 │   └── styles/               # 设计令牌与组件样式
 └── src-tauri/                # Rust 后端
@@ -86,7 +86,7 @@ npm run tauri:build    # 产出 NSIS 安装包与免安装便携 exe
 - [x] Ditto / Maccy 历史只读导入（Ditto SQLite 完整解析；Maccy 容错读取，正文取标题预览）
 - [x] 贴图钉桌面、集中管理面板、窗口尺寸居中缩放（双击空白关闭、复制勾选态、缩放位置屏幕内约束）
 - [x] WebDAV / MQTT / 局域网跨设备同步（条目设备标记、局域网大文件分片直传；端到端加密与双向冲突合并待后续）
-- [x] AI 助手（OpenAI 兼容，多档案与思考参数）、配置二维码分享
+- [x] 配置二维码分享（WebDAV 连接参数扫码回写）
 - [ ] 自动更新链路（待签名密钥托管后接入真实 updater 校验）
 - [ ] 条目内容端到端加密、外部主题包导入、扫码回写配置
 

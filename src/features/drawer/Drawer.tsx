@@ -1,12 +1,11 @@
 import { X } from "lucide-react";
 import SettingsPanel from "../settings/SettingsPanel";
 import TagManager from "../tags/TagManager";
-import EmojiPanel from "../emoji/EmojiPanel";
 import StickerManager from "../sticker/StickerManager";
 import type { ClipboardEntry } from "../../shared/types";
 import { useT } from "../../shared/i18n";
 
-export type DrawerPanel = "settings" | "tags" | "emoji" | "sticker" | null;
+export type DrawerPanel = "settings" | "tags" | "sticker" | null;
 
 interface Props {
   panel: DrawerPanel;
@@ -20,7 +19,6 @@ interface Props {
 const TITLE_KEYS: Record<Exclude<DrawerPanel, null>, string> = {
   settings: "drawer.settings",
   tags: "drawer.tags",
-  emoji: "drawer.emoji",
   sticker: "drawer.sticker",
 };
 
@@ -40,7 +38,6 @@ export default function Drawer({ panel, entries, activeTag, onSelectTag, onChang
         {panel === "tags" && (
           <TagManager entries={entries} activeTag={activeTag} onSelectTag={onSelectTag} onChanged={onChanged} />
         )}
-        {panel === "emoji" && <EmojiPanel />}
         {panel === "sticker" && <StickerManager />}
       </div>
     </div>

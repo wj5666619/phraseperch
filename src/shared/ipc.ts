@@ -136,9 +136,6 @@ export const api = {
   syncNow(): Promise<SyncReport> {
     return invoke("sync_now");
   },
-  aiSuggest(id: number, kind: "summary" | "tags"): Promise<string> {
-    return invoke("ai_suggest", { id, kind });
-  },
   encryptionStatus(): Promise<EncStatus> {
     return invoke("encryption_status");
   },

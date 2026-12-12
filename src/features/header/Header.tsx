@@ -1,4 +1,4 @@
-import { Search, Smile, Settings, Star, Clock, Tag, Pin } from "lucide-react";
+import { Search, Settings, Star, Clock, Tag, Pin } from "lucide-react";
 import { useT } from "../../shared/i18n";
 
 export type ViewMode = "all" | "favorites" | "tags";
@@ -16,9 +16,7 @@ interface Props {
   onSourceApp: (v: string) => void;
   sourceApps: string[];
   showSearch: boolean;
-  showEmoji: boolean;
   showTagManager: boolean;
-  onOpenEmoji: () => void;
   onOpenSticker: () => void;
   onOpenSettings: () => void;
 }
@@ -55,9 +53,7 @@ export default function Header({
   onSourceApp,
   sourceApps,
   showSearch,
-  showEmoji,
   showTagManager,
-  onOpenEmoji,
   onOpenSticker,
   onOpenSettings,
 }: Props) {
@@ -87,11 +83,6 @@ export default function Header({
           <button className="icon-btn" title={t("drawer.sticker")} onClick={onOpenSticker}>
             <Pin size={18} />
           </button>
-          {showEmoji && (
-            <button className="icon-btn" title={t("common.emoji")} onClick={onOpenEmoji}>
-              <Smile size={18} />
-            </button>
-          )}
           <button className="icon-btn" title={t("common.settings")} onClick={onOpenSettings}>
             <Settings size={18} />
           </button>
