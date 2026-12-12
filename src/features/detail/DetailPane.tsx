@@ -19,6 +19,17 @@ import { tagStyle } from "../../shared/tagColor";
 import { hasSensitiveTag } from "../../shared/sensitive";
 import HtmlPreview from "../../shared/components/HtmlPreview";
 import { convertFileSrc } from "@tauri-apps/api/core";
+import { useT } from "../../shared/i18n";
+
+const I18N_TYPE_KEYS: Record<string, string> = {
+  text: "filter.type.text",
+  link: "filter.type.link",
+  image: "filter.type.image",
+  file: "filter.type.file",
+  code: "filter.type.code",
+  video: "filter.type.video",
+  rich_text: "filter.type.richText",
+};
 
 interface Props {
   entry: ClipboardEntry | null;
@@ -28,6 +39,7 @@ interface Props {
 }
 
 export default function DetailPane({ entry, onClose, onChanged, onDelete }: Props) {
+  const tr = useT();
   const [tags, setTags] = useState<string[]>([]);
   const [tagInput, setTagInput] = useState("");
   const [note, setNote] = useState("");
@@ -86,7 +98,7 @@ export default function DetailPane({ entry, onClose, onChanged, onDelete }: Prop
               alt=""
             />
           )}
-          {meta.label}
+          {tr(I18N_TYPE_KEYS[entry.content_type] ?? "filter.type.text")}
         </span>
         {entry.source_app && (
           <span className="entry-source" title={entry.source_app}>
@@ -114,10 +126,10 @@ export default function DetailPane({ entry, onClose, onChanged, onDelete }: Prop
         {hidden ? (
           <div className="detail-sensitive">
             <EyeOff size={20} />
-            <span>已隐藏敏感内容</span>
+            <span>{tr("state.hiddenSensitive")}</span>
           </div>
         ) : imgSrc ? (
-          <img className="detail-image" src={imgSrc} alt="剪贴图片" />
+          <img className="detail-image" src={imgSrc} alt={tr("state.imgAlt")} />
         ) : filePaths.length > 0 ? (
           <ul className="file-list">
             {filePaths.map((p, i) => (
@@ -137,7 +149,7 @@ export default function DetailPane({ entry, onClose, onChanged, onDelete }: Prop
 
         <div className="detail-pane__section">
           <div className="detail-pane__section-title">
-            <TagIcon size={14} /> 标签
+            <TagIcon size={14} /> {tr("view.tags")}
           </div>
           <div className="tag-edit">
             {tags.map((t) => (
@@ -148,7 +160,7 @@ export default function DetailPane({ entry, onClose, onChanged, onDelete }: Prop
             ))}
             <input
               type="text"
-              placeholder="添加标签…"
+              placeholder={tr("detail.addTagPlaceholder")}
               value={tagInput}
               onChange={(e) => setTagInput(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && addTag()}
@@ -158,11 +170,11 @@ export default function DetailPane({ entry, onClose, onChanged, onDelete }: Prop
 
         <div className="detail-pane__section">
           <div className="detail-pane__section-title">
-            <StickyNote size={14} /> 备注
+            <StickyNote size={14} /> {tr("detail.note")}
           </div>
           <textarea
             rows={3}
-            placeholder="写点备注…"
+            placeholder={tr("detail.notePlaceholder")}
             value={note}
             onChange={(e) => setNote(e.target.value)}
             onBlur={saveNote}
@@ -174,44 +186,44 @@ export default function DetailPane({ entry, onClose, onChanged, onDelete }: Prop
         {sensitive && (
           <button
             className="btn"
-            title={revealed ? "隐藏敏感内容" : "显示敏感内容"}
+            title={revealed ? tr("state.toggleRevealOff") : tr("state.toggleRevealOn")}
             onClick={() => setRevealed((v) => !v)}
           >
             {revealed ? <EyeOff size={15} /> : <Eye size={15} />}
-            {revealed ? "隐藏" : "显示"}
+            {revealed ? tr("state.hide") : tr("state.reveal")}
           </button>
         )}
         <button className="btn" onClick={() => api.copyToClipboard(entry.id, false).then(onChanged)}>
-          <Copy size={15} /> 复制
+          <Copy size={15} /> {tr("action.copy")}
         </button>
         <button
           className="btn"
-          title="仅复制纯文本内容"
+          title={tr("detail.plainTitle")}
           onClick={() => api.copyToClipboard(entry.id, true).then(onChanged)}
         >
-          <AlignLeft size={15} /> 纯文本
+          <AlignLeft size={15} /> {tr("action.copyPlain")}
         </button>
         <button
           className="btn"
-          title="用系统默认应用打开（文本编辑保存后自动回写）"
+          title={tr("detail.externalTitle")}
           onClick={() => api.openExternal(entry.id)}
         >
-          <ExternalLink size={15} /> 外部打开
+          <ExternalLink size={15} /> {tr("action.externalOpen")}
         </button>
         <button
           className={`btn ${entry.is_pinned ? "active" : ""}`}
           onClick={() => api.togglePin(entry.id).then(onChanged)}
         >
-          <Pin size={15} /> {entry.is_pinned ? "取消置顶" : "置顶"}
+          <Pin size={15} /> {entry.is_pinned ? tr("action.unpin") : tr("action.pin")}
         </button>
         <button
           className={`btn ${entry.is_favorite ? "active" : ""}`}
           onClick={() => api.toggleFavorite(entry.id).then(onChanged)}
         >
-          <Star size={15} /> {entry.is_favorite ? "取消收藏" : "收藏"}
+          <Star size={15} /> {entry.is_favorite ? tr("action.unfavorite") : tr("action.favorite")}
         </button>
         <button className="btn btn--danger" onClick={() => onDelete(entry.id)}>
-          <Trash2 size={15} /> 删除
+          <Trash2 size={15} /> {tr("action.delete")}
         </button>
       </div>
     </aside>

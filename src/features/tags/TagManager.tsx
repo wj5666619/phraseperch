@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../../shared/ipc";
 import type { ClipboardEntry, Settings } from "../../shared/types";
 import { TAG_PALETTE, tagColor, tagStyle, setTagOverrides } from "../../shared/tagColor";
+import { useT } from "../../shared/i18n";
 
 interface Props {
   entries: ClipboardEntry[];
@@ -11,6 +12,7 @@ interface Props {
 }
 
 export default function TagManager({ entries, activeTag, onSelectTag, onChanged }: Props) {
+  const tr = useT();
   const [tags, setTags] = useState<string[]>([]);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [paletteOpen, setPaletteOpen] = useState<string | null>(null);
@@ -54,7 +56,7 @@ export default function TagManager({ entries, activeTag, onSelectTag, onChanged 
   };
 
   if (tags.length === 0) {
-    return <div className="panel-empty">还没有标签，给条目打上标签吧</div>;
+    return <div className="panel-empty">{tr("state.emptyTags")}</div>;
   }
 
   return (
@@ -67,7 +69,7 @@ export default function TagManager({ entries, activeTag, onSelectTag, onChanged 
           >
             <button
               className="tag-dot"
-              title="选择标签颜色"
+              title={tr("state.colorTitle")}
               style={{ background: tagColor(t) }}
               onClick={(e) => {
                 e.stopPropagation();
@@ -109,7 +111,7 @@ export default function TagManager({ entries, activeTag, onSelectTag, onChanged 
                   applyColor(t, null);
                 }}
               >
-                默认
+                {tr("state.colorDefault")}
               </button>
             </div>
           )}

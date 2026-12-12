@@ -3,6 +3,7 @@ import SettingsPanel from "../settings/SettingsPanel";
 import TagManager from "../tags/TagManager";
 import EmojiPanel from "../emoji/EmojiPanel";
 import type { ClipboardEntry } from "../../shared/types";
+import { useT } from "../../shared/i18n";
 
 export type DrawerPanel = "settings" | "tags" | "emoji" | null;
 
@@ -15,18 +16,19 @@ interface Props {
   onClose: () => void;
 }
 
-const TITLES: Record<Exclude<DrawerPanel, null>, string> = {
-  settings: "设置",
-  tags: "标签管理",
-  emoji: "表情库",
+const TITLE_KEYS: Record<Exclude<DrawerPanel, null>, string> = {
+  settings: "drawer.settings",
+  tags: "drawer.tags",
+  emoji: "drawer.emoji",
 };
 
 export default function Drawer({ panel, entries, activeTag, onSelectTag, onChanged, onClose }: Props) {
+  const tr = useT();
   if (!panel) return null;
   return (
     <div className="drawer">
       <div className="drawer__head">
-        <strong>{TITLES[panel]}</strong>
+        <strong>{tr(TITLE_KEYS[panel])}</strong>
         <button className="icon-btn" onClick={onClose}>
           <X size={17} />
         </button>

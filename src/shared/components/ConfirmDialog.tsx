@@ -1,4 +1,5 @@
 import { AlertTriangle } from "lucide-react";
+import { useT } from "../../shared/i18n";
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -14,11 +15,12 @@ export default function ConfirmDialog({
   open,
   title,
   message,
-  confirmText = "确认",
+  confirmText,
   danger = false,
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
+  const tr = useT();
   if (!open) return null;
   return (
     <div className="modal-overlay" onClick={onCancel}>
@@ -35,13 +37,13 @@ export default function ConfirmDialog({
         {message && <div className="modal-card__msg">{message}</div>}
         <div className="modal-card__actions">
           <button className="btn" onClick={onCancel}>
-            取消
+            {tr("action.cancel")}
           </button>
           <button
             className={`btn ${danger ? "btn--danger" : ""}`}
             onClick={onConfirm}
           >
-            {confirmText}
+            {confirmText ?? tr("action.confirm")}
           </button>
         </div>
       </div>

@@ -1,29 +1,36 @@
 import { useEffect, useState } from "react";
 import { Search, Star } from "lucide-react";
 import { api } from "../../shared/ipc";
+import { useT } from "../../shared/i18n";
 
-const GROUPS: { name: string; emojis: string[] }[] = [
+const GROUPS: { key: string; name: string; emojis: string[] }[] = [
   {
+    key: "emoji.group.face",
     name: "表情",
     emojis: ["😀", "😂", "😄", "😅", "🤣", "😊", "😍", "😘", "😜", "🤔", "😎", "😭", "😤", "🥳", "😴", "🤗"],
   },
   {
+    key: "emoji.group.gesture",
     name: "手势",
     emojis: ["👍", "👎", "👏", "🙌", "👌", "✌️", "🤞", "👋", "💪", "🙏", "🖐️", "✍️", "🤙", "👊", "✋", "🤟"],
   },
   {
+    key: "emoji.group.heart",
     name: "爱心",
     emojis: ["❤️", "🧡", "💛", "💚", "💙", "💜", "🖤", "💖", "💕", "💗", "💓", "💞", "🌹", "💘", "💝", "🫶"],
   },
   {
+    key: "emoji.group.symbol",
     name: "符号",
     emojis: ["⭐", "✨", "🔥", "🎉", "💯", "⚡", "🌈", "☀️", "🌙", "☁️", "❓", "❗", "💫", "🌀", "🔔", "💬"],
   },
   {
+    key: "emoji.group.animal",
     name: "动物",
     emojis: ["🐶", "🐱", "🐰", "🦊", "🐻", "🐼", "🐨", "🦁", "🐯", "🐸", "🐵", "🦉", "🦋", "🐝", "🐢", "🐙"],
   },
   {
+    key: "emoji.group.food",
     name: "食物",
     emojis: ["🍎", "🍓", "🍉", "🍇", "🍑", "🍒", "🍍", "🥑", "🍔", "🍕", "🍜", "🍰", "☕", "🍵", "🥤", "🍺"],
   },
@@ -60,6 +67,7 @@ function insertAtCursor(emoji: string): boolean {
 }
 
 export default function EmojiPanel() {
+  const tr = useT();
   const [query, setQuery] = useState("");
   const [copied, setCopied] = useState<string>("");
   const [favorites, setFavorites] = useState<string[]>(loadFavorites);
@@ -93,14 +101,14 @@ export default function EmojiPanel() {
         <button
           className={`emoji-btn ${copied === emoji ? "copied" : ""}`}
           onClick={() => pick(emoji)}
-          title={fav ? "已收藏" : "点击插入/复制"}
+          title={fav ? tr("emoji.favorited") : tr("emoji.insertTip")}
         >
           {emoji}
         </button>
         <button
           className={`emoji-fav ${fav ? "on" : ""}`}
           onClick={() => toggleFavorite(emoji)}
-          title={fav ? "取消收藏" : "收藏"}
+          title={fav ? tr("action.unfavorite") : tr("action.favorite")}
         >
           <Star size={12} fill={fav ? "currentColor" : "none"} />
         </button>
@@ -114,7 +122,7 @@ export default function EmojiPanel() {
         <Search size={14} />
         <input
           type="search"
-          placeholder="搜索表情…"
+          placeholder={tr("emoji.searchPlaceholder")}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
@@ -122,7 +130,7 @@ export default function EmojiPanel() {
 
       {favorites.length > 0 && !q && (
         <div className="emoji-group">
-          <div className="emoji-group__name">收藏</div>
+          <div className="emoji-group__name">{tr("emoji.favorites")}</div>
           <div className="emoji-grid">{favorites.map(renderCell)}</div>
         </div>
       )}
@@ -133,7 +141,7 @@ export default function EmojiPanel() {
         if (list.length === 0) return null;
         return (
           <div className="emoji-group" key={g.name}>
-            <div className="emoji-group__name">{g.name}</div>
+            <div className="emoji-group__name">{tr(g.key)}</div>
             <div className="emoji-grid">{list.map(renderCell)}</div>
           </div>
         );

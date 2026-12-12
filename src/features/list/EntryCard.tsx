@@ -18,6 +18,17 @@ import { formatRelative, TYPE_META } from "../../shared/format";
 import { tagStyle } from "../../shared/tagColor";
 import { hasSensitiveTag } from "../../shared/sensitive";
 import { convertFileSrc } from "@tauri-apps/api/core";
+import { useT } from "../../shared/i18n";
+
+const I18N_TYPE_KEYS: Record<string, string> = {
+  text: "filter.type.text",
+  link: "filter.type.link",
+  image: "filter.type.image",
+  file: "filter.type.file",
+  code: "filter.type.code",
+  video: "filter.type.video",
+  rich_text: "filter.type.richText",
+};
 
 const ICONS: Record<string, typeof FileText> = {
   text: FileText,
@@ -59,6 +70,7 @@ export default function EntryCard({
   onContextMenuEntry,
 }: Props) {
   const Icon = ICONS[entry.content_type] ?? FileText;
+  const tr = useT();
   const meta = TYPE_META[entry.content_type] ?? TYPE_META.text;
   const sensitive = hasSensitiveTag(entry.tags);
   const sourceInitial = entry.source_app.trim().charAt(0).toUpperCase();
@@ -100,7 +112,7 @@ export default function EntryCard({
           ) : (
             <Icon size={15} />
           )}
-          {meta.label}
+          {tr(I18N_TYPE_KEYS[entry.content_type] ?? "filter.type.text")}
         </span>
         {entry.source_app && (
           <span className="entry-source" title={entry.source_app}>
@@ -121,35 +133,35 @@ export default function EntryCard({
         <div className="entry-actions" onClick={(e) => e.stopPropagation()}>
           <button
             className={`icon-btn ${entry.is_pinned ? "active" : ""}`}
-            title="置顶"
+            title={tr("action.pin")}
             onClick={() => onTogglePin(entry.id)}
           >
             <Pin size={16} />
           </button>
           <button
             className={`icon-btn ${entry.is_favorite ? "active" : ""}`}
-            title="收藏"
+            title={tr("action.favorite")}
             onClick={() => onToggleFavorite(entry.id)}
           >
             <Star size={16} />
           </button>
           <button
             className={`icon-btn ${queued ? "active" : ""}`}
-            title={queued ? "已在粘贴队列" : "加入粘贴队列"}
+            title={queued ? tr("state.queueTipAdded") : tr("state.queueTipAdd")}
             onClick={() => onQueue(entry)}
           >
             {queued ? <Check size={16} /> : <ListPlus size={16} />}
           </button>
           <button
             className="icon-btn"
-            title="复制（Shift+点击纯文本）"
+            title={tr("detail.plainTitle")}
             onClick={(e) => onCopy(entry, e.shiftKey)}
           >
             <Copy size={16} />
           </button>
           <button
             className="icon-btn"
-            title="删除"
+            title={tr("action.delete")}
             onClick={() => onDelete(entry.id)}
           >
             <Trash2 size={16} />
@@ -158,7 +170,7 @@ export default function EntryCard({
       </div>
       <div className="entry-card__preview">
         {imgSrc ? (
-          <img className="entry-thumb" src={imgSrc} alt="剪贴图片" />
+          <img className="entry-thumb" src={imgSrc} alt={tr("state.imgAlt")} />
         ) : filePaths.length > 0 ? (
           <span className="file-preview">
             {filePaths.map((p, i) => (

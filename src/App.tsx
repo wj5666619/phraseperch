@@ -36,7 +36,7 @@ import { playTick } from "./shared/sound";
 import ContextMenu, { type MenuItem } from "./shared/components/ContextMenu";
 import ConfirmDialog from "./shared/components/ConfirmDialog";
 import type { ClipboardEntry, Settings } from "./shared/types";
-import { I18nProvider, normalizeLang } from "./shared/i18n";
+import { I18nProvider, normalizeLang, useT } from "./shared/i18n";
 
 const DOCK_WIDTH = 12;
 const NORMAL_W = 980;
@@ -82,6 +82,7 @@ export default function App() {
   const [queue, setQueue] = useState<ClipboardEntry[]>([]);
   const [detailWidth, setDetailWidth] = useState(320);
   const [settings, setSettings] = useState<Settings | null>(null);
+  const t = useT();
   const [docked, setDocked] = useState(false);
   const dockTimer = useRef<number | null>(null);
   const listRef = useRef<VirtuosoHandle>(null);
@@ -315,7 +316,7 @@ export default function App() {
   const handleCopy = async (entry: ClipboardEntry, plain = false) => {
     await api.copyToClipboard(entry.id, plain);
     playTick(settings?.sound_feedback ?? true, settings?.sound_volume ?? 0.12);
-    showToast(plain ? "已以纯文本复制" : "已复制到剪贴板");
+    showToast(plain ? t("toast.copiedPlain") : t("toast.copied"));
     reload();
   };
 
@@ -326,9 +327,9 @@ export default function App() {
 
   const requestDelete = (entry: ClipboardEntry) => {
     setConfirm({
-      title: "删除这条记录？",
+      title: t("confirm.deleteTitle"),
       message: entry.preview,
-      confirmText: "删除",
+      confirmText: t("action.delete"),
       danger: true,
       action: () => doDelete(entry.id),
     });
@@ -368,9 +369,9 @@ export default function App() {
 
   const requestClearQueue = () => {
     setConfirm({
-      title: "清空粘贴队列？",
-      message: `队列中有 ${queue.length} 条记录`,
-      confirmText: "清空",
+      title: t("confirm.clearQueueTitle"),
+      message: t("confirm.clearQueueMsg").replace("{n}", String(queue.length)),
+      confirmText: t("common.clear"),
       danger: true,
       action: async () => {
         await api.queueClear();
@@ -388,7 +389,11 @@ export default function App() {
       count++;
       await new Promise((r) => setTimeout(r, 220));
     }
-    showToast(count > 0 ? `已按顺序粘贴 ${count} 条到前台应用` : "队列为空");
+    showToast(
+      count > 0
+        ? t("toast.pastedCount").replace("{n}", String(count))
+        : t("toast.queueEmpty")
+    );
     if (count > 0) playTick(settings?.sound_paste ?? true, settings?.sound_volume ?? 0.12);
     setQueue([]);
     reload();
@@ -398,19 +403,19 @@ export default function App() {
     const menu: MenuItem[] = [
       {
         key: "copy",
-        label: "复制",
+        label: t("action.copy"),
         icon: <Copy size={14} />,
         onClick: () => handleCopy(entry),
       },
       {
         key: "plain",
-        label: "纯文本复制",
+        label: t("action.copyPlain"),
         icon: <AlignLeft size={14} />,
         onClick: () => handleCopy(entry, true),
       },
       {
         key: "pin",
-        label: entry.is_pinned ? "取消置顶" : "置顶",
+        label: entry.is_pinned ? t("action.unpin") : t("action.pin"),
         icon: <Pin size={14} />,
         active: entry.is_pinned,
         onClick: () => togglePin(entry.id),
@@ -420,13 +425,13 @@ export default function App() {
       menu.push(
         {
           key: "pin-up",
-          label: "置顶上移",
+          label: t("action.pinUp"),
           icon: <ArrowUp size={14} />,
           onClick: () => movePinned(entry.id, -1),
         },
         {
           key: "pin-down",
-          label: "置顶下移",
+          label: t("action.pinDown"),
           icon: <ArrowDown size={14} />,
           onClick: () => movePinned(entry.id, 1),
         }
@@ -435,27 +440,27 @@ export default function App() {
     menu.push(
       {
         key: "fav",
-        label: entry.is_favorite ? "取消收藏" : "收藏",
+        label: entry.is_favorite ? t("action.unfavorite") : t("action.favorite"),
         icon: <Star size={14} />,
         active: entry.is_favorite,
         onClick: () => toggleFavorite(entry.id),
       },
       {
         key: "queue",
-        label: queueIds.has(entry.id) ? "移出队列" : "加入队列",
+        label: queueIds.has(entry.id) ? t("action.removeQueue") : t("action.addQueue"),
         icon: <ListPlus size={14} />,
         onClick: () => enqueue(entry),
       },
       {
         key: "external",
-        label: "外部打开",
+        label: t("action.externalOpen"),
         icon: <ExternalLink size={14} />,
         onClick: () => api.openExternal(entry.id),
       },
       { key: "div1", label: "", divider: true, onClick: () => {} },
       {
         key: "del",
-        label: "删除",
+        label: t("action.delete"),
         icon: <Trash2 size={14} />,
         danger: true,
         onClick: () => requestDelete(entry),
@@ -553,16 +558,16 @@ export default function App() {
       <div className="app-body">
         <main className="entry-list">
           {showScrollTop && (
-            <button className="scroll-top" title="回到顶部" onClick={scrollTop}>
+            <button className="scroll-top" title={t("state.backToTop")} onClick={scrollTop}>
               <ArrowUp size={16} />
             </button>
           )}
           {loading && entries.length === 0 ? (
-            <div className="panel-empty">加载中…</div>
+            <div className="panel-empty">{t("state.loading")}</div>
           ) : filtered.length === 0 ? (
             <div className="panel-empty">
               <div className="panel-empty__icon">🪶</div>
-              <p>暂无匹配的剪贴内容</p>
+              <p>{t("state.emptyMatch")}</p>
             </div>
           ) : (
             <Virtuoso
@@ -621,7 +626,7 @@ export default function App() {
             ) : (
               <div className="detail-placeholder">
                 <div className="panel-empty__icon">🗂️</div>
-                <p>选择一条记录查看详情</p>
+                <p>{t("state.emptyDetail")}</p>
               </div>
             )}
           </aside>
@@ -632,15 +637,15 @@ export default function App() {
         <div className="queue-bar">
           <div className="queue-bar__head">
             <span className="queue-bar__title">
-              <ListX size={15} /> 粘贴队列
+              <ListX size={15} /> {t("state.queue")}
               <em>{queue.length}</em>
             </span>
             <div className="queue-bar__actions">
               <button className="btn" onClick={copyQueueInOrder}>
-                <Send size={14} /> 按顺序粘贴
+                <Send size={14} /> {t("state.pasteInOrder")}
               </button>
               <button className="btn btn--danger" onClick={requestClearQueue}>
-                <ListX size={14} /> 清空
+                <ListX size={14} /> {t("common.clear")}
               </button>
             </div>
           </div>
@@ -680,7 +685,7 @@ export default function App() {
         open={confirm !== null}
         title={confirm?.title ?? ""}
         message={confirm?.message}
-        confirmText={confirm?.confirmText ?? "确认"}
+        confirmText={confirm?.confirmText ?? t("action.confirm")}
         danger={confirm?.danger ?? false}
         onConfirm={() => {
           confirm?.action();
