@@ -4,6 +4,7 @@ use crate::state::AppState;
 use crate::crypto;
 use arboard::Clipboard;
 use rusqlite::Connection;
+use std::path::PathBuf;
 use std::sync::{Arc, MutexGuard};
 use tauri::{Manager, State};
 use tauri_plugin_updater::UpdaterExt;
@@ -205,6 +206,15 @@ fn remove_one(state: &Arc<AppState>, id: i64) -> Result<(), String> {
                 if let Some(thumb) = e.thumbnail {
                     let _ = std::fs::remove_file(thumb);
                 }
+            } else if e.content_type == "file" || e.content_type == "video" {
+                // 会话内存条目未持久化、无共享引用，直接回收 files/ 下回补副本；外部原始路径不动。
+                let files_root = state.data_dir.join("files");
+                for raw in e.content.lines() {
+                    let p = PathBuf::from(raw.trim());
+                    if p.starts_with(&files_root) {
+                        let _ = std::fs::remove_file(&p);
+                    }
+                }
             }
         }
         drop(mem);
@@ -232,6 +242,19 @@ fn remove_one(state: &Arc<AppState>, id: i64) -> Result<(), String> {
                     let _ = std::fs::remove_file(thumb);
                 }
             }
+        } else if e.content_type == "file" || e.content_type == "video" {
+            // 回收 files/ 下回补副本：同路径可能被多条目共享，引用归零才删；外部原始路径不动。
+            let files_root = state.data_dir.join("files");
+            let conn = lock_db(state);
+            for raw in e.content.lines() {
+                let raw = raw.trim();
+                let p = PathBuf::from(raw);
+                if p.starts_with(&files_root)
+                    && db::count_image_refs(&conn, raw).unwrap_or(1) == 0
+                {
+                    let _ = std::fs::remove_file(&p);
+                }
+            }
         }
     }
     crate::external::cancel_watch(state, id);
@@ -257,18 +280,31 @@ pub fn delete_entries(state: AppStateState, ids: Vec<i64>) -> Result<usize, Stri
 #[tauri::command]
 pub fn clear_history(state: AppStateState, keep_pinned: Option<bool>) -> Result<(), String> {
     let keep_pinned = keep_pinned.unwrap_or(true);
-    // 先收集待删图片文件，避免批量清理后图片残留
+    // 先收集待删图片与 files/ 回补副本，避免批量清理后文件残留
     let images = {
         let conn = lock_db(&state);
+        let files_root = state.data_dir.join("files");
         db::list_entries(&conn, None, None, None, false, None, None, None, true, 100_000, 0)
             .map_err(|e| e.to_string())?
             .into_iter()
-            .filter(|e| e.content_type == "image")
+            .filter(|e| {
+                e.content_type == "image" || e.content_type == "file" || e.content_type == "video"
+            })
             .filter(|e| !keep_pinned || !e.is_pinned)
             .flat_map(|e| {
-                let mut paths = vec![e.content];
-                if let Some(thumb) = e.thumbnail {
-                    paths.push(thumb);
+                let mut paths: Vec<String> = Vec::new();
+                if e.content_type == "image" {
+                    paths.push(e.content.clone());
+                    if let Some(thumb) = e.thumbnail {
+                        paths.push(thumb);
+                    }
+                } else {
+                    for raw in e.content.lines() {
+                        let p = PathBuf::from(raw.trim());
+                        if p.starts_with(&files_root) {
+                            paths.push(raw.trim().to_string());
+                        }
+                    }
                 }
                 paths
             })
@@ -289,6 +325,14 @@ pub fn clear_history(state: AppStateState, keep_pinned: Option<bool>) -> Result<
                 let _ = std::fs::remove_file(&e.content);
                 if let Some(thumb) = e.thumbnail {
                     let _ = std::fs::remove_file(thumb);
+                }
+            } else if e.content_type == "file" || e.content_type == "video" {
+                let files_root = state.data_dir.join("files");
+                for raw in e.content.lines() {
+                    let p = PathBuf::from(raw.trim());
+                    if p.starts_with(&files_root) {
+                        let _ = std::fs::remove_file(&p);
+                    }
                 }
             }
         }
@@ -660,6 +704,7 @@ pub fn add_manual_entry(
         use_count: 0,
         device_id: settings.device_id.clone(),
         device_name: settings.device_name.clone(),
+        file_refs: Vec::new(),
     };
     crate::collector::push_entry(&app, &state.inner().clone(), entry);
     Ok(())

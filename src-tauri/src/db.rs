@@ -119,6 +119,7 @@ fn row_to_entry(row: &rusqlite::Row) -> Result<ClipboardEntry> {
         use_count: row.get("use_count")?,
         device_id: row.get::<_, String>("device_id").unwrap_or_default(),
         device_name: row.get::<_, String>("device_name").unwrap_or_default(),
+        file_refs: Vec::new(),
     })
 }
 

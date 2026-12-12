@@ -222,6 +222,7 @@ fn save_image(
         use_count: 0,
         device_id: String::new(),
         device_name: String::new(),
+        file_refs: Vec::new(),
     })
 }
 
@@ -320,6 +321,7 @@ fn collect_once(app: &AppHandle, state: &Arc<AppState>) {
                 use_count: 0,
                 device_id: String::new(),
                 device_name: String::new(),
+                file_refs: Vec::new(),
             };
             push_entry(app, state, entry);
             return;
@@ -431,6 +433,7 @@ fn collect_once(app: &AppHandle, state: &Arc<AppState>) {
             use_count: 0,
             device_id: String::new(),
             device_name: String::new(),
+            file_refs: Vec::new(),
         };
         push_entry(app, state, entry);
     }

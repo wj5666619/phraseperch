@@ -10,14 +10,19 @@
 //! 改写为本机路径（上传机的绝对路径在对端不可用）。
 
 use crate::db;
-use crate::models::{self, ClipboardEntry};
+use crate::models::{self, ClipboardEntry, FileRef};
 use crate::state::AppState;
 use serde::Serialize;
+use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, State};
+
+/// 随行同步的单个文件本体大小上限：超过则不上传本体，跨端仅保留路径（缺失态），
+/// 避免大体积视频/安装包占满云盘与拖慢快照。20 MB。
+const MAX_SYNC_FILE_BYTES: u64 = 20 * 1024 * 1024;
 
 #[derive(Debug, Clone, Serialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -50,6 +55,30 @@ fn remote_url(base: &str, dir: &str) -> String {
 
 fn image_url(base_dir: &str, file_name: &str) -> String {
     format!("{base_dir}/images/{file_name}")
+}
+
+/// 文件本体远端地址：`files/<指纹>/<消毒文件名>`。
+fn file_url(base_dir: &str, hash: &str, file_name: &str) -> String {
+    format!("{base_dir}/files/{hash}/{file_name}")
+}
+
+/// 内容指纹（SHA-256 前 16 hex），用于同内容去重与远端寻址。
+fn file_fingerprint(bytes: &[u8]) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(bytes);
+    let digest = hasher.finalize();
+    let mut out = String::with_capacity(32);
+    for b in digest.iter().take(16) {
+        out.push_str(&format!("{b:02x}"));
+    }
+    out
+}
+
+/// 消毒远端/落盘文件名：剔除非安全字符，避免路径穿越与非法文件名。
+fn sanitize_file_name(name: &str) -> String {
+    name.chars()
+        .map(|c| if c.is_alphanumeric() || c == '.' || c == '-' || c == '_' { c } else { '_' })
+        .collect()
 }
 
 /// 从绝对/相对路径取文件名（失败返回空串）。
@@ -108,11 +137,17 @@ async fn download_merge(
     let mut remote: Vec<ClipboardEntry> = serde_json::from_str(&body)
         .map_err(|e| format!("远端快照解析失败：{e}"))?;
 
-    // 先在不持数据库锁的情况下回补远端图片（网络 IO），改写副本路径为本机路径。
+    // 先在不持数据库锁的情况下回补远端图片/文件本体（网络 IO），改写副本路径为本机路径。
     for e in remote.iter_mut() {
         if e.content_type == "image" {
             if let Err(err) =
                 ensure_image_local(state, &client, base_dir, user, pass, e).await
+            {
+                let _ = err;
+            }
+        } else if e.content_type == "file" || e.content_type == "video" {
+            if let Err(err) =
+                ensure_file_local(state, &client, base_dir, user, pass, e).await
             {
                 let _ = err;
             }
@@ -197,6 +232,69 @@ async fn ensure_image_local(
     Ok(())
 }
 
+/// 回补单条远端文件/视频本体：本地路径缺失时按 file_refs 从 WebDAV `files/` 拉回落盘，
+/// 落进数据目录 `files/<指纹>/<原名>`，路径改写为本机副本；拉不到的保留远端路径（缺失态）。
+async fn ensure_file_local(
+    state: &Arc<AppState>,
+    client: &reqwest::Client,
+    base_dir: &str,
+    user: &str,
+    pass: &str,
+    entry: &mut ClipboardEntry,
+) -> Result<(), String> {
+    let paths: Vec<String> = entry.content.lines().map(|s| s.to_string()).collect();
+    let refs = entry.file_refs.clone();
+    let files_dir = state.data_dir.join("files");
+    let mut resolved: Vec<String> = Vec::with_capacity(paths.len());
+
+    for (i, raw) in paths.iter().enumerate() {
+        let raw = raw.trim();
+        if raw.is_empty() {
+            resolved.push(String::new());
+            continue;
+        }
+        if PathBuf::from(raw).exists() {
+            resolved.push(raw.to_string());
+            continue;
+        }
+        let Some(rf) = refs.get(i) else {
+            resolved.push(raw.to_string());
+            continue;
+        };
+        if rf.hash.is_empty() {
+            resolved.push(raw.to_string());
+            continue;
+        }
+        let safe = sanitize_file_name(&rf.name);
+        let dest = files_dir.join(&rf.hash).join(&safe);
+        if !dest.exists() {
+            if let Ok(resp) = client
+                .get(file_url(base_dir, &rf.hash, &safe))
+                .basic_auth(user, Some(pass))
+                .send()
+                .await
+            {
+                if resp.status().is_success() {
+                    if let Ok(bytes) = resp.bytes().await {
+                        let _ = atomic_write(&dest, &bytes);
+                    }
+                }
+            }
+        }
+        if dest.exists() {
+            resolved.push(dest.to_string_lossy().into_owned());
+        } else {
+            resolved.push(raw.to_string());
+        }
+    }
+
+    entry.content = resolved.join("\n");
+    entry.file_preview_exists = resolved
+        .iter()
+        .any(|p| !p.trim().is_empty() && PathBuf::from(p.trim()).exists());
+    Ok(())
+}
+
 /// 上传快照：条目 JSON 覆盖 + 图片二进制随传。一次全表查询，条目列表复用。
 /// 返回 (上传条目数, 上传图片文件数)。
 async fn upload_snapshot(
@@ -206,7 +304,7 @@ async fn upload_snapshot(
     user: &str,
     pass: &str,
 ) -> Result<(usize, usize), String> {
-    let entries = {
+    let mut entries = {
         let conn = state.db.lock().unwrap();
         db::list_entries(
             &conn,
@@ -224,9 +322,90 @@ async fn upload_snapshot(
         .map_err(|e| e.to_string())?
     };
     let count = entries.len();
-    let body = serde_json::to_string(&entries).map_err(|e| e.to_string())?;
-
     let client = http_client()?;
+    let mkcol = reqwest::Method::from_bytes(b"MKCOL").map_err(|e| e.to_string())?;
+
+    // 确保远端 images/ 与 files/ 子目录存在：部分服务端不会随 PUT 自动建目录；MKCOL 失败忽略。
+    for dir in ["images", "files"] {
+        let _ = client
+            .request(mkcol.clone(), format!("{base_dir}/{dir}"))
+            .basic_auth(user, Some(pass))
+            .send()
+            .await;
+    }
+
+    // file/video 本体随传：本地可读且未超大小上限的文件算指纹、按 hash 去重上传 files/，
+    // 并把 (指纹, 文件名) 写进条目 file_refs 供对端回补寻址；超限/不可读/上传失败的文件不填 refs。
+    let mut file_sent: HashSet<String> = HashSet::new();
+    for e in entries.iter_mut() {
+        if e.content_type != "file" && e.content_type != "video" {
+            continue;
+        }
+        let paths: Vec<String> = e.content.lines().map(|s| s.to_string()).collect();
+        let mut refs: Vec<FileRef> = Vec::with_capacity(paths.len());
+        for raw in &paths {
+            let raw = raw.trim();
+            let pb = PathBuf::from(raw);
+            if raw.is_empty() || !pb.exists() {
+                refs.push(FileRef::default());
+                continue;
+            }
+            let meta = match std::fs::metadata(&pb) {
+                Ok(m) => m,
+                Err(_) => {
+                    refs.push(FileRef::default());
+                    continue;
+                }
+            };
+            if meta.len() > MAX_SYNC_FILE_BYTES {
+                refs.push(FileRef::default());
+                continue;
+            }
+            let bytes = match std::fs::read(&pb) {
+                Ok(b) => b,
+                Err(_) => {
+                    refs.push(FileRef::default());
+                    continue;
+                }
+            };
+            let hash = file_fingerprint(&bytes);
+            let name = pb
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("file")
+                .to_string();
+            let safe = sanitize_file_name(&name);
+            let uploaded = if file_sent.insert(hash.clone()) {
+                let _ = client
+                    .request(mkcol.clone(), format!("{base_dir}/files/{hash}"))
+                    .basic_auth(user, Some(pass))
+                    .send()
+                    .await;
+                let resp = client
+                    .put(file_url(base_dir, &hash, &safe))
+                    .basic_auth(user, Some(pass))
+                    .header("Content-Type", "application/octet-stream")
+                    .body(bytes)
+                    .send()
+                    .await;
+                match resp {
+                    Ok(r) => r.status().is_success(),
+                    Err(_) => false,
+                }
+            } else {
+                true
+            };
+            if uploaded {
+                refs.push(FileRef { name: safe, hash });
+            } else {
+                refs.push(FileRef::default());
+            }
+        }
+        e.file_refs = refs;
+    }
+
+    // 快照 JSON 覆盖（携带 file_refs）。
+    let body = serde_json::to_string(&entries).map_err(|e| e.to_string())?;
     let resp = client
         .put(url)
         .basic_auth(user, Some(pass))
@@ -238,15 +417,6 @@ async fn upload_snapshot(
     if !resp.status().is_success() {
         return Err(format!("WebDAV 返回 {}", resp.status()));
     }
-
-    // 确保远端 images/ 子目录存在：部分服务端不会随 PUT 自动建目录；MKCOL 失败忽略。
-    let images_dir = format!("{base_dir}/images");
-    let mkcol = reqwest::Method::from_bytes(b"MKCOL").map_err(|e| e.to_string())?;
-    let _ = client
-        .request(mkcol, images_dir)
-        .basic_auth(user, Some(pass))
-        .send()
-        .await;
 
     let mut paths: Vec<PathBuf> = Vec::new();
     for e in &entries {

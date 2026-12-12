@@ -200,6 +200,7 @@ fn build_text_entry(
         use_count: 0,
         device_id: device_id.to_string(),
         device_name: device_name.to_string(),
+        file_refs: Vec::new(),
     }
 }
 
@@ -240,6 +241,7 @@ fn build_file_entry(
         use_count: 0,
         device_id: device_id.to_string(),
         device_name: device_name.to_string(),
+        file_refs: Vec::new(),
     }
 }
 

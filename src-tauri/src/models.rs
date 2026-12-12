@@ -9,6 +9,18 @@ pub fn now_millis() -> i64 {
         .unwrap_or(0)
 }
 
+/// 随行同步的文件本体远端引用（file/video）：内容指纹 + 原始文件名，
+/// 供跨端并入后按 WebDAV `files/<hash>/<name>` 回补落盘；瞬态字段，不落库。
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct FileRef {
+    #[serde(default)]
+    pub name: String,
+    /// 内容 SHA-256 前 16 位 hex（远端目录名，去重寻址）
+    #[serde(default)]
+    pub hash: String,
+}
+
 /// 一条剪贴历史记录
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ClipboardEntry {
@@ -61,6 +73,9 @@ pub struct ClipboardEntry {
     /// 来源设备名称（本机计算机名；跨端条目为对端设备名）
     #[serde(default)]
     pub device_name: String,
+    /// 随行同步的文件本体远端引用（file/video；回补寻址用，瞬态不落库）
+    #[serde(default)]
+    pub file_refs: Vec<FileRef>,
 }
 
 /// 按应用采集策略：可针对指定程序选择「不记录」或「记录并按规则脱敏」。

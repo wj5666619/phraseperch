@@ -23,6 +23,12 @@ export interface ClipboardEntry {
   use_count: number;
   device_id?: string;
   device_name?: string;
+  fileRefs?: FileRef[];
+}
+
+export interface FileRef {
+  name: string;
+  hash: string;
 }
 
 export interface AppCleanupPolicy {

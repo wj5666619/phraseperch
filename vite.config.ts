@@ -34,6 +34,8 @@ export default defineConfig({
           }
           if (id.includes("react-virtuoso")) return "vendor-virtuoso";
           if (id.includes("lucide-react")) return "vendor-icons";
+          if (id.includes("qrcode.react")) return "vendor-qrcode";
+          if (id.includes("@tauri-apps")) return "vendor-tauri";
           return undefined;
         },
       },
