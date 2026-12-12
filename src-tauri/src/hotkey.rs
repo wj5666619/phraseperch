@@ -61,4 +61,7 @@ pub fn register_all(app: &AppHandle) {
     bind(app, &settings.sequential_hotkey, |app| trigger_paste(app, false));
     bind(app, &settings.plain_paste_hotkey, |app| trigger_paste(app, true));
     bind(app, &settings.search_hotkey, |app| focus_search(app));
+    if settings.takeover_win_v {
+        bind(app, "Meta+V", |app| focus_search(app));
+    }
 }

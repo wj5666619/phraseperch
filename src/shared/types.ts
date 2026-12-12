@@ -86,6 +86,8 @@ export interface Settings {
   show_type: boolean;
   show_thumbnail: boolean;
   tag_size: number;
+  number_paste: boolean;
+  takeover_win_v: boolean;
   // R3 骨架（预留，暂未启用）
   sync_enabled: boolean;
   sync_provider: string;

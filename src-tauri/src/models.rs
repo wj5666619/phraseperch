@@ -228,6 +228,12 @@ pub struct Settings {
     /// 标签字号档位：0 小 / 1 中 / 2 大
     #[serde(default = "default_tag_size")]
     pub tag_size: i32,
+    /// 数字键 1–9 快速粘贴对应条目
+    #[serde(default)]
+    pub number_paste: bool,
+    /// 接管 Win+V 全局热键，呼出本应用（覆盖系统剪贴板历史）
+    #[serde(default)]
+    pub takeover_win_v: bool,
 
     /// R3 骨架：多端同步总开关（暂未启用，预留 WebDAV / LAN / MQTT 选型）
     #[serde(default)]
@@ -352,6 +358,8 @@ impl Default for Settings {
             show_type: true,
             show_thumbnail: true,
             tag_size: 1,
+            number_paste: false,
+            takeover_win_v: false,
             sync_enabled: false,
             sync_provider: default_none(),
             ai_enabled: false,

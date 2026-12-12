@@ -499,13 +499,24 @@ function MainApp() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (drawer) return;
-      if (!(settings?.arrow_key_selection ?? true)) return;
       const el = e.target as HTMLElement | null;
       const tag = el?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || el?.isContentEditable) return;
 
       const len = filtered.length;
       if (len === 0) return;
+
+      // 数字键 1–9 快速粘贴对应条目（独立于方向键开关）
+      if (settings?.number_paste && /^[1-9]$/.test(e.key)) {
+        const entry = filtered[Number(e.key) - 1];
+        if (entry) {
+          e.preventDefault();
+          handleCopy(entry, false);
+        }
+        return;
+      }
+
+      if (!(settings?.arrow_key_selection ?? true)) return;
 
       if (e.key === "ArrowDown") {
         e.preventDefault();

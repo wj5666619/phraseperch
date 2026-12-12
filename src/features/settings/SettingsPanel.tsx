@@ -652,6 +652,12 @@ export default function SettingsPanel({
             onClick={() => update("show_rich_preview", !settings.show_rich_preview)}
           />
         </Row>
+        <Row label={t("settings.numberPaste")} desc={t("settings.numberPaste.desc")}>
+          <button
+            className={`switch ${settings.number_paste ? "on" : ""}`}
+            onClick={() => update("number_paste", !settings.number_paste)}
+          />
+        </Row>
         <Row label={t("settings.limitEnabled")} desc={t("settings.limitEnabled.desc")}>
           <button
             className={`switch ${settings.persistent_limit_enabled ? "on" : ""}`}
@@ -920,6 +926,12 @@ export default function SettingsPanel({
             />
           </Row>
         ))}
+        <Row label={t("settings.takeoverWinV")} desc={t("settings.takeoverWinV.desc")}>
+          <button
+            className={`switch ${settings.takeover_win_v ? "on" : ""}`}
+            onClick={() => update("takeover_win_v", !settings.takeover_win_v)}
+          />
+        </Row>
         {hotkeyError && <div className="hotkey-error">{hotkeyError}</div>}
       </Group>
 
