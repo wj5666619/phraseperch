@@ -75,15 +75,9 @@ async fn download_merge(
     let mut imported = 0usize;
     let mut skipped = 0usize;
     for e in remote {
-        match db::get_entry(&conn, e.id) {
-            Ok(Some(_)) => skipped += 1,
-            Ok(None) => {
-                if db::insert_entry(&conn, &e).is_ok() {
-                    imported += 1;
-                } else {
-                    skipped += 1;
-                }
-            }
+        match db::merge_remote_entry(&conn, &e) {
+            Ok(true) => imported += 1,
+            Ok(false) => skipped += 1,
             Err(_) => skipped += 1,
         }
     }

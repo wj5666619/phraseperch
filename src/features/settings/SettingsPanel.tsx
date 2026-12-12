@@ -466,6 +466,12 @@ export default function SettingsPanel({
     }
   };
 
+  const copyLanToken = async () => {
+    if (lanStatus?.token) {
+      await api.copyText(lanStatus.token);
+    }
+  };
+
   const doRestartAsAdmin = async () => {
     setSysError("");
     try {
@@ -1835,6 +1841,34 @@ export default function SettingsPanel({
             value={settings.lan_target}
             placeholder={t("settings.lanTargetPlaceholder")}
             onChange={(e) => update("lan_target", e.target.value)}
+          />
+        </Row>
+        <Row label={t("settings.lanTargetToken")} desc={t("settings.lanTargetToken.desc")}>
+          <input
+            className="ignore-list__input"
+            value={settings.lan_target_token}
+            placeholder="••••••••"
+            onChange={(e) => update("lan_target_token", e.target.value)}
+          />
+        </Row>
+        <Row label={t("settings.lanToken")} desc={t("settings.lanToken.desc")}>
+          <div className="ignore-list__row">
+            <span className="settings-value">{lanStatus?.token || "—"}</span>
+            <button className="btn" onClick={copyLanToken} disabled={!lanStatus?.token}>
+              {t("settings.lanCopyToken")}
+            </button>
+          </div>
+        </Row>
+        <Row label={t("settings.lanAutoCopy")} desc={t("settings.lanAutoCopy.desc")}>
+          <button
+            className={`switch ${settings.lan_auto_copy ? "on" : ""}`}
+            onClick={() => update("lan_auto_copy", !settings.lan_auto_copy)}
+          />
+        </Row>
+        <Row label={t("settings.lanAutoOpen")} desc={t("settings.lanAutoOpen.desc")}>
+          <button
+            className={`switch ${settings.lan_auto_open ? "on" : ""}`}
+            onClick={() => update("lan_auto_open", !settings.lan_auto_open)}
           />
         </Row>
         <Row label={t("settings.lanSend")}>

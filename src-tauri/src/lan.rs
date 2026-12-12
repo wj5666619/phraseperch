@@ -11,11 +11,13 @@ use crate::db;
 use crate::models::{self, ClipboardEntry};
 use crate::state::AppState;
 use axum::{
-    extract::{Multipart, Path, State as AxumState, WebSocketUpgrade},
-    http::StatusCode,
+    extract::{Multipart, Path, Query, State as AxumState, WebSocketUpgrade},
+    http::{HeaderMap, StatusCode},
+    response::IntoResponse,
     routing::{get, post},
     Json, Router,
 };
+use arboard::Clipboard;
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -98,6 +100,8 @@ pub struct LanStatus {
     pub ip: String,
     pub online: usize,
     pub save_dir: String,
+    /// 本机配对令牌（入站校验口令）
+    pub token: String,
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -265,7 +269,15 @@ fn ingest_text(ctx: &LanCtx, payload: TextPayload) -> LanMessage {
     }
     push_history(msg.clone());
 
-    let notify = ctx.state.settings.lock().unwrap().lan_notify;
+    let (notify, auto_copy) = {
+        let s = ctx.state.settings.lock().unwrap();
+        (s.lan_notify, s.lan_auto_copy)
+    };
+    if inserted && auto_copy {
+        if let Ok(mut cb) = Clipboard::new() {
+            let _ = cb.set_text(content.clone());
+        }
+    }
     if inserted && notify {
         crate::notify::show(&ctx.state, &ctx.app, "局域网互传", &format!("收到来自 {} 的文本", sender_name));
     }
@@ -286,6 +298,18 @@ fn ingest_file_entry(
     }
     let entry = build_file_entry(path_str, sender_name, sender_id, sender_name);
     db::insert_entry(&conn, &entry).is_ok()
+}
+
+/// 条目入库成功后，按开关用默认程序打开落盘文件（自动打开）。
+fn maybe_auto_open(ctx: &LanCtx, path: &str, inserted: bool) {
+    if !inserted {
+        return;
+    }
+    let auto_open = ctx.state.settings.lock().unwrap().lan_auto_open;
+    if !auto_open {
+        return;
+    }
+    let _ = ctx.app.opener().open_path(path.to_string(), None::<&str>);
 }
 
 /// 接收 multipart 文件，落盘到保存目录后并入本地。
@@ -335,6 +359,7 @@ async fn ingest_upload(
     let path_str = path.to_string_lossy().to_string();
 
     let inserted = ingest_file_entry(&ctx.state, &path_str, &sender_name, &sender_id);
+    maybe_auto_open(&ctx, &path_str, inserted);
 
     let msg = LanMessage {
         id: next_id(),
@@ -363,8 +388,11 @@ fn chunks_complete(cdir: &PathBuf, chunk_total: i32) -> bool {
 /// 分片上传（大文件）：分片落临时目录，末片到齐后按序合并去重入库。
 async fn upload_chunk_handler(
     AxumState(ctx): AxumState<LanCtx>,
+    headers: HeaderMap,
+    Query(query): Query<HashMap<String, String>>,
     mut multipart: Multipart,
 ) -> Result<Json<LanMessage>, (StatusCode, String)> {
+    check_auth(&ctx.state, &headers, &query)?;
     let mut file_name = String::new();
     let mut chunk_index: i32 = 0;
     let mut chunk_total: i32 = 1;
@@ -447,6 +475,7 @@ async fn upload_chunk_handler(
 
         let path_str = dest.to_string_lossy().to_string();
         let inserted = ingest_file_entry(&ctx.state, &path_str, &sender_name, &sender_id);
+        maybe_auto_open(&ctx, &path_str, inserted);
         Some((path_str, inserted))
     } else {
         chunks().lock().unwrap().insert(file_name.clone());
@@ -485,8 +514,11 @@ async fn upload_chunk_handler(
 /// 文件夹接收：multipart 多文件，字段名即相对路径，保持目录结构落盘后批量入库。
 async fn upload_folder_handler(
     AxumState(ctx): AxumState<LanCtx>,
+    headers: HeaderMap,
+    Query(query): Query<HashMap<String, String>>,
     mut multipart: Multipart,
 ) -> Result<Json<LanMessage>, (StatusCode, String)> {
+    check_auth(&ctx.state, &headers, &query)?;
     let dir = save_dir(&ctx.state);
     std::fs::create_dir_all(&dir).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
     let mut sender_name = "局域网设备".to_string();
@@ -528,7 +560,9 @@ async fn upload_folder_handler(
         }
         std::fs::write(&dest, &bytes).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
         let path_str = dest.to_string_lossy().to_string();
-        if ingest_file_entry(&ctx.state, &path_str, &sender_name, &sender_id) {
+        let inserted = ingest_file_entry(&ctx.state, &path_str, &sender_name, &sender_id);
+        maybe_auto_open(&ctx, &path_str, inserted);
+        if inserted {
             count += 1;
             first_path = first_path.or(Some(path_str));
         }
@@ -559,8 +593,11 @@ fn sanitize_name(name: &str) -> String {
 /// 回取本机条目对应的磁盘文件，供其他设备经下载 URL 拉取。
 async fn download_handler(
     AxumState(ctx): AxumState<LanCtx>,
+    headers: HeaderMap,
+    Query(query): Query<HashMap<String, String>>,
     Path(id): Path<i64>,
 ) -> Result<(StatusCode, Vec<u8>), (StatusCode, String)> {
+    check_auth(&ctx.state, &headers, &query)?;
     let entry = {
         let conn = ctx.state.db.lock().unwrap();
         db::get_entry(&conn, id)
@@ -586,20 +623,27 @@ async fn status_handler(AxumState(ctx): AxumState<LanCtx>) -> Json<LanStatus> {
         ip: local_ip(),
         online,
         save_dir: save_dir.to_string_lossy().to_string(),
+        token: local_token(&ctx.state),
     })
 }
 
 async fn send_text_handler(
     AxumState(ctx): AxumState<LanCtx>,
+    headers: HeaderMap,
+    Query(query): Query<HashMap<String, String>>,
     Json(payload): Json<TextPayload>,
-) -> Json<LanMessage> {
-    Json(ingest_text(&ctx, payload))
+) -> Result<Json<LanMessage>, (StatusCode, String)> {
+    check_auth(&ctx.state, &headers, &query)?;
+    Ok(Json(ingest_text(&ctx, payload)))
 }
 
 async fn upload_handler(
     AxumState(ctx): AxumState<LanCtx>,
+    headers: HeaderMap,
+    Query(query): Query<HashMap<String, String>>,
     mut multipart: Multipart,
 ) -> Result<Json<LanMessage>, (StatusCode, String)> {
+    check_auth(&ctx.state, &headers, &query)?;
     match ingest_upload(&ctx, &mut multipart).await {
         Ok(msg) => Ok(Json(msg)),
         Err(e) => Err((StatusCode::BAD_REQUEST, e)),
@@ -609,7 +653,12 @@ async fn upload_handler(
 async fn ws_handler(
     ws: WebSocketUpgrade,
     AxumState(ctx): AxumState<LanCtx>,
+    headers: HeaderMap,
+    Query(query): Query<HashMap<String, String>>,
 ) -> axum::response::Response {
+    if check_auth(&ctx.state, &headers, &query).is_err() {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
     let device_id = uuid::Uuid::new_v4().simple().to_string();
     ws.on_upgrade(move |socket| handle_socket(socket, ctx, device_id))
 }
@@ -712,6 +761,7 @@ pub async fn lan_status(state: tauri::State<'_, Arc<AppState>>) -> Result<LanSta
         ip: local_ip(),
         online: online_map().lock().unwrap().len(),
         save_dir: save_dir.to_string_lossy().to_string(),
+        token: local_token(&state),
     })
 }
 
@@ -753,6 +803,45 @@ fn normalize_target(target: &str) -> String {
         t
     } else {
         format!("http://{t}")
+    }
+}
+
+/// 本机配对令牌：首次使用生成随机 uuid 并回写配置持久化。
+fn local_token(state: &Arc<AppState>) -> String {
+    let mut s = state.settings.lock().unwrap();
+    if s.lan_token.trim().is_empty() {
+        let t = uuid::Uuid::new_v4().simple().to_string();
+        s.lan_token = t.clone();
+        let _ = crate::settings::save(&state.data_dir, &s);
+        t
+    } else {
+        s.lan_token.clone()
+    }
+}
+
+/// 校验入站写/下载请求：优先 `X-Lan-Token` 请求头，其次 `token` 查询参数。
+fn check_auth(
+    state: &Arc<AppState>,
+    headers: &HeaderMap,
+    query: &HashMap<String, String>,
+) -> Result<(), (StatusCode, String)> {
+    let token = local_token(state);
+    if token.is_empty() {
+        return Ok(());
+    }
+    let header = headers
+        .get("X-Lan-Token")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+    let presented = if !header.is_empty() {
+        header
+    } else {
+        query.get("token").map(|s| s.as_str()).unwrap_or("")
+    };
+    if presented == token {
+        Ok(())
+    } else {
+        Err((StatusCode::UNAUTHORIZED, "未授权".to_string()))
     }
 }
 
@@ -813,6 +902,7 @@ pub async fn lan_send_text(
         let resp = client
             .post(format!("{target}/send_text"))
             .json(&payload)
+            .header("X-Lan-Token", &settings.lan_target_token)
             .send()
             .await
             .map_err(|e| e.to_string())?;
@@ -874,6 +964,7 @@ pub async fn lan_send_file(
     let resp = client
         .post(format!("{target}/upload"))
         .multipart(form)
+        .header("X-Lan-Token", &settings.lan_target_token)
         .send()
         .await
         .map_err(|e| e.to_string())?;

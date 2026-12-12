@@ -403,6 +403,18 @@ pub struct Settings {
     /// 主动推送目标设备地址（host:port，预留；文件/文件夹推送链路后续接线）
     #[serde(default)]
     pub lan_target: String,
+    /// 本机局域网配对令牌（入站写请求校验；首次启动自动生成并落盘）
+    #[serde(default)]
+    pub lan_token: String,
+    /// 出站目标设备配对令牌（随请求头发送到对端校验）
+    #[serde(default)]
+    pub lan_target_token: String,
+    /// 收到文本条目后自动复制到本机剪贴板
+    #[serde(default)]
+    pub lan_auto_copy: bool,
+    /// 收到文件后用默认程序自动打开
+    #[serde(default)]
+    pub lan_auto_open: bool,
 }
 
 fn default_true() -> bool {
@@ -608,6 +620,10 @@ impl Default for Settings {
             lan_auto_close: default_true(),
             lan_notify: default_true(),
             lan_target: String::new(),
+            lan_token: String::new(),
+            lan_target_token: String::new(),
+            lan_auto_copy: false,
+            lan_auto_open: false,
         }
     }
 }

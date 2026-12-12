@@ -144,6 +144,10 @@ export interface Settings {
   lan_auto_close: boolean;
   lan_notify: boolean;
   lan_target: string;
+  lan_token: string;
+  lan_target_token: string;
+  lan_auto_copy: boolean;
+  lan_auto_open: boolean;
 }
 
 export interface UpdateStatus {
@@ -180,6 +184,7 @@ export interface LanStatus {
   ip: string;
   online: number;
   saveDir: string;
+  token: string;
 }
 
 export interface LanMessage {
