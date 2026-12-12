@@ -1,4 +1,5 @@
 import { Search, Smile, Settings, Star, Clock, Tag } from "lucide-react";
+import { useT } from "../../shared/i18n";
 
 export type ViewMode = "all" | "favorites" | "tags";
 
@@ -19,22 +20,22 @@ interface Props {
 }
 
 const TYPE_FILTERS = [
-  { value: "", label: "全部" },
-  { value: "text", label: "文字" },
-  { value: "image", label: "图片" },
-  { value: "file", label: "文件" },
-  { value: "link", label: "URL" },
-  { value: "code", label: "代码" },
-  { value: "video", label: "视频" },
-  { value: "rich_text", label: "带格式" },
+  { value: "", key: "filter.type.all" },
+  { value: "text", key: "filter.type.text" },
+  { value: "image", key: "filter.type.image" },
+  { value: "file", key: "filter.type.file" },
+  { value: "link", key: "filter.type.link" },
+  { value: "code", key: "filter.type.code" },
+  { value: "video", key: "filter.type.video" },
+  { value: "rich_text", key: "filter.type.richText" },
 ];
 
 const DATE_RANGES = [
-  { value: "", label: "全部时间" },
-  { value: "today", label: "今天" },
-  { value: "yesterday", label: "昨天" },
-  { value: "7d", label: "近 7 天" },
-  { value: "30d", label: "近 30 天" },
+  { value: "", key: "filter.time.all" },
+  { value: "today", key: "filter.time.today" },
+  { value: "yesterday", key: "filter.time.yesterday" },
+  { value: "7d", key: "filter.time.7d" },
+  { value: "30d", key: "filter.time.30d" },
 ];
 
 export default function Header({
@@ -52,30 +53,31 @@ export default function Header({
   onOpenEmoji,
   onOpenSettings,
 }: Props) {
+  const t = useT();
   return (
     <header className="app-header">
       <div className="app-header__row">
         <div className="brand">
           <span className="brand__mark">纳</span>
           <div className="brand__text">
-            <strong>纳言</strong>
-            <span>PhrasePerch</span>
+            <strong>{t("app.name")}</strong>
+            <span>{t("app.subtitle")}</span>
           </div>
         </div>
         <div className="search-box">
           <Search size={16} />
           <input
             type="search"
-            placeholder="搜索历史内容…"
+            placeholder={t("common.searchPlaceholder")}
             value={search}
             onChange={(e) => onSearch(e.target.value)}
           />
         </div>
         <div className="app-header__actions">
-          <button className="icon-btn" title="表情库" onClick={onOpenEmoji}>
+          <button className="icon-btn" title={t("common.emoji")} onClick={onOpenEmoji}>
             <Smile size={18} />
           </button>
-          <button className="icon-btn" title="设置" onClick={onOpenSettings}>
+          <button className="icon-btn" title={t("common.settings")} onClick={onOpenSettings}>
             <Settings size={18} />
           </button>
         </div>
@@ -87,29 +89,29 @@ export default function Header({
             className={view === "all" ? "active" : ""}
             onClick={() => onViewChange("all")}
           >
-            <Clock size={14} /> 全部
+            <Clock size={14} /> {t("view.all")}
           </button>
           <button
             className={view === "favorites" ? "active" : ""}
             onClick={() => onViewChange("favorites")}
           >
-            <Star size={14} /> 收藏
+            <Star size={14} /> {t("view.favorites")}
           </button>
           <button
             className={view === "tags" ? "active" : ""}
             onClick={() => onViewChange("tags")}
           >
-            <Tag size={14} /> 标签
+            <Tag size={14} /> {t("view.tags")}
           </button>
         </div>
         <div className="type-filters">
-          {TYPE_FILTERS.map((t) => (
+          {TYPE_FILTERS.map((f) => (
             <button
-              key={t.value}
-              className={typeFilter === t.value ? "active" : ""}
-              onClick={() => onTypeFilter(t.value)}
+              key={f.value}
+              className={typeFilter === f.value ? "active" : ""}
+              onClick={() => onTypeFilter(f.value)}
             >
-              {t.label}
+              {t(f.key)}
             </button>
           ))}
         </div>
@@ -118,11 +120,11 @@ export default function Header({
             className="header-select"
             value={dateRange}
             onChange={(e) => onDateRange(e.target.value)}
-            title="按时间筛选"
+            title={t("filter.time.title")}
           >
             {DATE_RANGES.map((d) => (
               <option key={d.value} value={d.value}>
-                {d.label}
+                {t(d.key)}
               </option>
             ))}
           </select>
@@ -131,9 +133,9 @@ export default function Header({
               className="header-select"
               value={sourceApp}
               onChange={(e) => onSourceApp(e.target.value)}
-              title="按来源应用筛选"
+              title={t("filter.source.title")}
             >
-              <option value="">全部来源</option>
+              <option value="">{t("filter.source.all")}</option>
               {sourceApps.map((a) => (
                 <option key={a} value={a}>
                   {a}

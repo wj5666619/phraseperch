@@ -4,6 +4,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import type { Settings, AppCleanupPolicy, UpdateStatus } from "../../shared/types";
 import { api } from "../../shared/ipc";
+import { useT } from "../../shared/i18n";
 
 function Row({
   label,
@@ -218,6 +219,7 @@ function PolicyCard({
 }
 
 export default function SettingsPanel() {
+  const t = useT();
   const [settings, setSettings] = useState<Settings | null>(null);
   const [recording, setRecording] = useState<HotkeyField | null>(null);
   const [hotkeyError, setHotkeyError] = useState("");
@@ -417,6 +419,15 @@ export default function SettingsPanel() {
   return (
     <div className="settings-panel">
       <Group title="常规设置">
+        <Row label={t("settings.language")}>
+          <select
+            value={settings.language}
+            onChange={(e) => update("language", e.target.value)}
+          >
+            <option value="zh">中文</option>
+            <option value="en">English</option>
+          </select>
+        </Row>
         <Row label="粘贴后删除" desc="粘贴后从历史中移除该条">
           <button
             className={`switch ${settings.delete_after_paste ? "on" : ""}`}

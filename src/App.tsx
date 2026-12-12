@@ -36,6 +36,7 @@ import { playTick } from "./shared/sound";
 import ContextMenu, { type MenuItem } from "./shared/components/ContextMenu";
 import ConfirmDialog from "./shared/components/ConfirmDialog";
 import type { ClipboardEntry, Settings } from "./shared/types";
+import { I18nProvider, normalizeLang } from "./shared/i18n";
 
 const DOCK_WIDTH = 12;
 const NORMAL_W = 980;
@@ -524,6 +525,7 @@ export default function App() {
     setDrawer((cur) => (cur === p ? null : p));
 
   return (
+    <I18nProvider lang={normalizeLang(settings?.language)}>
     <div
       className={`app-shell${docked ? " docked" : ""}`}
       onMouseEnter={handleDockEnter}
@@ -689,5 +691,6 @@ export default function App() {
 
       {toast && <div className="toast">{toast}</div>}
     </div>
+    </I18nProvider>
   );
 }
