@@ -83,7 +83,7 @@ const SECTIONS: SectionMeta[] = [
   { key: "hotkey", titleKey: "settings.group.hotkey", group: "basic" },
   { key: "clipboard", titleKey: "settings.group.clipboard", group: "clipboard" },
   { key: "rules", titleKey: "settings.group.rules", group: "clipboard" },
-  { key: "privacy", titleKey: "settings.group.privacy", group: "clipboard" },
+  { key: "privacy", titleKey: "settings.group.privacy", group: "data" },
   { key: "openApp", titleKey: "settings.group.openApp", group: "clipboard" },
   { key: "sync", titleKey: "settings.group.sync", group: "sync" },
   { key: "mqtt", titleKey: "settings.group.mqtt", group: "sync" },
