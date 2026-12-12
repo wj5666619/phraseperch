@@ -211,6 +211,23 @@ pub fn list_tags(state: AppStateState) -> Result<Vec<String>, String> {
     Ok(set)
 }
 
+/// 持久化设置并同步副作用（开机自启、托盘显隐、热键重注册）。
+fn persist_settings(
+    app: &tauri::AppHandle,
+    state: &AppStateState,
+    settings: Settings,
+) -> Result<(), String> {
+    crate::settings::save(&state.data_dir, &settings)?;
+    *state.settings.lock().unwrap() = settings.clone();
+    // 同步开机自启注册表项
+    let _ = crate::autostart::set_autostart(settings.autostart);
+    // 托盘图标显隐
+    crate::tray::apply_tray_visibility(app, settings.hide_tray_icon);
+    // 热键可能变更，重新注册全局快捷键
+    crate::hotkey::register_all(app);
+    Ok(())
+}
+
 #[tauri::command]
 pub fn get_settings(state: AppStateState) -> Result<Settings, String> {
     Ok(state.settings.lock().unwrap().clone())
@@ -222,15 +239,45 @@ pub fn save_settings(
     state: AppStateState,
     settings: Settings,
 ) -> Result<(), String> {
-    crate::settings::save(&state.data_dir, &settings)?;
-    *state.settings.lock().unwrap() = settings.clone();
-    // 同步开机自启注册表项
-    let _ = crate::autostart::set_autostart(settings.autostart);
-    // 托盘图标显隐
-    crate::tray::apply_tray_visibility(&app, settings.hide_tray_icon);
-    // 热键可能变更，重新注册全局快捷键
-    crate::hotkey::register_all(&app);
-    Ok(())
+    persist_settings(&app, &state, settings)
+}
+
+/// 导出当前设置为 JSON 文本（供复制/存文件，后续可用于二维码分享）。
+#[tauri::command]
+pub fn export_settings(state: AppStateState) -> Result<String, String> {
+    let s = state.settings.lock().unwrap().clone();
+    serde_json::to_string_pretty(&s).map_err(|e| e.to_string())
+}
+
+/// 把当前设置 JSON 写入用户指定的备份文件。
+#[tauri::command]
+pub fn export_settings_to_file(state: AppStateState, path: String) -> Result<(), String> {
+    let s = state.settings.lock().unwrap().clone();
+    let json = serde_json::to_string_pretty(&s).map_err(|e| e.to_string())?;
+    std::fs::write(&path, json).map_err(|e| e.to_string())
+}
+
+/// 从 JSON 文本导入设置并落库；解析失败返回错误，不覆盖现有配置。
+#[tauri::command]
+pub fn import_settings(
+    app: tauri::AppHandle,
+    state: AppStateState,
+    payload: String,
+) -> Result<Settings, String> {
+    let settings: Settings = serde_json::from_str(&payload).map_err(|e| e.to_string())?;
+    persist_settings(&app, &state, settings.clone())?;
+    Ok(settings)
+}
+
+/// 从备份文件读取 JSON 并导入设置。
+#[tauri::command]
+pub fn import_settings_from_file(
+    app: tauri::AppHandle,
+    state: AppStateState,
+    path: String,
+) -> Result<Settings, String> {
+    let raw = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    import_settings(app, state, raw)
 }
 
 #[tauri::command]

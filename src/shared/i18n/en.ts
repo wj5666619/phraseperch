@@ -228,4 +228,18 @@ export const enDict: Record<string, string> = {
   "import.failed": "Import failed: {e}",
   "import.openDitto": "Open Ditto history",
   "import.openMaccy": "Open Maccy history",
+
+  // ===== Settings backup =====
+  "backup.title": "Settings backup",
+  "backup.export": "Export settings",
+  "backup.export.desc": "Save current settings as a JSON backup file, or copy to clipboard",
+  "backup.import": "Import settings",
+  "backup.import.desc": "Restore settings from a JSON backup file; current settings will be overwritten",
+  "backup.toFile": "Export to file",
+  "backup.copy": "Copy settings",
+  "backup.fromFile": "Import from file",
+  "backup.exported": "Settings exported",
+  "backup.copied": "Settings copied to clipboard",
+  "backup.imported": "Settings imported",
+  "backup.failed": "Operation failed: {e}",
 };

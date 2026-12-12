@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { X, ImagePlus, Trash2, Plus } from "lucide-react";
-import { open } from "@tauri-apps/plugin-dialog";
+import { open, save } from "@tauri-apps/plugin-dialog";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import type { Settings, AppCleanupPolicy, UpdateStatus, ImportResult } from "../../shared/types";
 import { api } from "../../shared/ipc";
@@ -235,6 +235,9 @@ export default function SettingsPanel({
   const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState<ImportResult | null>(null);
   const [importError, setImportError] = useState("");
+  const [backupBusy, setBackupBusy] = useState(false);
+  const [backupMsg, setBackupMsg] = useState("");
+  const [backupError, setBackupError] = useState("");
 
   useEffect(() => {
     api.getSettings().then(setSettings);
@@ -313,6 +316,62 @@ export default function SettingsPanel({
       setImportError(String(e));
     } finally {
       setImporting(false);
+    }
+  };
+
+  const doExportSettings = async () => {
+    const path = await save({
+      filters: [{ name: "JSON", extensions: ["json"] }],
+      defaultPath: "phraseperch-settings.json",
+    });
+    if (typeof path !== "string" || !path) return;
+    setBackupBusy(true);
+    setBackupError("");
+    setBackupMsg("");
+    try {
+      await api.exportSettingsToFile(path);
+      setBackupMsg(t("backup.exported"));
+    } catch (e) {
+      setBackupError(String(e));
+    } finally {
+      setBackupBusy(false);
+    }
+  };
+
+  const doCopySettings = async () => {
+    setBackupBusy(true);
+    setBackupError("");
+    setBackupMsg("");
+    try {
+      const json = await api.exportSettings();
+      await api.copyText(json);
+      setBackupMsg(t("backup.copied"));
+    } catch (e) {
+      setBackupError(String(e));
+    } finally {
+      setBackupBusy(false);
+    }
+  };
+
+  const doImportSettings = async () => {
+    const selected = await open({
+      filters: [{ name: "JSON", extensions: ["json"] }],
+      multiple: false,
+    });
+    if (typeof selected !== "string" || !selected) return;
+    setBackupBusy(true);
+    setBackupError("");
+    setBackupMsg("");
+    try {
+      const next = await api.importSettingsFromFile(selected);
+      setSettings(next);
+      applyTheme(next);
+      setBackupMsg(t("backup.imported"));
+      onChanged?.();
+    } catch (e) {
+      setBackupError(String(e));
+    } finally {
+      setBackupBusy(false);
     }
   };
 
@@ -857,6 +916,30 @@ export default function SettingsPanel({
         {importError && (
           <div className="hotkey-error">
             {t("import.failed").replace("{e}", importError)}
+          </div>
+        )}
+      </Group>
+
+      <Group title={t("backup.title")}>
+        <Row label={t("backup.export")} desc={t("backup.export.desc")}>
+          <div className="override-actions">
+            <button className="btn" disabled={backupBusy} onClick={doExportSettings}>
+              {t("backup.toFile")}
+            </button>
+            <button className="btn" disabled={backupBusy} onClick={doCopySettings}>
+              {t("backup.copy")}
+            </button>
+          </div>
+        </Row>
+        <Row label={t("backup.import")} desc={t("backup.import.desc")}>
+          <button className="btn" disabled={backupBusy} onClick={doImportSettings}>
+            {t("backup.fromFile")}
+          </button>
+        </Row>
+        {backupMsg && <div className="ignore-list__hint">{backupMsg}</div>}
+        {backupError && (
+          <div className="hotkey-error">
+            {t("backup.failed").replace("{e}", backupError)}
           </div>
         )}
       </Group>

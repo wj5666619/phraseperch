@@ -228,4 +228,18 @@ export const zhDict: Record<string, string> = {
   "import.failed": "导入失败：{e}",
   "import.openDitto": "打开 Ditto 历史库",
   "import.openMaccy": "打开 Maccy 历史库",
+
+  // ===== 配置备份 =====
+  "backup.title": "配置备份",
+  "backup.export": "导出配置",
+  "backup.export.desc": "将当前设置保存为 JSON 备份文件，或复制到剪贴板",
+  "backup.import": "导入配置",
+  "backup.import.desc": "从 JSON 备份文件恢复设置，将覆盖当前配置",
+  "backup.toFile": "导出到文件",
+  "backup.copy": "复制配置",
+  "backup.fromFile": "从文件导入",
+  "backup.exported": "配置已导出",
+  "backup.copied": "配置已复制到剪贴板",
+  "backup.imported": "配置已导入",
+  "backup.failed": "操作失败：{e}",
 };

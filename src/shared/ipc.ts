@@ -55,6 +55,18 @@ export const api = {
   saveSettings(settings: Settings): Promise<void> {
     return invoke("save_settings", { settings });
   },
+  exportSettings(): Promise<string> {
+    return invoke("export_settings");
+  },
+  exportSettingsToFile(path: string): Promise<void> {
+    return invoke("export_settings_to_file", { path });
+  },
+  importSettings(payload: string): Promise<Settings> {
+    return invoke("import_settings", { payload });
+  },
+  importSettingsFromFile(path: string): Promise<Settings> {
+    return invoke("import_settings_from_file", { path });
+  },
   copyToClipboard(id: number, plain = false): Promise<void> {
     return invoke("copy_to_clipboard", { id, plain });
   },
