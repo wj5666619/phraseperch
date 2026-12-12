@@ -74,6 +74,7 @@ export interface Settings {
   show_rich_preview: boolean;
   theme: string;
   color_mode: string;
+  accent_palette: string;
   language: string;
   quick_paste_modifier: string;
   delete_after_paste: boolean;

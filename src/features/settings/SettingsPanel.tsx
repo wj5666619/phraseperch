@@ -9,6 +9,12 @@ import { useT, useLang } from "../../shared/i18n";
 import { formatRelative } from "../../shared/format";
 import { ConfigQrBlock } from "./ConfigQrBlock";
 import {
+  PALETTES,
+  accentVars,
+  resolvePaletteColor,
+  foregroundOn,
+} from "../../shared/utils/palette";
+import {
   buildWebdavQr,
   buildMqttQr,
   webdavQrReady,
@@ -303,6 +309,16 @@ export default function SettingsPanel({
     document.body.dataset.compact = s.compact_mode ? "1" : "0";
     document.body.dataset.font = String(Math.min(2, Math.max(0, s.font_size)));
     document.body.dataset.split = s.split_view ? "1" : "0";
+    const accent = accentVars(s.accent_palette);
+    if (accent["--accent"]) {
+      for (const [k, v] of Object.entries(accent)) {
+        document.body.style.setProperty(k, v);
+      }
+    } else {
+      document.body.style.removeProperty("--accent");
+      document.body.style.removeProperty("--accent-rgb");
+      document.body.style.removeProperty("--accent-2");
+    }
     if (s.custom_background && s.custom_background.trim() !== "") {
       document.body.style.setProperty(
         "--bg-image",
@@ -323,6 +339,7 @@ export default function SettingsPanel({
     "font_size",
     "split_view",
     "custom_background",
+    "accent_palette",
   ];
 
   const update = <K extends keyof Settings>(key: K, value: Settings[K]) => {
@@ -1178,6 +1195,38 @@ export default function SettingsPanel({
               </option>
             ))}
           </select>
+        </Row>
+        <Row label={t("settings.palette")}>
+          <div className="palette-row">
+            {PALETTES.map((p) => {
+              const active = (settings.accent_palette || "default") === p.id;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  title={t(p.labelKey)}
+                  className={`palette-dot ${active ? "active" : ""}`}
+                  style={{ background: p.color, color: foregroundOn(p.color) }}
+                  onClick={() => update("accent_palette", p.id)}
+                >
+                  {active ? "✓" : ""}
+                </button>
+              );
+            })}
+            <label
+              className={`palette-dot palette-custom ${
+                settings.accent_palette.startsWith("custom:") ? "active" : ""
+              }`}
+              title={t("settings.palette.custom")}
+            >
+              <input
+                type="color"
+                value={resolvePaletteColor(settings.accent_palette) ?? "#5b8cff"}
+                onChange={(e) => update("accent_palette", `custom:${e.target.value}`)}
+              />
+              <span>{t("settings.palette.custom")}</span>
+            </label>
+          </div>
         </Row>
         <Row label={t("settings.colorMode")}>
           <select

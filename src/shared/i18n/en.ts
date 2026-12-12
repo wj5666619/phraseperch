@@ -406,6 +406,13 @@ export const enDict: Record<string, string> = {
   "settings.skin.ink": "Ink",
   "settings.skin.sakura": "Sakura",
   "settings.skin.receipt": "Receipt",
+  "settings.palette": "Accent color",
+  "settings.palette.default": "Default blue",
+  "settings.palette.sakura": "Sakura",
+  "settings.palette.mint": "Mint",
+  "settings.palette.lavender": "Lavender",
+  "settings.palette.amber": "Amber",
+  "settings.palette.custom": "Custom",
 
   // ===== History import =====
   "import.title": "Import history",

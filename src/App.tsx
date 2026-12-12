@@ -34,6 +34,7 @@ import { inDateRange, dateRangeBounds } from "./shared/format";
 import type { ListParams } from "./shared/ipc";
 import { setTagOverrides } from "./shared/tagColor";
 import { playTick } from "./shared/sound";
+import { accentVars } from "./shared/utils/palette";
 import ContextMenu, { type MenuItem } from "./shared/components/ContextMenu";
 import ConfirmDialog from "./shared/components/ConfirmDialog";
 import type { ClipboardEntry, Settings } from "./shared/types";
@@ -161,6 +162,16 @@ function MainApp() {
     document.body.dataset.compact = s.compact_mode ? "1" : "0";
     document.body.dataset.font = String(Math.min(2, Math.max(0, s.font_size)));
     document.body.dataset.split = s.split_view ? "1" : "0";
+    const accent = accentVars(s.accent_palette);
+    if (accent["--accent"]) {
+      for (const [k, v] of Object.entries(accent)) {
+        document.body.style.setProperty(k, v);
+      }
+    } else {
+      document.body.style.removeProperty("--accent");
+      document.body.style.removeProperty("--accent-rgb");
+      document.body.style.removeProperty("--accent-2");
+    }
     if (s.custom_background && s.custom_background.trim() !== "") {
       document.body.style.setProperty(
         "--bg-image",

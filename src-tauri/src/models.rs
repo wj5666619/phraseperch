@@ -202,6 +202,9 @@ pub struct Settings {
     pub theme: String,
     #[serde(default = "default_color_mode")]
     pub color_mode: String,
+    /// 强调色配色盘（色板 id 或 `custom:#rrggbb`，空/default 用皮肤默认）
+    #[serde(default)]
+    pub accent_palette: String,
     #[serde(default = "default_language")]
     pub language: String,
     #[serde(default = "default_quick_paste")]
@@ -554,6 +557,7 @@ impl Default for Settings {
             show_rich_preview: true,
             theme: default_theme(),
             color_mode: default_color_mode(),
+            accent_palette: String::new(),
             language: default_language(),
             quick_paste_modifier: default_quick_paste(),
             delete_after_paste: false,

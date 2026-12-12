@@ -406,6 +406,13 @@ export const zhDict: Record<string, string> = {
   "settings.skin.ink": "水墨灰黑",
   "settings.skin.sakura": "樱花粉",
   "settings.skin.receipt": "票据米白",
+  "settings.palette": "强调色",
+  "settings.palette.default": "默认蓝",
+  "settings.palette.sakura": "樱花粉",
+  "settings.palette.mint": "薄荷绿",
+  "settings.palette.lavender": "薰衣草",
+  "settings.palette.amber": "琥珀橙",
+  "settings.palette.custom": "自定义",
 
   // ===== 历史导入 =====
   "import.title": "历史导入",
