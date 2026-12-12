@@ -67,6 +67,8 @@ function MainApp() {
   } = useEntries();
 
   const [search, setSearch] = useState("");
+  // 搜索词防抖：停顿后再触发后端检索，避免每次按键全量拉取
+  const [debouncedQuery, setDebouncedQuery] = useState("");
   const [view, setView] = useState<ViewMode>("all");
   const [typeFilter, setTypeFilter] = useState("");
   const [activeTag, setActiveTag] = useState("");
@@ -319,6 +321,13 @@ function MainApp() {
     await api.hideMainWindow();
   };
 
+  useEffect(() => {
+    const handle = window.setTimeout(() => {
+      setDebouncedQuery(search.trim().toLowerCase());
+    }, 150);
+    return () => window.clearTimeout(handle);
+  }, [search]);
+
   const query = search.trim().toLowerCase();
 
   const sourceApps = useMemo(() => {
@@ -395,7 +404,7 @@ function MainApp() {
   const loadParams = useMemo<ListParams>(() => {
     const bounds = dateRangeBounds(dateRange);
     return {
-      search: query || undefined,
+      search: debouncedQuery || undefined,
       type_filter: typeFilter || undefined,
       tag: view === "tags" ? activeTag || undefined : undefined,
       favorites_only: view === "favorites" ? true : undefined,
@@ -403,7 +412,7 @@ function MainApp() {
       start_ts: bounds.start ?? undefined,
       end_ts: bounds.end ?? undefined,
     };
-  }, [query, typeFilter, view, activeTag, sourceApp, dateRange]);
+  }, [debouncedQuery, typeFilter, view, activeTag, sourceApp, dateRange]);
 
   useEffect(() => {
     reload(loadParams);

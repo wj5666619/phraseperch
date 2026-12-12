@@ -197,8 +197,9 @@ pub fn list_entries(
             args.push(like.clone().into());
             args.push(like.into());
         } else {
-            // 密文正文无法 SQL 模糊匹配，正文匹配交内存过滤；来源应用/标签为明文。
-            sql.push_str(" AND (source_app LIKE ? OR tags LIKE ?)");
+            // 密文正文无法 SQL 模糊匹配，正文匹配交内存解密复核；来源应用/标签/预览为明文，先 SQL 粗筛缩小候选集。
+            sql.push_str(" AND (source_app LIKE ? OR tags LIKE ? OR preview LIKE ?)");
+            args.push(like.clone().into());
             args.push(like.clone().into());
             args.push(like.into());
         }
@@ -232,15 +233,24 @@ pub fn list_entries(
         " ORDER BY is_pinned DESC, CASE WHEN is_pinned = 1 THEN pinned_order ELSE sort_at END {order}, sort_at {order}"
     );
 
-    // 加密开启且按关键词搜索：SQL 全量取出，解密后内存过滤并分页。
+    // 加密开启且按关键词搜索：密文正文无法下推 SQL，流式遍历候选、逐条解密复核，
+    // 命中累计到「偏移 + 页大小」即提前停止，避免全量解密物化后再过滤。
     if enc && q.is_some() {
         sql.push_str(&order_clause);
         let mut stmt = conn.prepare(&sql)?;
-        let rows = stmt.query_map(rusqlite::params_from_iter(args.iter()), row_to_entry)?;
-        let all: Vec<ClipboardEntry> = rows.collect::<Result<_, _>>()?;
         let needle = q.unwrap().to_lowercase();
-        let filtered: Vec<ClipboardEntry> =
-            all.into_iter().filter(|e| entry_matches(e, &needle)).collect();
+        let need = offset.max(0) as usize + limit.max(0) as usize;
+        let mut filtered: Vec<ClipboardEntry> = Vec::with_capacity(need.min(128));
+        let rows = stmt.query_map(rusqlite::params_from_iter(args.iter()), row_to_entry)?;
+        for row in rows {
+            let e = row?;
+            if entry_matches(&e, &needle) {
+                filtered.push(e);
+                if filtered.len() >= need {
+                    break;
+                }
+            }
+        }
         let start = offset.max(0) as usize;
         Ok(filtered.into_iter().skip(start).take(limit.max(0) as usize).collect())
     } else {
