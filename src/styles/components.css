@@ -420,6 +420,19 @@
   font-variant-numeric: tabular-nums;
   color: var(--text-muted);
 }
+.override-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.btn.ghost {
+  background: transparent;
+  border-color: var(--line-soft);
+  color: var(--text-muted);
+}
+.btn.ghost:hover {
+  color: var(--text-primary);
+}
 .settings-row select {
   background: var(--bg-input);
   color: var(--text-primary);

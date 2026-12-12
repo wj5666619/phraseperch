@@ -388,6 +388,32 @@ export default function SettingsPanel() {
     update("custom_background", path);
   };
 
+  const APP_TARGETS = [
+    { type: "text", label: "文本 / 代码" },
+    { type: "image", label: "图片" },
+    { type: "video", label: "视频" },
+    { type: "file", label: "文件" },
+  ];
+
+  const pickApp = async (type: string) => {
+    const selected = await open({
+      filters: [{ name: "程序", extensions: ["exe"] }],
+      multiple: false,
+    });
+    if (typeof selected === "string" && selected) {
+      update("app_overrides", { ...settings.app_overrides, [type]: selected });
+    }
+  };
+
+  const clearApp = (type: string) => {
+    const next = { ...settings.app_overrides };
+    delete next[type];
+    update("app_overrides", next);
+  };
+
+  const appNameOf = (p: string) =>
+    p ? p.split(/[\\/]/).pop() ?? p : "";
+
   return (
     <div className="settings-panel">
       <Group title="常规设置">
@@ -707,6 +733,30 @@ export default function SettingsPanel() {
           </Row>
         ))}
         {hotkeyError && <div className="hotkey-error">{hotkeyError}</div>}
+      </Group>
+
+      <Group title="默认打开程序">
+        {APP_TARGETS.map((t) => {
+          const prog = settings.app_overrides[t.type]?.trim() ?? "";
+          return (
+            <Row
+              key={t.type}
+              label={t.label}
+              desc={prog ? appNameOf(prog) : "跟随系统默认应用"}
+            >
+              <div className="override-actions">
+                <button className="btn" onClick={() => pickApp(t.type)}>
+                  选择程序
+                </button>
+                {prog && (
+                  <button className="btn ghost" onClick={() => clearApp(t.type)}>
+                    清除
+                  </button>
+                )}
+              </div>
+            </Row>
+          );
+        })}
       </Group>
 
       <Group title="关于与更新">

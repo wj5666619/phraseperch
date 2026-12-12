@@ -78,6 +78,7 @@ export interface Settings {
   auto_update_check: boolean;
   custom_background: string;
   cleanup_days: number;
+  app_overrides: Record<string, string>;
 }
 
 export interface UpdateStatus {
