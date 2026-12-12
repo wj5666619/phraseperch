@@ -42,7 +42,7 @@ function StickerInner() {
       try {
         const pos = await win.outerPosition();
         const size = await win.outerSize();
-        await api.saveStickerGeometry(pos.x, pos.y, size.width, size.height);
+        await api.saveStickerGeometry(id, pos.x, pos.y, size.width, size.height);
       } catch {
         /* 忽略几何上报失败 */
       }

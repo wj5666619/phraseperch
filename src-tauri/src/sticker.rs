@@ -1,11 +1,12 @@
 use crate::db;
 use crate::state::AppState;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
-/// 贴纸窗几何（位置与尺寸），持久化到 data_dir/sticker.json。
+/// 贴纸窗几何（位置与尺寸），按条目 id 分别持久化到 data_dir/sticker.json。
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 struct Geometry {
     x: f64,
@@ -14,17 +15,27 @@ struct Geometry {
     height: f64,
 }
 
+type GeometryMap = HashMap<String, Geometry>;
+
 fn geometry_path(data_dir: &Path) -> std::path::PathBuf {
     data_dir.join("sticker.json")
 }
 
-fn load_geometry(data_dir: &Path) -> Option<Geometry> {
-    let s = std::fs::read_to_string(geometry_path(data_dir)).ok()?;
-    serde_json::from_str::<Geometry>(&s).ok()
+fn load_map(data_dir: &Path) -> GeometryMap {
+    std::fs::read_to_string(geometry_path(data_dir))
+        .ok()
+        .and_then(|s| serde_json::from_str::<GeometryMap>(&s).ok())
+        .unwrap_or_default()
 }
 
-fn save_geometry(data_dir: &Path, g: &Geometry) -> Result<(), String> {
-    let s = serde_json::to_string(g).map_err(|e| e.to_string())?;
+fn load_geometry(data_dir: &Path, id: i64) -> Option<Geometry> {
+    load_map(data_dir).get(&id.to_string()).copied()
+}
+
+fn save_geometry(data_dir: &Path, id: i64, g: &Geometry) -> Result<(), String> {
+    let mut map = load_map(data_dir);
+    map.insert(id.to_string(), *g);
+    let s = serde_json::to_string(&map).map_err(|e| e.to_string())?;
     std::fs::write(geometry_path(data_dir), s).map_err(|e| e.to_string())
 }
 
@@ -59,7 +70,7 @@ pub fn open_sticker(
         .resizable(true)
         .skip_taskbar(true);
 
-    match load_geometry(&state.data_dir) {
+    match load_geometry(&state.data_dir, id) {
         Some(g) => {
             let w = g.width.clamp(160.0, 1200.0);
             let h = g.height.clamp(160.0, 1200.0);
@@ -83,10 +94,11 @@ pub fn close_sticker(app: tauri::AppHandle, label: String) -> Result<(), String>
     Ok(())
 }
 
-/// 保存贴纸窗位置与尺寸，供下次开窗恢复。
+/// 保存指定条目贴纸窗的位置与尺寸，供下次开窗恢复。
 #[tauri::command]
 pub fn save_sticker_geometry(
     state: tauri::State<'_, Arc<AppState>>,
+    id: i64,
     x: f64,
     y: f64,
     width: f64,
@@ -94,6 +106,7 @@ pub fn save_sticker_geometry(
 ) -> Result<(), String> {
     save_geometry(
         &state.data_dir,
+        id,
         &Geometry { x, y, width, height },
     )
 }
