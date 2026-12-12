@@ -385,12 +385,18 @@ pub struct Settings {
     /// 是否开启自动同步
     #[serde(default)]
     pub sync_auto: bool,
-    /// 自动同步间隔（分钟）
+    /// 自动同步间隔（分钟）：每个周期拉取远端增量并入本地
     #[serde(default = "default_sync_interval")]
     pub sync_interval_min: i64,
-    /// 上次成功同步的 Unix 毫秒时间戳
+    /// 全量快照上传间隔（分钟）：距上次全量上传超过该间隔才把本地完整记录覆盖上传
+    #[serde(default = "default_snapshot_interval")]
+    pub sync_snapshot_interval_min: i64,
+    /// 上次成功并入远端的 Unix 毫秒时间戳
     #[serde(default)]
     pub sync_last_at: i64,
+    /// 上次全量快照上传的 Unix 毫秒时间戳
+    #[serde(default)]
+    pub sync_last_push_at: i64,
 
     /// 本机设备唯一标识（首次启动生成 uuid v4 并持久化），用于 MQTT client_id 与消息归属
     #[serde(default)]
@@ -522,6 +528,10 @@ fn default_sync_dir() -> String {
 fn default_sync_interval() -> i64 {
     120
 }
+
+fn default_snapshot_interval() -> i64 {
+    720
+}
 fn default_sound_volume() -> f64 {
     0.12
 }
@@ -620,7 +630,9 @@ impl Default for Settings {
             sync_dir: default_sync_dir(),
             sync_auto: false,
             sync_interval_min: default_sync_interval(),
+            sync_snapshot_interval_min: default_snapshot_interval(),
             sync_last_at: 0,
+            sync_last_push_at: 0,
             device_id: String::new(),
             mqtt_enabled: false,
             mqtt_protocol: default_mqtt_protocol(),

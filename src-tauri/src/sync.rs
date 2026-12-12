@@ -128,8 +128,8 @@ async fn upload_all(
     Ok(count)
 }
 
-/// 执行一次同步：先并入远端新增，再全量上传本地，回写 sync_last_at。
-async fn run_sync(state: &Arc<AppState>) -> Result<SyncReport, String> {
+/// 执行一次同步：先并入远端新增；`full_snapshot` 为 true 时再把本地完整记录覆盖上传。
+async fn run_sync(state: &Arc<AppState>, full_snapshot: bool) -> Result<SyncReport, String> {
     if crate::crypto::is_locked(state) {
         return Err("凭据已锁定，请先在设置中解锁".to_string());
     }
@@ -142,13 +142,21 @@ async fn run_sync(state: &Arc<AppState>) -> Result<SyncReport, String> {
     let pass = settings.sync_password.clone();
 
     let (imported, skipped) = download_merge(state, &url, &user, &pass).await?;
-    let uploaded = upload_all(state, &url, &user, &pass).await?;
-    let last_at = models::now_millis();
+    let now = models::now_millis();
+    let uploaded = if full_snapshot {
+        let n = upload_all(state, &url, &user, &pass).await?;
+        n
+    } else {
+        0
+    };
 
-    // 回写 last_at 并持久化本地配置。
+    // 回写并入/上传时间戳并持久化本地配置。
     {
         let mut s = state.settings.lock().unwrap();
-        s.sync_last_at = last_at;
+        s.sync_last_at = now;
+        if full_snapshot {
+            s.sync_last_push_at = now;
+        }
         let _ = crate::settings::save(&state.data_dir, &s);
     }
 
@@ -156,38 +164,44 @@ async fn run_sync(state: &Arc<AppState>) -> Result<SyncReport, String> {
         uploaded,
         imported,
         skipped,
-        last_at,
+        last_at: now,
         message: String::new(),
     })
 }
 
-/// 手动触发一次同步。
+/// 手动触发一次同步（始终全量上传）。
 #[tauri::command]
 pub async fn sync_now(state: State<'_, Arc<AppState>>) -> Result<SyncReport, String> {
-    run_sync(&state).await
+    run_sync(&state, true).await
 }
 
-/// 供 MQTT 等通道触发的远端并入入口（与手动同步同一链路）。
+/// 供 MQTT 等通道触发的远端并入入口：只并入远端增量，不做全量覆盖上传。
 pub async fn trigger_remote_sync(state: &Arc<AppState>) -> Result<SyncReport, String> {
-    run_sync(state).await
+    run_sync(state, false).await
 }
 
-/// 后台自动同步调度：每 30 秒唤醒一次，满足开关与间隔条件即触发同步。
+/// 后台自动同步调度：每 30 秒唤醒一次。拉取并入按 `sync_interval_min` 到期；
+/// 全量快照上传按 `sync_snapshot_interval_min` 到期，二者独立判断。
 pub fn spawn_auto_sync(app: AppHandle, state: Arc<AppState>) {
     std::thread::spawn(move || loop {
         std::thread::sleep(Duration::from_secs(30));
-        let due = {
+        let now = models::now_millis();
+        let (due_pull, due_push) = {
             let s = state.settings.lock().unwrap().clone();
-            s.sync_auto
-                && !s.sync_webdav_url.trim().is_empty()
+            let enabled = s.sync_auto && !s.sync_webdav_url.trim().is_empty();
+            let pull = enabled
                 && (s.sync_last_at == 0
-                    || models::now_millis() - s.sync_last_at
-                        >= s.sync_interval_min * 60_000)
+                    || now - s.sync_last_at >= s.sync_interval_min * 60_000);
+            let push = enabled
+                && (s.sync_last_push_at == 0
+                    || now - s.sync_last_push_at
+                        >= s.sync_snapshot_interval_min.clamp(1, 1440) * 60_000);
+            (pull, push)
         };
-        if !due {
+        if !due_pull {
             continue;
         }
-        if let Err(e) = tauri::async_runtime::block_on(run_sync(&state)) {
+        if let Err(e) = tauri::async_runtime::block_on(run_sync(&state, due_push)) {
             let _ = app.emit("sync-error", e);
         }
     });

@@ -138,7 +138,9 @@ export interface Settings {
   sync_dir: string;
   sync_auto: boolean;
   sync_interval_min: number;
+  sync_snapshot_interval_min: number;
   sync_last_at: number;
+  sync_last_push_at: number;
   device_id: string;
   mqtt_enabled: boolean;
   mqtt_protocol: string;

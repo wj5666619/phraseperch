@@ -1477,6 +1477,28 @@ export default function SettingsPanel({
           />
         </Row>
         <Row
+          label={t("settings.snapshotInterval")}
+          desc={t("settings.snapshotInterval.desc")}
+        >
+          <input
+            type="number"
+            min={5}
+            max={1440}
+            step={5}
+            className="number-input"
+            value={settings.sync_snapshot_interval_min}
+            onChange={(e) =>
+              update(
+                "sync_snapshot_interval_min",
+                Math.min(
+                  1440,
+                  Math.max(5, Math.floor(Number(e.target.value) || 720))
+                )
+              )
+            }
+          />
+        </Row>
+        <Row
           label={t("settings.syncLast")}
           desc={
             syncReport
