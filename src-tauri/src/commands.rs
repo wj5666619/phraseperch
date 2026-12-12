@@ -360,13 +360,24 @@ fn write_entry_to_clipboard(
     Ok(entry)
 }
 
-/// 模拟 Ctrl+V，把当前剪贴板内容粘贴到前台应用。
+/// 模拟 Ctrl+V，把当前剪贴板内容粘贴到前台应用（Windows 原生 keybd_event）。
+#[cfg(windows)]
 fn simulate_paste() -> Result<(), String> {
-    use enigo::{Direction, Enigo, Key, Keyboard, Settings};
-    let mut enigo = Enigo::new(&Settings::default()).map_err(|e| e.to_string())?;
-    let _ = enigo.key(Key::Control, Direction::Press);
-    let _ = enigo.key(Key::Unicode('v'), Direction::Click);
-    let _ = enigo.key(Key::Control, Direction::Release);
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::keybd_event;
+    const VK_CONTROL: u8 = 0x11;
+    const VK_V: u8 = 0x56;
+    const KEYEVENTF_KEYUP: u32 = 0x0002;
+    unsafe {
+        keybd_event(VK_CONTROL, 0, 0, 0);
+        keybd_event(VK_V, 0, 0, 0);
+        keybd_event(VK_V, 0, KEYEVENTF_KEYUP, 0);
+        keybd_event(VK_CONTROL, 0, KEYEVENTF_KEYUP, 0);
+    }
+    Ok(())
+}
+
+#[cfg(not(windows))]
+fn simulate_paste() -> Result<(), String> {
     Ok(())
 }
 

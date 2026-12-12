@@ -27,9 +27,14 @@ export default defineConfig({
     rollupOptions: {
       output: {
         // 拆分大依赖为独立 vendor chunk，减小主包体积并利于缓存复用
-        manualChunks: {
-          "vendor-virtuoso": ["react-virtuoso"],
-          "vendor-icons": ["lucide-react"],
+        manualChunks(id) {
+          if (!id.includes("node_modules")) return undefined;
+          if (id.includes("react-dom") || id.includes("/react/") || id.includes("react/jsx-runtime")) {
+            return "vendor-react";
+          }
+          if (id.includes("react-virtuoso")) return "vendor-virtuoso";
+          if (id.includes("lucide-react")) return "vendor-icons";
+          return undefined;
         },
       },
     },
