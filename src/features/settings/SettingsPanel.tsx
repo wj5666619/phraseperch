@@ -2,9 +2,10 @@ import { useEffect, useState } from "react";
 import { X, ImagePlus, Trash2, Plus } from "lucide-react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import type { Settings, AppCleanupPolicy, UpdateStatus, ImportResult } from "../../shared/types";
+import type { Settings, AppCleanupPolicy, UpdateStatus, ImportResult, SyncReport } from "../../shared/types";
 import { api } from "../../shared/ipc";
-import { useT } from "../../shared/i18n";
+import { useT, useLang } from "../../shared/i18n";
+import { formatRelative } from "../../shared/format";
 
 function Row({
   label,
@@ -226,6 +227,7 @@ export default function SettingsPanel({
   onChanged?: () => void;
 }) {
   const t = useT();
+  const lang = useLang();
   const [settings, setSettings] = useState<Settings | null>(null);
   const [recording, setRecording] = useState<HotkeyField | null>(null);
   const [hotkeyError, setHotkeyError] = useState("");
@@ -239,6 +241,9 @@ export default function SettingsPanel({
   const [backupBusy, setBackupBusy] = useState(false);
   const [backupMsg, setBackupMsg] = useState("");
   const [backupError, setBackupError] = useState("");
+  const [syncBusy, setSyncBusy] = useState(false);
+  const [syncReport, setSyncReport] = useState<SyncReport | null>(null);
+  const [syncError, setSyncError] = useState("");
 
   useEffect(() => {
     api.getSettings().then(setSettings);
@@ -302,6 +307,21 @@ export default function SettingsPanel({
       setUpdateStatus(status);
     } finally {
       setUpdateChecking(false);
+    }
+  };
+
+  const doSync = async () => {
+    setSyncBusy(true);
+    setSyncError("");
+    try {
+      const report = await api.syncNow();
+      setSyncReport(report);
+      const s = await api.getSettings();
+      setSettings(s);
+    } catch (e) {
+      setSyncError(String(e));
+    } finally {
+      setSyncBusy(false);
     }
   };
 
@@ -957,6 +977,78 @@ export default function SettingsPanel({
             </Row>
           );
         })}
+      </Group>
+
+      <Group title={t("settings.group.sync")}>
+        <Row label={t("settings.syncAuto")} desc={t("settings.syncAuto.desc")}>
+          <button
+            className={`switch ${settings.sync_auto ? "on" : ""}`}
+            onClick={() => update("sync_auto", !settings.sync_auto)}
+          />
+        </Row>
+        <Row label={t("settings.syncUrl")} desc={t("settings.syncUrl.desc")}>
+          <input
+            className="ignore-list__input"
+            value={settings.sync_webdav_url}
+            placeholder="https://dav.example.com/remote.php/dav/files/name"
+            onChange={(e) => update("sync_webdav_url", e.target.value)}
+          />
+        </Row>
+        <Row label={t("settings.syncUser")}>
+          <input
+            className="ignore-list__input"
+            value={settings.sync_username}
+            onChange={(e) => update("sync_username", e.target.value)}
+          />
+        </Row>
+        <Row label={t("settings.syncPass")}>
+          <input
+            type="password"
+            className="ignore-list__input"
+            value={settings.sync_password}
+            onChange={(e) => update("sync_password", e.target.value)}
+          />
+        </Row>
+        <Row label={t("settings.syncDir")}>
+          <input
+            className="ignore-list__input"
+            value={settings.sync_dir}
+            onChange={(e) => update("sync_dir", e.target.value)}
+          />
+        </Row>
+        <Row label={t("settings.syncInterval")} desc={t("settings.syncInterval.desc")}>
+          <input
+            type="number"
+            min={1}
+            step={1}
+            className="number-input"
+            value={settings.sync_interval_min}
+            onChange={(e) =>
+              update(
+                "sync_interval_min",
+                Math.max(1, Math.floor(Number(e.target.value) || 120))
+              )
+            }
+          />
+        </Row>
+        <Row
+          label={t("settings.syncLast")}
+          desc={
+            syncReport
+              ? `${t("settings.syncUploaded")}: ${syncReport.uploaded} · ${t("settings.syncImported")}: ${syncReport.imported}`
+              : undefined
+          }
+        >
+          <span className="settings-value">
+            {settings.sync_last_at ? formatRelative(settings.sync_last_at, lang) : "—"}
+          </span>
+        </Row>
+        <Row label={t("settings.syncNow")}>
+          <button className="btn" disabled={syncBusy} onClick={doSync}>
+            {syncBusy ? t("settings.syncing") : t("settings.syncNow")}
+          </button>
+        </Row>
+        {syncError && <div className="hotkey-error">{syncError}</div>}
       </Group>
 
       <Group title={t("settings.group.about")}>

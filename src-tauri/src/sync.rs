@@ -1,9 +1,159 @@
-//! R3 多端同步骨架（预留，暂未启用）。
+//! R3 WebDAV 条目同步（首版：全量上传 + 远端条目并入本地）。
 //!
-//! 选型待定，候选后端：
-//! - WebDAV：私有网盘 / 自建服务，条目 JSON 增量同步；
-//! - LAN：局域网直连发现与推送；
-//! - MQTT：经 broker 转发变更事件。
-//!
-//! 落地时需先确定同步方向（单向 / 双向）、去重规则与冲突策略，
-//! 再补充网络客户端、变更事件上报与对应的 Tauri 命令。
+//! 同步文件：`<webdav_url>/<dir>/clipboard.json`，内容为 ClipboardEntry 数组。
+//! 合并策略：本地已存在同 id 的条目跳过（不覆盖），远端新增条目并入本地；
+//! 图片/缩略图/图标为本地磁盘路径，首版不随同步传输二进制。
+
+use crate::db;
+use crate::models::ClipboardEntry;
+use crate::state::AppState;
+use serde::Serialize;
+use std::sync::Arc;
+use tauri::State;
+
+#[derive(Debug, Clone, Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncReport {
+    /// 本次上传到远端的本地条目数
+    pub uploaded: usize,
+    /// 从远端并入本地的新增条目数
+    pub imported: usize,
+    /// 远端与本地重复、跳过的条目数
+    pub skipped: usize,
+    /// 上次成功同步的 Unix 毫秒时间戳
+    pub last_at: i64,
+    /// 结果提示（空 = 成功）
+    pub message: String,
+}
+
+fn remote_url(base: &str, dir: &str) -> String {
+    let base = base.trim_end_matches('/');
+    let dir = dir.trim_matches('/');
+    let dir = if dir.is_empty() { "phraseperch" } else { dir };
+    format!("{base}/{dir}/clipboard.json")
+}
+
+fn http_client() -> Result<reqwest::Client, String> {
+    reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(20))
+        .build()
+        .map_err(|e| e.to_string())
+}
+
+/// 拉取远端条目并入本地；返回 (新增, 跳过)。远端尚无备份（404）视为空备份。
+async fn download_merge(
+    state: &Arc<AppState>,
+    url: &str,
+    user: &str,
+    pass: &str,
+) -> Result<(usize, usize), String> {
+    let client = http_client()?;
+    let resp = client
+        .get(url)
+        .basic_auth(user, Some(pass))
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+
+    let status = resp.status();
+    if status.as_u16() == 404 {
+        return Ok((0, 0));
+    }
+    if !status.is_success() {
+        return Err(format!("WebDAV 返回 {status}"));
+    }
+    let body = resp.text().await.map_err(|e| e.to_string())?;
+    let remote: Vec<ClipboardEntry> = serde_json::from_str(&body).unwrap_or_default();
+
+    // 解析完成后再加锁写库，避免连接句柄跨 await。
+    let conn = state.db.lock().unwrap();
+    let mut imported = 0usize;
+    let mut skipped = 0usize;
+    for e in remote {
+        match db::get_entry(&conn, e.id) {
+            Ok(Some(_)) => skipped += 1,
+            Ok(None) => {
+                if db::insert_entry(&conn, &e).is_ok() {
+                    imported += 1;
+                } else {
+                    skipped += 1;
+                }
+            }
+            Err(_) => skipped += 1,
+        }
+    }
+    Ok((imported, skipped))
+}
+
+/// 上传本地全量条目覆盖远端备份。返回上传条数。
+async fn upload_all(
+    state: &Arc<AppState>,
+    url: &str,
+    user: &str,
+    pass: &str,
+) -> Result<usize, String> {
+    let entries = {
+        let conn = state.db.lock().unwrap();
+        db::list_entries(
+            &conn,
+            None,
+            None,
+            None,
+            false,
+            None,
+            None,
+            None,
+            true,
+            i64::MAX,
+            0,
+        )
+        .map_err(|e| e.to_string())?
+    };
+    let count = entries.len();
+    let body = serde_json::to_string(&entries).map_err(|e| e.to_string())?;
+
+    let client = http_client()?;
+    let resp = client
+        .put(url)
+        .basic_auth(user, Some(pass))
+        .header("Content-Type", "application/json")
+        .body(body)
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    if !resp.status().is_success() {
+        return Err(format!("WebDAV 返回 {}", resp.status()));
+    }
+    Ok(count)
+}
+
+/// 手动触发一次双向同步（先并入远端新增，再全量上传本地）。
+#[tauri::command]
+pub async fn sync_now(state: State<'_, Arc<AppState>>) -> Result<SyncReport, String> {
+    let settings = state.settings.lock().unwrap().clone();
+    if settings.sync_webdav_url.trim().is_empty() {
+        return Err("未配置 WebDAV 地址".to_string());
+    }
+    let url = remote_url(&settings.sync_webdav_url, &settings.sync_dir);
+    let user = settings.sync_username.clone();
+    let pass = settings.sync_password.clone();
+
+    let (imported, skipped) = download_merge(&state, &url, &user, &pass).await?;
+    let uploaded = upload_all(&state, &url, &user, &pass).await?;
+    let last_at = crate::models::now_millis();
+
+    // 回写 last_at 并持久化本地配置。
+    {
+        let mut s = state.settings.lock().unwrap();
+        s.sync_last_at = last_at;
+        let _ = crate::settings::save(&state.data_dir, &s);
+    }
+
+    Ok(SyncReport {
+        uploaded,
+        imported,
+        skipped,
+        last_at,
+        message: String::new(),
+    })
+}

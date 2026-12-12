@@ -94,6 +94,13 @@ export interface Settings {
   ai_enabled: boolean;
   ai_provider: string;
   encrypt_enabled: boolean;
+  sync_webdav_url: string;
+  sync_username: string;
+  sync_password: string;
+  sync_dir: string;
+  sync_auto: boolean;
+  sync_interval_min: number;
+  sync_last_at: number;
 }
 
 export interface UpdateStatus {
@@ -104,6 +111,14 @@ export interface UpdateStatus {
   available: boolean;
   latestVersion: string;
   note: string;
+}
+
+export interface SyncReport {
+  uploaded: number;
+  imported: number;
+  skipped: number;
+  lastAt: number;
+  message: string;
 }
 
 export interface ImportResult {

@@ -35,6 +35,7 @@ export const enDict: Record<string, string> = {
   "settings.language": "Language",
   "settings.group.general": "General",
   "settings.group.about": "About & updates",
+  "settings.group.sync": "Sync & transfer",
   "settings.group.openApp": "Default app",
 
   // Actions
@@ -238,6 +239,21 @@ export const enDict: Record<string, string> = {
   "settings.updateChannel": "Update channel",
   "settings.autoUpdateCheck": "Auto-check updates on launch",
   "settings.autoUpdateCheck.desc": "Effective after configuring a channel",
+
+  "settings.syncAuto": "Enable auto sync",
+  "settings.syncAuto.desc": "Two-way sync with WebDAV at the set interval",
+  "settings.syncUrl": "WebDAV URL",
+  "settings.syncUrl.desc": "Root path of your private cloud or self-hosted service",
+  "settings.syncUser": "Username",
+  "settings.syncPass": "Password",
+  "settings.syncDir": "Remote folder",
+  "settings.syncInterval": "Sync interval",
+  "settings.syncInterval.desc": "Auto-sync interval in minutes",
+  "settings.syncLast": "Last synced",
+  "settings.syncNow": "Sync now",
+  "settings.syncing": "Syncing…",
+  "settings.syncUploaded": "Uploaded",
+  "settings.syncImported": "Imported",
 
   "settings.hotkeyTitle": "Press a new shortcut",
   "settings.hotkeyRecording": "Press shortcut…",

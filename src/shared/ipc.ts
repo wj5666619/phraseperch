@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { ClipboardEntry, Settings, UpdateStatus, ImportResult, StickerInfo } from "./types";
+import type { ClipboardEntry, Settings, UpdateStatus, ImportResult, StickerInfo, SyncReport } from "./types";
 
 export interface ListParams {
   [key: string]: unknown;
@@ -123,5 +123,8 @@ export const api = {
   },
   closeAllStickers(): Promise<void> {
     return invoke("close_all_stickers");
+  },
+  syncNow(): Promise<SyncReport> {
+    return invoke("sync_now");
   },
 };

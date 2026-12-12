@@ -250,6 +250,28 @@ pub struct Settings {
     /// R3 骨架：条目落库加密开关（暂未启用，预留 AES-GCM 对称加密）
     #[serde(default)]
     pub encrypt_enabled: bool,
+
+    /// WebDAV 根地址（如 https://dav.example.com/remote.php/dav/files/name）
+    #[serde(default)]
+    pub sync_webdav_url: String,
+    /// WebDAV 用户名
+    #[serde(default)]
+    pub sync_username: String,
+    /// WebDAV 密码（本地明文存储，后续纳入落库加密）
+    #[serde(default)]
+    pub sync_password: String,
+    /// 远端目录名（相对根地址，默认 phraseperch）
+    #[serde(default = "default_sync_dir")]
+    pub sync_dir: String,
+    /// 是否开启自动同步
+    #[serde(default)]
+    pub sync_auto: bool,
+    /// 自动同步间隔（分钟）
+    #[serde(default = "default_sync_interval")]
+    pub sync_interval_min: i64,
+    /// 上次成功同步的 Unix 毫秒时间戳
+    #[serde(default)]
+    pub sync_last_at: i64,
 }
 
 fn default_true() -> bool {
@@ -298,6 +320,14 @@ fn default_font_size() -> i32 {
 
 fn default_tag_size() -> i32 {
     1
+}
+
+fn default_sync_dir() -> String {
+    "phraseperch".to_string()
+}
+
+fn default_sync_interval() -> i64 {
+    120
 }
 fn default_sound_volume() -> f64 {
     0.12
@@ -365,6 +395,13 @@ impl Default for Settings {
             ai_enabled: false,
             ai_provider: default_none(),
             encrypt_enabled: false,
+            sync_webdav_url: String::new(),
+            sync_username: String::new(),
+            sync_password: String::new(),
+            sync_dir: default_sync_dir(),
+            sync_auto: false,
+            sync_interval_min: default_sync_interval(),
+            sync_last_at: 0,
         }
     }
 }

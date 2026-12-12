@@ -35,6 +35,7 @@ export const zhDict: Record<string, string> = {
   "settings.language": "语言",
   "settings.group.general": "常规设置",
   "settings.group.about": "关于与更新",
+  "settings.group.sync": "同步与传输",
   "settings.group.openApp": "默认打开程序",
 
   // 通用动作
@@ -238,6 +239,21 @@ export const zhDict: Record<string, string> = {
   "settings.updateChannel": "更新渠道",
   "settings.autoUpdateCheck": "启动时自动检查更新",
   "settings.autoUpdateCheck.desc": "配置更新渠道后生效",
+
+  "settings.syncAuto": "启用自动同步",
+  "settings.syncAuto.desc": "按设定间隔与 WebDAV 备份双向同步",
+  "settings.syncUrl": "WebDAV 地址",
+  "settings.syncUrl.desc": "私有网盘或自建服务的 WebDAV 根路径",
+  "settings.syncUser": "用户名",
+  "settings.syncPass": "密码",
+  "settings.syncDir": "远端目录",
+  "settings.syncInterval": "同步间隔",
+  "settings.syncInterval.desc": "自动同步间隔（分钟）",
+  "settings.syncLast": "上次同步",
+  "settings.syncNow": "立即同步",
+  "settings.syncing": "同步中…",
+  "settings.syncUploaded": "上传",
+  "settings.syncImported": "并入",
 
   "settings.hotkeyTitle": "点击后按下新的组合键",
   "settings.hotkeyRecording": "按下组合键…",
