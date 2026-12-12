@@ -32,12 +32,18 @@ use tokio::task::JoinHandle;
 const MAX_HISTORY: usize = 500;
 const PREVIEW_LEN: usize = 200;
 
+/// 空闲多久（毫秒）无在线设备后自动关闭服务；5 分钟。
+const IDLE_CLOSE_MS: i64 = 5 * 60 * 1000;
+
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 static PORT: AtomicI32 = AtomicI32::new(0);
 static ONLINE: OnceLock<Mutex<HashMap<String, DeviceInfo>>> = OnceLock::new();
 static HISTORY: OnceLock<Mutex<Vec<LanMessage>>> = OnceLock::new();
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
+/// 最近一次活动（接入 / 收发消息）的毫秒时间戳。
+static LAST_ACTIVE: AtomicU64 = AtomicU64::new(0);
 static SERVER: Mutex<Option<JoinHandle<()>>> = Mutex::new(None);
+static WATCHDOG: Mutex<Option<JoinHandle<()>>> = Mutex::new(None);
 static SHUTDOWN: Mutex<Option<watch::Sender<bool>>> = Mutex::new(None);
 
 /// 在途分片上传的文件名集合（到齐判定以 part 文件存在性为准，此处仅作在途标记）。
@@ -62,6 +68,11 @@ fn online_map() -> &'static Mutex<HashMap<String, DeviceInfo>> {
 
 fn history() -> &'static Mutex<Vec<LanMessage>> {
     HISTORY.get_or_init(|| Mutex::new(Vec::new()))
+}
+
+/// 刷新最近活动时间戳（接入 / 收发消息时调用）。
+fn touch_active() {
+    LAST_ACTIVE.store(now() as u64, Ordering::Relaxed);
 }
 
 /// 注入 axum 路由的共享上下文。
@@ -393,6 +404,7 @@ async fn upload_chunk_handler(
     mut multipart: Multipart,
 ) -> Result<Json<LanMessage>, (StatusCode, String)> {
     check_auth(&ctx.state, &headers, &query)?;
+    touch_active();
     let mut file_name = String::new();
     let mut chunk_index: i32 = 0;
     let mut chunk_total: i32 = 1;
@@ -519,6 +531,7 @@ async fn upload_folder_handler(
     mut multipart: Multipart,
 ) -> Result<Json<LanMessage>, (StatusCode, String)> {
     check_auth(&ctx.state, &headers, &query)?;
+    touch_active();
     let dir = save_dir(&ctx.state);
     std::fs::create_dir_all(&dir).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
     let mut sender_name = "局域网设备".to_string();
@@ -634,6 +647,7 @@ async fn send_text_handler(
     Json(payload): Json<TextPayload>,
 ) -> Result<Json<LanMessage>, (StatusCode, String)> {
     check_auth(&ctx.state, &headers, &query)?;
+    touch_active();
     Ok(Json(ingest_text(&ctx, payload)))
 }
 
@@ -644,6 +658,7 @@ async fn upload_handler(
     mut multipart: Multipart,
 ) -> Result<Json<LanMessage>, (StatusCode, String)> {
     check_auth(&ctx.state, &headers, &query)?;
+    touch_active();
     match ingest_upload(&ctx, &mut multipart).await {
         Ok(msg) => Ok(Json(msg)),
         Err(e) => Err((StatusCode::BAD_REQUEST, e)),
@@ -681,12 +696,14 @@ async fn handle_socket(
             },
         );
     }
+    touch_active();
 
     while let Some(Ok(msg)) = socket.recv().await {
         if let axum::extract::ws::Message::Text(text) = msg {
             if let Ok(p) = serde_json::from_str::<TextPayload>(&text) {
                 let _ = ingest_text(&ctx, p);
             }
+            touch_active();
             if let Some(mut online) = online_map().lock().ok() {
                 if let Some(d) = online.get_mut(&device_id) {
                     d.last_seen = now();
@@ -727,12 +744,33 @@ pub async fn lan_start(app: AppHandle, state: Arc<AppState>) -> Result<i32, Stri
         .unwrap_or(port);
 
     let (tx, _rx) = watch::channel(false);
-    let router = build_router(state, app);
+    let router = build_router(state.clone(), app);
     let handle = tokio::spawn(async move {
         let _ = axum::serve(listener, router).await;
     });
 
+    touch_active();
+    let watchdog = tokio::spawn(async move {
+        let mut interval = tokio::time::interval(std::time::Duration::from_secs(30));
+        loop {
+            interval.tick().await;
+            let auto_close = {
+                let s = state.settings.lock().unwrap();
+                s.lan_auto_close
+            };
+            if !auto_close || !online_map().lock().unwrap().is_empty() {
+                continue;
+            }
+            let idle = now() as i64 - LAST_ACTIVE.load(Ordering::Relaxed) as i64;
+            if idle >= IDLE_CLOSE_MS {
+                lan_stop();
+                break;
+            }
+        }
+    });
+
     *SERVER.lock().unwrap() = Some(handle);
+    *WATCHDOG.lock().unwrap() = Some(watchdog);
     *SHUTDOWN.lock().unwrap() = Some(tx);
     PORT.store(actual, Ordering::Relaxed);
     ACTIVE.store(true, Ordering::Relaxed);
@@ -747,8 +785,12 @@ pub fn lan_stop() {
     if let Some(handle) = SERVER.lock().unwrap().take() {
         handle.abort();
     }
+    if let Some(watchdog) = WATCHDOG.lock().unwrap().take() {
+        watchdog.abort();
+    }
     ACTIVE.store(false, Ordering::Relaxed);
     PORT.store(0, Ordering::Relaxed);
+    LAST_ACTIVE.store(0, Ordering::Relaxed);
     online_map().lock().unwrap().clear();
 }
 

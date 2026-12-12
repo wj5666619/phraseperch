@@ -17,8 +17,10 @@ import {
 import {
   buildWebdavQr,
   buildMqttQr,
+  buildLanQr,
   webdavQrReady,
   mqttQrReady,
+  lanQrReady,
   qrText,
 } from "../../shared/utils/configQr";
 
@@ -792,6 +794,11 @@ export default function SettingsPanel({
     username: settings.mqtt_username,
     password: settings.mqtt_password,
     topic: settings.mqtt_topic,
+  });
+  const lanQr = buildLanQr({
+    host: lanStatus?.ip ?? "",
+    port: lanStatus?.port ?? 0,
+    token: lanStatus?.token ?? "",
   });
 
   const addCustomPattern = () => {
@@ -1869,6 +1876,17 @@ export default function SettingsPanel({
           <button
             className={`switch ${settings.lan_auto_open ? "on" : ""}`}
             onClick={() => update("lan_auto_open", !settings.lan_auto_open)}
+          />
+        </Row>
+        <Row label="">
+          <ConfigQrBlock
+            value={qrText(lanQr)}
+            ready={lanQrReady(lanQr)}
+            title={t("settings.qr.lanTitle")}
+            hint={t("settings.qr.lanHint")}
+            emptyHint={t("settings.qr.lanEmpty")}
+            revealLabel={t("settings.qr.reveal")}
+            revealHint={t("settings.qr.revealHint")}
           />
         </Row>
         <Row label={t("settings.lanSend")}>

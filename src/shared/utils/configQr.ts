@@ -25,6 +25,16 @@ export interface MqttQrPayload {
   };
 }
 
+export interface LanQrPayload {
+  v: 1;
+  type: "phraseperch-lan";
+  lan: {
+    host: string;
+    port: number;
+    token: string;
+  };
+}
+
 export function buildWebdavQr(input: {
   url: string;
   username: string;
@@ -65,6 +75,22 @@ export function buildMqttQr(input: {
   };
 }
 
+export function buildLanQr(input: {
+  host: string;
+  port: number;
+  token: string;
+}): LanQrPayload {
+  return {
+    v: 1,
+    type: "phraseperch-lan",
+    lan: {
+      host: input.host.trim(),
+      port: input.port,
+      token: input.token,
+    },
+  };
+}
+
 export function webdavQrReady(payload: WebdavQrPayload): boolean {
   return payload.webdav.url.length > 0;
 }
@@ -73,6 +99,12 @@ export function mqttQrReady(payload: MqttQrPayload): boolean {
   return payload.mqtt.server.length > 0 && payload.mqtt.topic.length > 0;
 }
 
-export function qrText(payload: WebdavQrPayload | MqttQrPayload): string {
+export function lanQrReady(payload: LanQrPayload): boolean {
+  return payload.lan.host.length > 0 && payload.lan.token.length > 0;
+}
+
+export function qrText(
+  payload: WebdavQrPayload | MqttQrPayload | LanQrPayload,
+): string {
   return JSON.stringify(payload);
 }
