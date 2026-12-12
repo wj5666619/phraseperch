@@ -801,6 +801,17 @@ export default function SettingsPanel({
             <option value="meta">{t("settings.modifier.meta")}</option>
           </select>
         </Row>
+        <Row label={t("settings.pasteMethod")} desc={t("settings.pasteMethod.desc")}>
+          <select
+            value={settings.paste_method}
+            onChange={(e) => update("paste_method", e.target.value)}
+          >
+            <option value="auto">{t("settings.pasteMethod.auto")}</option>
+            <option value="ctrl_v">{t("settings.pasteMethod.ctrlV")}</option>
+            <option value="shift_insert">{t("settings.pasteMethod.shiftInsert")}</option>
+            <option value="game_mode">{t("settings.pasteMethod.gameMode")}</option>
+          </select>
+        </Row>
         <Row label={t("settings.tagManager")} desc={t("settings.tagManager.desc")}>
           <button
             className={`switch ${settings.tag_manager_enabled ? "on" : ""}`}
@@ -909,6 +920,60 @@ export default function SettingsPanel({
           <button
             className={`switch ${settings.mask_id_card ? "on" : ""}`}
             onClick={() => update("mask_id_card", !settings.mask_id_card)}
+          />
+        </Row>
+        <Row label={t("settings.maskUrl")}>
+          <button
+            className={`switch ${settings.mask_url ? "on" : ""}`}
+            onClick={() => update("mask_url", !settings.mask_url)}
+          />
+        </Row>
+        <Row label={t("settings.maskSecret")}>
+          <button
+            className={`switch ${settings.mask_secret ? "on" : ""}`}
+            onClick={() => update("mask_secret", !settings.mask_secret)}
+          />
+        </Row>
+        <Row label={t("settings.maskPassword")}>
+          <button
+            className={`switch ${settings.mask_password ? "on" : ""}`}
+            onClick={() => update("mask_password", !settings.mask_password)}
+          />
+        </Row>
+        <Row label={t("settings.maskPrefix")} desc={t("settings.maskPrefix.desc")}>
+          <input
+            type="number"
+            min={0}
+            max={20}
+            className="number-input"
+            value={settings.mask_prefix_visible}
+            onChange={(e) =>
+              update(
+                "mask_prefix_visible",
+                Math.min(20, Math.max(0, Math.floor(Number(e.target.value) || 0)))
+              )
+            }
+          />
+        </Row>
+        <Row label={t("settings.maskSuffix")} desc={t("settings.maskSuffix.desc")}>
+          <input
+            type="number"
+            min={0}
+            max={20}
+            className="number-input"
+            value={settings.mask_suffix_visible}
+            onChange={(e) =>
+              update(
+                "mask_suffix_visible",
+                Math.min(20, Math.max(0, Math.floor(Number(e.target.value) || 0)))
+              )
+            }
+          />
+        </Row>
+        <Row label={t("settings.maskEmailDomain")} desc={t("settings.maskEmailDomain.desc")}>
+          <button
+            className={`switch ${settings.mask_email_domain ? "on" : ""}`}
+            onClick={() => update("mask_email_domain", !settings.mask_email_domain)}
           />
         </Row>
         <Row label={t("settings.customMask")} desc={t("settings.customMask.desc")}>
@@ -1035,6 +1100,15 @@ export default function SettingsPanel({
             className={`switch ${settings.click_copy_only ? "on" : ""}`}
             onClick={() => update("click_copy_only", !settings.click_copy_only)}
           />
+        </Row>
+        <Row label={t("settings.clickPasteMode")} desc={t("settings.clickPasteMode.desc")}>
+          <select
+            value={settings.click_paste_mode}
+            onChange={(e) => update("click_paste_mode", e.target.value)}
+          >
+            <option value="left_rich">{t("settings.clickPasteMode.rich")}</option>
+            <option value="left_plain">{t("settings.clickPasteMode.plain")}</option>
+          </select>
         </Row>
         <Row label={t("settings.showSearch")} desc={t("settings.showSearch.desc")}>
           <button

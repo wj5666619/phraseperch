@@ -313,6 +313,12 @@ fn collect_once(app: &AppHandle, state: &Arc<AppState>) {
                 settings.mask_phone,
                 settings.mask_email,
                 settings.mask_id_card,
+                settings.mask_url,
+                settings.mask_secret,
+                settings.mask_password,
+                settings.mask_prefix_visible,
+                settings.mask_suffix_visible,
+                settings.mask_email_domain,
                 &customs,
             )
         } else {

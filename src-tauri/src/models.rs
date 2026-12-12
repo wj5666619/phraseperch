@@ -118,6 +118,30 @@ pub struct Settings {
     /// 脱敏：身份证号
     #[serde(default = "default_true")]
     pub mask_id_card: bool,
+    /// 脱敏：URL 链接
+    #[serde(default)]
+    pub mask_url: bool,
+    /// 脱敏：密钥 / 令牌（secret / token / api-key）
+    #[serde(default)]
+    pub mask_secret: bool,
+    /// 脱敏：密码（password / pwd）
+    #[serde(default)]
+    pub mask_password: bool,
+    /// 掩码保留的前缀位数
+    #[serde(default = "default_mask_prefix")]
+    pub mask_prefix_visible: i32,
+    /// 掩码保留的后缀位数
+    #[serde(default = "default_mask_suffix")]
+    pub mask_suffix_visible: i32,
+    /// 邮箱是否保留域名（false 时域名一并掩码）
+    #[serde(default = "default_true")]
+    pub mask_email_domain: bool,
+    /// 左键点击粘贴模式：left_rich（富文本）/ left_plain（纯文本）
+    #[serde(default = "default_click_paste_mode")]
+    pub click_paste_mode: String,
+    /// 粘贴注入方式：auto / ctrl_v / shift_insert / game_mode
+    #[serde(default = "default_paste_method")]
+    pub paste_method: String,
     /// 自定义敏感正则（命中片段整体掩码），条目为正则字符串
     #[serde(default)]
     pub custom_mask_patterns: Vec<String>,
@@ -313,6 +337,18 @@ pub struct Settings {
 fn default_true() -> bool {
     true
 }
+fn default_mask_prefix() -> i32 {
+    3
+}
+fn default_mask_suffix() -> i32 {
+    4
+}
+fn default_click_paste_mode() -> String {
+    "left_rich".to_string()
+}
+fn default_paste_method() -> String {
+    "auto".to_string()
+}
 fn default_hotkey() -> String {
     "Alt+Space".to_string()
 }
@@ -388,6 +424,14 @@ impl Default for Settings {
             mask_phone: true,
             mask_email: true,
             mask_id_card: true,
+            mask_url: false,
+            mask_secret: false,
+            mask_password: false,
+            mask_prefix_visible: default_mask_prefix(),
+            mask_suffix_visible: default_mask_suffix(),
+            mask_email_domain: true,
+            click_paste_mode: default_click_paste_mode(),
+            paste_method: default_paste_method(),
             custom_mask_patterns: Vec::new(),
             show_rich_preview: true,
             theme: default_theme(),

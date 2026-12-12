@@ -367,24 +367,37 @@ fn write_entry_to_clipboard(
     Ok(entry)
 }
 
-/// 模拟 Ctrl+V，把当前剪贴板内容粘贴到前台应用（Windows 原生 keybd_event）。
+/// 模拟粘贴，把当前剪贴板内容粘贴到前台应用；method 决定注入组合键（Windows 原生 keybd_event）。
 #[cfg(windows)]
-fn simulate_paste() -> Result<(), String> {
+fn simulate_paste(method: &str) -> Result<(), String> {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::keybd_event;
     const VK_CONTROL: u8 = 0x11;
+    const VK_SHIFT: u8 = 0x10;
     const VK_V: u8 = 0x56;
+    const VK_INSERT: u8 = 0x2d;
     const KEYEVENTF_KEYUP: u32 = 0x0002;
     unsafe {
-        keybd_event(VK_CONTROL, 0, 0, 0);
-        keybd_event(VK_V, 0, 0, 0);
-        keybd_event(VK_V, 0, KEYEVENTF_KEYUP, 0);
-        keybd_event(VK_CONTROL, 0, KEYEVENTF_KEYUP, 0);
+        match method {
+            "shift_insert" => {
+                keybd_event(VK_SHIFT, 0, 0, 0);
+                keybd_event(VK_INSERT, 0, 0, 0);
+                keybd_event(VK_INSERT, 0, KEYEVENTF_KEYUP, 0);
+                keybd_event(VK_SHIFT, 0, KEYEVENTF_KEYUP, 0);
+            }
+            // auto / ctrl_v / game_mode 暂统一走 Ctrl+V（游戏模式提权注入未落地）
+            _ => {
+                keybd_event(VK_CONTROL, 0, 0, 0);
+                keybd_event(VK_V, 0, 0, 0);
+                keybd_event(VK_V, 0, KEYEVENTF_KEYUP, 0);
+                keybd_event(VK_CONTROL, 0, KEYEVENTF_KEYUP, 0);
+            }
+        }
     }
     Ok(())
 }
 
 #[cfg(not(windows))]
-fn simulate_paste() -> Result<(), String> {
+fn simulate_paste(_method: &str) -> Result<(), String> {
     Ok(())
 }
 
@@ -467,7 +480,8 @@ pub fn paste_next_inner(
         return Ok(None);
     };
     write_entry_to_clipboard(state, entry.id, plain)?;
-    simulate_paste()?;
+    let paste_method = state.settings.lock().unwrap().paste_method.clone();
+    simulate_paste(&paste_method)?;
     let mut q = state.queue.lock().unwrap();
     q.retain(|x| x.id != entry.id);
     Ok(Some(entry))

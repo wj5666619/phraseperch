@@ -643,7 +643,8 @@ function MainApp() {
                     actionsSelectedOnly={settings?.hide_unselected_actions ?? false}
                     onSelect={(e) => {
                       if (settings?.click_copy_only) {
-                        handleCopy(e);
+                        const plain = settings?.click_paste_mode === "left_plain";
+                        handleCopy(e, plain);
                         return;
                       }
                       setSelected(e);

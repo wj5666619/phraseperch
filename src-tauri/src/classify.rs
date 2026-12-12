@@ -67,39 +67,86 @@ pub fn preview(text: &str, limit: usize) -> String {
     }
 }
 
+/// 保留首尾若干字符，中间以 `*` 掩码；过短则原样返回。
+fn keep_ends(s: &str, prefix: usize, suffix: usize) -> String {
+    let chars: Vec<char> = s.chars().collect();
+    let n = chars.len();
+    if n <= prefix + suffix {
+        return s.to_string();
+    }
+    let head: String = chars[..prefix].iter().collect();
+    let tail: String = chars[n - suffix..].iter().collect();
+    format!("{}{}{}", head, "*".repeat(n - prefix - suffix), tail)
+}
+
 /// 预览中的敏感信息脱敏；各类型可独立开关，customs 为追加的自定义正则。
+#[allow(clippy::too_many_arguments)]
 pub fn mask_sensitive(
     text: &str,
-    mask_phone: bool,
-    mask_email: bool,
-    mask_id: bool,
+    phone: bool,
+    email: bool,
+    id: bool,
+    mask_url: bool,
+    secret: bool,
+    password: bool,
+    prefix: i32,
+    suffix: i32,
+    email_domain: bool,
     customs: &[String],
 ) -> String {
     let email_re = Regex::new(r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}").unwrap();
     let phone_re = Regex::new(r"1[3-9]\d{9}").unwrap();
     let id_re = Regex::new(r"\d{17}[\dXx]").unwrap();
+    let url_re = Regex::new(r"https?://[^\s]+").unwrap();
+    let secret_re = Regex::new(
+        "(?i)\\b(password|passwd|pwd|secret|api[_-]?key|token)\\s*[:=]\\s*[\"']?([^\\s,;\"']+)[\"']?",
+    )
+    .unwrap();
 
+    let prefix = prefix.clamp(0, 20) as usize;
+    let suffix = suffix.clamp(0, 20) as usize;
     let mut out = text.to_string();
 
-    if mask_email {
+    if mask_url {
+        out = url_re
+            .replace_all(&out, |caps: &Captures| {
+                let s = caps.get(0).unwrap().as_str();
+                let mut parts = s.splitn(3, "://");
+                let scheme = parts.next().unwrap_or("https");
+                let rest = parts.next().unwrap_or("");
+                let host = rest.split('/').next().unwrap_or("");
+                if host.is_empty() {
+                    s.to_string()
+                } else {
+                    format!("{}://{}/…", scheme, host)
+                }
+            })
+            .into_owned();
+    }
+
+    if email {
         out = email_re
             .replace_all(&out, |caps: &Captures| {
                 let s = caps.get(0).unwrap().as_str();
                 let mut parts = s.split('@');
                 let local = parts.next().unwrap_or("");
                 let domain = parts.next().unwrap_or("");
-                let head = local.chars().next().unwrap_or('*');
-                format!("{head}***@{domain}")
+                let masked_local = keep_ends(local, 1, 0);
+                if email_domain {
+                    format!("{}@{}", masked_local, domain)
+                } else {
+                    format!("{}@{}", masked_local, keep_ends(domain, 1, 0))
+                }
             })
             .into_owned();
     }
 
-    if mask_phone {
+    if phone {
         out = phone_re
             .replace_all(&out, |caps: &Captures| {
                 let s = caps.get(0).unwrap().as_str();
                 if s.len() == 11 {
-                    format!("{}-****-{}", &s[..3], &s[7..])
+                    format!("{}****-{}", &s[..3], &s[7..])
                 } else {
                     s.to_string()
                 }
@@ -107,11 +154,22 @@ pub fn mask_sensitive(
             .into_owned();
     }
 
-    if mask_id {
+    if id {
         out = id_re
             .replace_all(&out, |caps: &Captures| {
                 let s = caps.get(0).unwrap().as_str();
                 format!("{}********{}", &s[..6], &s[s.len() - 4..])
+            })
+            .into_owned();
+    }
+
+    if secret || password {
+        out = secret_re
+            .replace_all(&out, |caps: &Captures| {
+                let key = caps.get(1).unwrap().as_str();
+                let val = caps.get(2).unwrap().as_str();
+                let masked_val = keep_ends(val, prefix, suffix);
+                format!("{}: {}", key, masked_val)
             })
             .into_owned();
     }

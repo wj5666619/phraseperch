@@ -47,6 +47,14 @@ export interface Settings {
   mask_phone: boolean;
   mask_email: boolean;
   mask_id_card: boolean;
+  mask_url: boolean;
+  mask_secret: boolean;
+  mask_password: boolean;
+  mask_prefix_visible: number;
+  mask_suffix_visible: number;
+  mask_email_domain: boolean;
+  click_paste_mode: string;
+  paste_method: string;
   custom_mask_patterns: string[];
   show_rich_preview: boolean;
   theme: string;
