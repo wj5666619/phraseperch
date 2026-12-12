@@ -23,6 +23,9 @@ use tauri::{AppHandle, Emitter, State};
 /// 随行同步的单个文件本体大小上限：超过则不上传本体，跨端仅保留路径（缺失态），
 /// 避免大体积视频/安装包占满云盘与拖慢快照。20 MB。
 const MAX_SYNC_FILE_BYTES: u64 = 20 * 1024 * 1024;
+/// 单次快照随传 files/ 的文件数量上限与累计大小上限，超出的文件仅保留路径。
+const MAX_SYNC_FILE_COUNT: usize = 50;
+const MAX_SYNC_FILE_TOTAL_BYTES: u64 = 200 * 1024 * 1024;
 
 #[derive(Debug, Clone, Serialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -337,6 +340,8 @@ async fn upload_snapshot(
     // file/video 本体随传：本地可读且未超大小上限的文件算指纹、按 hash 去重上传 files/，
     // 并把 (指纹, 文件名) 写进条目 file_refs 供对端回补寻址；超限/不可读/上传失败的文件不填 refs。
     let mut file_sent: HashSet<String> = HashSet::new();
+    let mut sent_files = 0usize;
+    let mut sent_bytes: u64 = 0;
     for e in entries.iter_mut() {
         if e.content_type != "file" && e.content_type != "video" {
             continue;
@@ -357,7 +362,10 @@ async fn upload_snapshot(
                     continue;
                 }
             };
-            if meta.len() > MAX_SYNC_FILE_BYTES {
+            if meta.len() > MAX_SYNC_FILE_BYTES
+                || sent_files >= MAX_SYNC_FILE_COUNT
+                || sent_bytes + meta.len() > MAX_SYNC_FILE_TOTAL_BYTES
+            {
                 refs.push(FileRef::default());
                 continue;
             }
@@ -375,7 +383,8 @@ async fn upload_snapshot(
                 .unwrap_or("file")
                 .to_string();
             let safe = sanitize_file_name(&name);
-            let uploaded = if file_sent.insert(hash.clone()) {
+            let is_new = file_sent.insert(hash.clone());
+            let uploaded = if is_new {
                 let _ = client
                     .request(mkcol.clone(), format!("{base_dir}/files/{hash}"))
                     .basic_auth(user, Some(pass))
@@ -396,6 +405,10 @@ async fn upload_snapshot(
                 true
             };
             if uploaded {
+                if is_new {
+                    sent_files += 1;
+                    sent_bytes += meta.len();
+                }
                 refs.push(FileRef { name: safe, hash });
             } else {
                 refs.push(FileRef::default());

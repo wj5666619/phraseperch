@@ -51,6 +51,7 @@ export const enDict: Record<string, string> = {
   "action.select": "Select",
   "action.externalOpen": "Open externally",
   "action.lanSendFile": "Send to LAN device",
+  "action.pullFromPeer": "Pull from peer",
   "action.sticker": "Pin to desktop",
   "action.saveAs": "Save as",
   "action.addQueue": "Add to queue",
@@ -86,6 +87,7 @@ export const enDict: Record<string, string> = {
   "state.imgAlt": "Clipboard image",
   "state.fileMissing": "Unavailable on this device",
   "state.fileMissingFrom": "From {device}, unavailable on this device",
+  "state.pulling": "Pulling…",
   "state.colorTitle": "Choose tag color",
   "state.colorDefault": "Default",
 

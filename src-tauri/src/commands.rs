@@ -196,6 +196,32 @@ pub fn get_entry(state: AppStateState, id: i64) -> Result<Option<ClipboardEntry>
 }
 
 /// 移除单条记录：会话内存 / 数据库 + 图片缩略图回收 + 外部监听与贴纸几何清理。
+/// 回收条目关联的磁盘副本：image 原图/缩略图、file/video 的 files/ 回补副本；
+/// 同路径被多条目共享时引用归零才删，外部原始路径不动。
+fn reclaim_entry_files(state: &Arc<AppState>, entry: &ClipboardEntry) {
+    let files_root = state.data_dir.join("files");
+    if entry.content_type == "image" {
+        let conn = lock_db(state);
+        if db::count_image_refs(&conn, &entry.content).unwrap_or(1) == 0 {
+            let _ = std::fs::remove_file(&entry.content);
+        }
+        if let Some(thumb) = &entry.thumbnail {
+            if db::count_image_refs(&conn, thumb).unwrap_or(1) == 0 {
+                let _ = std::fs::remove_file(thumb);
+            }
+        }
+    } else if entry.content_type == "file" || entry.content_type == "video" {
+        let conn = lock_db(state);
+        for raw in entry.content.lines() {
+            let raw = raw.trim();
+            let p = PathBuf::from(raw);
+            if p.starts_with(&files_root) && db::count_image_refs(&conn, raw).unwrap_or(1) == 0 {
+                let _ = std::fs::remove_file(&p);
+            }
+        }
+    }
+}
+
 fn remove_one(state: &Arc<AppState>, id: i64) -> Result<(), String> {
     if find_memory(state, id).is_some() {
         let mut mem = state.memory_entries.lock().unwrap();
@@ -997,6 +1023,7 @@ fn write_entry_to_clipboard(
         if let Some(idx) = mem.iter().position(|x| x.id == id) {
             if delete_after {
                 mem.remove(idx);
+                reclaim_entry_files(state, &entry);
             } else {
                 let e = &mut mem[idx];
                 e.last_used_at = now;
@@ -1010,6 +1037,7 @@ fn write_entry_to_clipboard(
         db::mark_used(&conn, id, move_top, now).map_err(|e| e.to_string())?;
         if delete_after {
             db::delete_entry(&conn, id).map_err(|e| e.to_string())?;
+            reclaim_entry_files(state, &entry);
         }
     }
     Ok(entry)

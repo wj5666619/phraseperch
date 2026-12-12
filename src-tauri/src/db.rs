@@ -1,6 +1,8 @@
 use crate::crypto;
 use crate::models::ClipboardEntry;
 use rusqlite::{params, Connection, Result};
+use std::collections::HashSet;
+use std::path::PathBuf;
 
 /// 文本类条目（非图片/文件/视频）内容入库加密；图片/文件/视频的磁盘路径保持明文。
 fn is_textual(ctype: &str) -> bool {
@@ -290,6 +292,62 @@ pub fn count_image_refs(conn: &Connection, path: &str) -> Result<i64> {
         .prepare("SELECT COUNT(*) FROM entries WHERE content = ?1 OR thumbnail = ?1")?;
     let n: i64 = stmt.query_row(params![path], |r| r.get(0))?;
     Ok(n)
+}
+
+/// 清扫 files/ 下不被任何条目引用的回补副本与临时文件；清空的指纹目录一并移除。
+pub fn prune_files_orphans(conn: &Connection, files_root: &PathBuf) -> Result<()> {
+    let all = list_entries(
+        conn,
+        None,
+        None,
+        None,
+        false,
+        None,
+        None,
+        None,
+        true,
+        100_000,
+        0,
+    )?;
+    let mut referenced: HashSet<String> = HashSet::new();
+    for e in all {
+        for raw in e.content.lines() {
+            let p = raw.trim().to_string();
+            if !p.is_empty() {
+                referenced.insert(p);
+            }
+        }
+    }
+    let Ok(entries) = std::fs::read_dir(files_root) else {
+        return Ok(());
+    };
+    for dir in entries.flatten() {
+        let path = dir.path();
+        if path.is_dir() {
+            let mut kept = false;
+            let Ok(sub) = std::fs::read_dir(&path) else {
+                continue;
+            };
+            for f in sub.flatten() {
+                let fp = f.path();
+                let fp_s = fp.to_string_lossy().into_owned();
+                if referenced.contains(&fp_s) {
+                    kept = true;
+                    continue;
+                }
+                let _ = std::fs::remove_file(&fp);
+            }
+            if !kept {
+                let _ = std::fs::remove_dir(&path);
+            }
+        } else {
+            let ps = path.to_string_lossy().into_owned();
+            if !referenced.contains(&ps) {
+                let _ = std::fs::remove_file(&path);
+            }
+        }
+    }
+    Ok(())
 }
 
 pub fn clear_history(conn: &Connection, keep_pinned: bool) -> Result<()> {

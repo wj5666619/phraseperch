@@ -52,6 +52,7 @@ export default function DetailPane({ entry, onClose, onChanged, onDelete }: Prop
   const [myDeviceId, setMyDeviceId] = useState("");
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
+  const [pulling, setPulling] = useState(false);
 
   const EDITABLE_TYPES = ["text", "link", "code", "rich_text"];
   const canEdit = entry !== null && EDITABLE_TYPES.includes(entry.content_type);
@@ -142,6 +143,18 @@ export default function DetailPane({ entry, onClose, onChanged, onDelete }: Prop
       await api.saveEntryImage(entry.id, path);
     } catch {
       /* 保存失败静默 */
+    }
+  };
+
+  const pullFromPeer = async () => {
+    setPulling(true);
+    try {
+      await api.lanPullFile(entry.id);
+      onChanged();
+    } catch {
+      /* 拉取失败：保留缺失态，稍后可重试 */
+    } finally {
+      setPulling(false);
     }
   };
 
@@ -287,6 +300,12 @@ export default function DetailPane({ entry, onClose, onChanged, onDelete }: Prop
         {entry.content_type === "image" && (
           <button className="btn" onClick={saveImage}>
             <Download size={15} /> {tr("action.saveAs")}
+          </button>
+        )}
+        {fileMissing && (
+          <button className="btn" onClick={pullFromPeer} disabled={pulling}>
+            <Download size={15} />{" "}
+            {pulling ? tr("state.pulling") : tr("action.pullFromPeer")}
           </button>
         )}
         <button

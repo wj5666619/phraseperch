@@ -85,6 +85,14 @@ pub fn run() {
             });
             app.manage(state.clone());
 
+            // 启动时清扫 files/ 下不被任何条目引用的回补副本与残留临时文件
+            {
+                let files_root = data_dir.join("files");
+                let _ = std::fs::create_dir_all(&files_root);
+                let conn = state.db.lock().unwrap();
+                let _ = db::prune_files_orphans(&conn, &files_root);
+            }
+
             // 启动时同步条目加密运行时槽：密钥待解锁后载入，条目开关按设置落盘值。
             crypto::sync_runtime(None, entry_enc);
 
@@ -179,6 +187,7 @@ pub fn run() {
             lan::lan_open_folder,
             lan::lan_send_text,
             lan::lan_send_file,
+            lan::lan_pull_file,
             lan::lan_devices,
             lan::lan_local_addrs,
             preview::open_preview,

@@ -214,6 +214,9 @@ export const api = {
   lanSendFile(entryId: number): Promise<LanMessage> {
     return invoke("lan_send_file", { entry_id: entryId });
   },
+  lanPullFile(entryId: number): Promise<ClipboardEntry> {
+    return invoke("lan_pull_file", { entry_id: entryId });
+  },
   adminStatus(): Promise<AutostartStatus> {
     return invoke("admin_status");
   },

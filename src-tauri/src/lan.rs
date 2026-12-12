@@ -19,9 +19,11 @@ use axum::{
 };
 use arboard::Clipboard;
 use serde::Serialize;
+use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering};
+use std::time::Duration;
 use std::sync::{Arc, Mutex, OnceLock};
 use tauri::AppHandle;
 use tauri_plugin_opener::OpenerExt;
@@ -603,6 +605,18 @@ fn sanitize_name(name: &str) -> String {
         .collect()
 }
 
+/// 内容指纹（SHA-256 前 16 hex），回补副本按指纹分目录去重。
+fn file_fingerprint(bytes: &[u8]) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(bytes);
+    let digest = hasher.finalize();
+    let mut out = String::with_capacity(32);
+    for b in digest.iter().take(16) {
+        out.push_str(&format!("{b:02x}"));
+    }
+    out
+}
+
 // ---- HTTP handlers ----
 
 /// 回取本机条目对应的磁盘文件，供其他设备经下载 URL 拉取。
@@ -623,6 +637,63 @@ async fn download_handler(
         .content
         .lines()
         .find(|p| !p.trim().is_empty())
+        .unwrap_or("");
+    let bytes = std::fs::read(first.trim())
+        .map_err(|e| (StatusCode::NOT_FOUND, format!("文件不可读：{e}")))?;
+    Ok((StatusCode::OK, bytes))
+}
+
+/// 按文件名在本机条目里寻址并回传文件字节，供对端拉取缺失的 file/video 本体。
+async fn pull_handler(
+    AxumState(ctx): AxumState<LanCtx>,
+    headers: HeaderMap,
+) -> Result<(StatusCode, Vec<u8>), (StatusCode, String)> {
+    check_auth(&ctx.state, &headers, &HashMap::new())?;
+    touch_active();
+    let name = headers
+        .get("X-File-Name")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    if name.is_empty() {
+        return Err((StatusCode::BAD_REQUEST, "缺少文件名".to_string()));
+    }
+    let target = {
+        let conn = ctx.state.db.lock().unwrap();
+        db::list_entries(
+            &conn,
+            None,
+            None,
+            None,
+            false,
+            None,
+            None,
+            None,
+            true,
+            100_000,
+            0,
+        )
+        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+        .into_iter()
+        .find(|e| {
+            (e.content_type == "file" || e.content_type == "video")
+                && e.content.lines().any(|p| {
+                    p.trim() != ""
+                        && PathBuf::from(p.trim())
+                            .file_name()
+                            .and_then(|n| n.to_str())
+                            == Some(name.as_str())
+                })
+        })
+    };
+    let Some(entry) = target else {
+        return Err((StatusCode::NOT_FOUND, "对端无此文件".to_string()));
+    };
+    let first = entry
+        .content
+        .lines()
+        .find(|p| !p.trim().is_empty() && PathBuf::from(p.trim()).exists())
         .unwrap_or("");
     let bytes = std::fs::read(first.trim())
         .map_err(|e| (StatusCode::NOT_FOUND, format!("文件不可读：{e}")))?;
@@ -727,6 +798,7 @@ fn build_router(state: Arc<AppState>, app: AppHandle) -> Router {
         .route("/upload_chunk", post(upload_chunk_handler))
         .route("/upload_folder", post(upload_folder_handler))
         .route("/download/:id", get(download_handler))
+        .route("/pull", get(pull_handler))
         .route("/ws", get(ws_handler))
         .with_state(ctx)
 }
@@ -1028,4 +1100,85 @@ pub async fn lan_send_file(
     };
     push_history(msg.clone());
     Ok(msg)
+}
+
+/// 从出站目标设备拉取缺失的 file/video 本体：按文件名寻址，下载落盘 files/ 并更新本地条目路径。
+#[tauri::command]
+pub async fn lan_pull_file(
+    state: tauri::State<'_, Arc<AppState>>,
+    entry_id: i64,
+) -> Result<ClipboardEntry, String> {
+    let settings = state.settings.lock().unwrap().clone();
+    let target = normalize_target(&settings.lan_target);
+    if target.is_empty() {
+        return Err("未设置目标设备地址".to_string());
+    }
+
+    let entry = {
+        let conn = state.db.lock().unwrap();
+        db::get_entry(&conn, entry_id)
+            .map_err(|e| e.to_string())?
+            .ok_or("条目不存在")?
+    };
+    if entry.content_type != "file" && entry.content_type != "video" {
+        return Err("仅文件/视频条目可拉取".to_string());
+    }
+    let missing = entry
+        .content
+        .lines()
+        .find(|p| !p.trim().is_empty() && !PathBuf::from(p.trim()).exists())
+        .ok_or("文件已在本机可用")?;
+    let name = PathBuf::from(missing.trim())
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("file")
+        .to_string();
+
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(60))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let resp = client
+        .get(format!("{target}/pull"))
+        .header("X-File-Name", &name)
+        .header("X-Lan-Token", &settings.lan_target_token)
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    if !resp.status().is_success() {
+        return Err(format!("对端返回 {}", resp.status()));
+    }
+    let bytes = resp.bytes().await.map_err(|e| e.to_string())?;
+
+    let hash = file_fingerprint(&bytes);
+    let safe = sanitize_name(&name);
+    let dest = state.data_dir.join("files").join(&hash).join(&safe);
+    let parent = dest.parent().map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
+    std::fs::create_dir_all(&parent).map_err(|e| e.to_string())?;
+    let tmp = parent.join(format!("{safe}.tmp"));
+    std::fs::write(&tmp, &bytes).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, &dest).map_err(|e| e.to_string())?;
+
+    let new_content = entry
+        .content
+        .lines()
+        .map(|p| {
+            if p.trim() == missing.trim() {
+                dest.to_string_lossy().into_owned()
+            } else {
+                p.to_string()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    {
+        let conn = state.db.lock().unwrap();
+        db::update_content(&conn, entry_id, &new_content, &entry.preview)
+            .map_err(|e| e.to_string())?;
+    }
+
+    let mut updated = entry.clone();
+    updated.content = new_content;
+    updated.file_preview_exists = true;
+    Ok(updated)
 }

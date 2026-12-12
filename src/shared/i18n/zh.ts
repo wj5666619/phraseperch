@@ -51,6 +51,7 @@ export const zhDict: Record<string, string> = {
   "action.select": "选择",
   "action.externalOpen": "外部打开",
   "action.lanSendFile": "发送到局域网设备",
+  "action.pullFromPeer": "从对端取回",
   "action.sticker": "钉到桌面",
   "action.saveAs": "另存为",
   "action.addQueue": "加入队列",
@@ -86,6 +87,7 @@ export const zhDict: Record<string, string> = {
   "state.imgAlt": "剪贴图片",
   "state.fileMissing": "本机不可用",
   "state.fileMissingFrom": "来自 {device}，本机不可用",
+  "state.pulling": "取回中…",
   "state.colorTitle": "选择标签颜色",
   "state.colorDefault": "默认",
 
