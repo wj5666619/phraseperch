@@ -1,11 +1,14 @@
+mod app_icon;
 mod autostart;
 mod classify;
+mod cleanup_policy;
 mod collector;
 mod commands;
 mod db;
 mod external;
 mod hotkey;
 mod models;
+mod notify;
 mod process;
 mod settings;
 mod state;
@@ -28,6 +31,7 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
             tray::show_main(app);
         }))
+        .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             let data_dir = app.path().app_data_dir().expect("app data dir");
             std::fs::create_dir_all(&data_dir).ok();
@@ -76,6 +80,7 @@ pub fn run() {
             commands::clear_history,
             commands::toggle_pin,
             commands::toggle_favorite,
+            commands::update_pinned_order,
             commands::update_tags,
             commands::update_note,
             commands::remove_tag,
@@ -91,6 +96,7 @@ pub fn run() {
             commands::queue_paste_next,
             commands::open_external,
             commands::set_background,
+            commands::get_update_status,
         ])
         .run(tauri::generate_context!())
         .expect("启动 PhrasePerch 失败");

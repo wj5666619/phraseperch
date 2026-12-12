@@ -32,6 +32,11 @@ export default function DetailPane({ entry, onClose, onChanged, onDelete }: Prop
   const [tagInput, setTagInput] = useState("");
   const [note, setNote] = useState("");
   const [revealed, setRevealed] = useState(false);
+  const [richPreview, setRichPreview] = useState(true);
+
+  useEffect(() => {
+    api.getSettings().then((s) => setRichPreview(s.show_rich_preview !== false));
+  }, []);
 
   useEffect(() => {
     if (entry) {
@@ -48,7 +53,7 @@ export default function DetailPane({ entry, onClose, onChanged, onDelete }: Prop
   const imgSrc =
     entry.content_type === "image" ? convertFileSrc(entry.content) : null;
   const filePaths =
-    entry.content_type === "file"
+    entry.content_type === "file" || entry.content_type === "video"
       ? entry.content.split("\n").filter(Boolean)
       : [];
 
@@ -74,10 +79,28 @@ export default function DetailPane({ entry, onClose, onChanged, onDelete }: Prop
     <aside className="detail-pane">
       <div className="detail-pane__head">
         <span className="entry-type" style={{ color: meta.color }}>
+          {entry.file_icon && (
+            <img
+              className="entry-type__img"
+              src={convertFileSrc(entry.file_icon)}
+              alt=""
+            />
+          )}
           {meta.label}
         </span>
         {entry.source_app && (
           <span className="entry-source" title={entry.source_app}>
+            {entry.app_icon ? (
+              <img
+                className="source-avatar source-avatar--img"
+                src={convertFileSrc(entry.app_icon)}
+                alt=""
+              />
+            ) : (
+              <span className="source-avatar">
+                {entry.source_app.trim().charAt(0).toUpperCase()}
+              </span>
+            )}
             {entry.source_app}
           </span>
         )}
@@ -108,6 +131,7 @@ export default function DetailPane({ entry, onClose, onChanged, onDelete }: Prop
             html={entry.html_content}
             text={entry.content}
             className="detail-pane__body"
+            rich={richPreview}
           />
         )}
 
@@ -175,16 +199,16 @@ export default function DetailPane({ entry, onClose, onChanged, onDelete }: Prop
           <ExternalLink size={15} /> 外部打开
         </button>
         <button
-          className="btn"
+          className={`btn ${entry.is_pinned ? "active" : ""}`}
           onClick={() => api.togglePin(entry.id).then(onChanged)}
         >
-          <Pin size={15} /> 置顶
+          <Pin size={15} /> {entry.is_pinned ? "取消置顶" : "置顶"}
         </button>
         <button
-          className="btn"
+          className={`btn ${entry.is_favorite ? "active" : ""}`}
           onClick={() => api.toggleFavorite(entry.id).then(onChanged)}
         >
-          <Star size={15} /> 收藏
+          <Star size={15} /> {entry.is_favorite ? "取消收藏" : "收藏"}
         </button>
         <button className="btn btn--danger" onClick={() => onDelete(entry.id)}>
           <Trash2 size={15} /> 删除

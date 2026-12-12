@@ -11,6 +11,7 @@ import {
   ExternalLink,
   Trash2,
   ArrowUp,
+  ArrowDown,
 } from "lucide-react";
 import { listen } from "@tauri-apps/api/event";
 import { convertFileSrc } from "@tauri-apps/api/core";
@@ -18,6 +19,7 @@ import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
 import {
   getCurrentWindow,
   currentMonitor,
+  cursorPosition,
   LogicalSize,
   LogicalPosition,
 } from "@tauri-apps/api/window";
@@ -27,7 +29,8 @@ import DetailPane from "./features/detail/DetailPane";
 import Drawer, { type DrawerPanel } from "./features/drawer/Drawer";
 import { useEntries } from "./shared/useEntries";
 import { api } from "./shared/ipc";
-import { inDateRange } from "./shared/format";
+import { inDateRange, dateRangeBounds } from "./shared/format";
+import type { ListParams } from "./shared/ipc";
 import { setTagOverrides } from "./shared/tagColor";
 import { playTick } from "./shared/sound";
 import ContextMenu, { type MenuItem } from "./shared/components/ContextMenu";
@@ -194,16 +197,49 @@ export default function App() {
     }
   };
 
+  // 跟随鼠标：窗口定位到光标下方居中，并约束在当前显示器内
+  const followMouse = async () => {
+    try {
+      const mon = await currentMonitor();
+      const cursorPhys = await cursorPosition();
+      const scale = mon?.scaleFactor || 1;
+      const mw = (mon?.size.width ?? NORMAL_W) / scale;
+      const mh = (mon?.size.height ?? NORMAL_H) / scale;
+      const mx = (mon?.position.x ?? 0) / scale;
+      const my = (mon?.position.y ?? 0) / scale;
+      const cursor = { x: cursorPhys.x / scale, y: cursorPhys.y / scale };
+      const w = NORMAL_W;
+      const h = NORMAL_H;
+      let tx = cursor.x - w / 2;
+      let ty = cursor.y + 12;
+      if (tx < mx + 5) tx = mx + 5;
+      if (tx + w > mx + mw - 5) tx = mx + mw - w - 5;
+      if (ty + h > my + mh) {
+        const above = cursor.y - h - 12;
+        ty = above >= my ? above : my + mh - h - 5;
+      }
+      if (ty < my + 5) ty = my + 5;
+      await win.setSize(new LogicalSize(w, h));
+      await win.setPosition(new LogicalPosition(tx, ty));
+      setDocked(false);
+    } catch {
+      /* 光标或显示器不可用时保持现状 */
+    }
+  };
+
   const edgeDocking = settings?.edge_docking ?? false;
+  const followMouseEnabled = settings?.follow_mouse ?? false;
 
   useEffect(() => {
     if (edgeDocking) {
       dockToEdge();
+    } else if (followMouseEnabled) {
+      followMouse();
     } else {
       undockToCenter();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [edgeDocking]);
+  }, [edgeDocking, followMouseEnabled]);
 
   const handleDockEnter = () => {
     if (dockTimer.current) {
@@ -257,9 +293,27 @@ export default function App() {
 
   const queueIds = useMemo(() => new Set(queue.map((q) => q.id)), [queue]);
 
+  // 筛选条件下推服务端检索（同时保留下方内存过滤作为兜底）
+  const loadParams = useMemo<ListParams>(() => {
+    const bounds = dateRangeBounds(dateRange);
+    return {
+      search: query || undefined,
+      type_filter: typeFilter || undefined,
+      tag: view === "tags" ? activeTag || undefined : undefined,
+      favorites_only: view === "favorites" ? true : undefined,
+      source_app: sourceApp || undefined,
+      start_ts: bounds.start ?? undefined,
+      end_ts: bounds.end ?? undefined,
+    };
+  }, [query, typeFilter, view, activeTag, sourceApp, dateRange]);
+
+  useEffect(() => {
+    reload(loadParams);
+  }, [reload, loadParams]);
+
   const handleCopy = async (entry: ClipboardEntry, plain = false) => {
     await api.copyToClipboard(entry.id, plain);
-    playTick(settings?.sound_feedback ?? true);
+    playTick(settings?.sound_feedback ?? true, settings?.sound_volume ?? 0.12);
     showToast(plain ? "已以纯文本复制" : "已复制到剪贴板");
     reload();
   };
@@ -294,6 +348,23 @@ export default function App() {
     setQueue((q) => q.filter((x) => x.id !== id));
   };
 
+  /// 置顶条目上移/下移：与相邻置顶条目交换 pinned_order 后刷新。
+  const movePinned = async (id: number, dir: -1 | 1) => {
+    const pinned = entries
+      .filter((e) => e.is_pinned)
+      .sort((a, b) => (b.pinned_order ?? 0) - (a.pinned_order ?? 0));
+    const idx = pinned.findIndex((e) => e.id === id);
+    const swapIdx = idx + dir;
+    if (idx < 0 || swapIdx < 0 || swapIdx >= pinned.length) return;
+    const a = pinned[idx];
+    const b = pinned[swapIdx];
+    await api.updatePinnedOrder([
+      [a.id, b.pinned_order ?? 0],
+      [b.id, a.pinned_order ?? 0],
+    ]);
+    reload();
+  };
+
   const requestClearQueue = () => {
     setConfirm({
       title: "清空粘贴队列？",
@@ -317,59 +388,80 @@ export default function App() {
       await new Promise((r) => setTimeout(r, 220));
     }
     showToast(count > 0 ? `已按顺序粘贴 ${count} 条到前台应用` : "队列为空");
-    if (count > 0) playTick(settings?.sound_feedback ?? true);
+    if (count > 0) playTick(settings?.sound_paste ?? true, settings?.sound_volume ?? 0.12);
     setQueue([]);
     reload();
   };
 
-  const buildMenu = (entry: ClipboardEntry): MenuItem[] => [
-    {
-      key: "copy",
-      label: "复制",
-      icon: <Copy size={14} />,
-      onClick: () => handleCopy(entry),
-    },
-    {
-      key: "plain",
-      label: "纯文本复制",
-      icon: <AlignLeft size={14} />,
-      onClick: () => handleCopy(entry, true),
-    },
-    {
-      key: "pin",
-      label: entry.is_pinned ? "取消置顶" : "置顶",
-      icon: <Pin size={14} />,
-      active: entry.is_pinned,
-      onClick: () => togglePin(entry.id),
-    },
-    {
-      key: "fav",
-      label: entry.is_favorite ? "取消收藏" : "收藏",
-      icon: <Star size={14} />,
-      active: entry.is_favorite,
-      onClick: () => toggleFavorite(entry.id),
-    },
-    {
-      key: "queue",
-      label: queueIds.has(entry.id) ? "移出队列" : "加入队列",
-      icon: <ListPlus size={14} />,
-      onClick: () => enqueue(entry),
-    },
-    {
-      key: "external",
-      label: "外部打开",
-      icon: <ExternalLink size={14} />,
-      onClick: () => api.openExternal(entry.id),
-    },
-    { key: "div1", label: "", divider: true, onClick: () => {} },
-    {
-      key: "del",
-      label: "删除",
-      icon: <Trash2 size={14} />,
-      danger: true,
-      onClick: () => requestDelete(entry),
-    },
-  ];
+  const buildMenu = (entry: ClipboardEntry): MenuItem[] => {
+    const menu: MenuItem[] = [
+      {
+        key: "copy",
+        label: "复制",
+        icon: <Copy size={14} />,
+        onClick: () => handleCopy(entry),
+      },
+      {
+        key: "plain",
+        label: "纯文本复制",
+        icon: <AlignLeft size={14} />,
+        onClick: () => handleCopy(entry, true),
+      },
+      {
+        key: "pin",
+        label: entry.is_pinned ? "取消置顶" : "置顶",
+        icon: <Pin size={14} />,
+        active: entry.is_pinned,
+        onClick: () => togglePin(entry.id),
+      },
+    ];
+    if (entry.is_pinned) {
+      menu.push(
+        {
+          key: "pin-up",
+          label: "置顶上移",
+          icon: <ArrowUp size={14} />,
+          onClick: () => movePinned(entry.id, -1),
+        },
+        {
+          key: "pin-down",
+          label: "置顶下移",
+          icon: <ArrowDown size={14} />,
+          onClick: () => movePinned(entry.id, 1),
+        }
+      );
+    }
+    menu.push(
+      {
+        key: "fav",
+        label: entry.is_favorite ? "取消收藏" : "收藏",
+        icon: <Star size={14} />,
+        active: entry.is_favorite,
+        onClick: () => toggleFavorite(entry.id),
+      },
+      {
+        key: "queue",
+        label: queueIds.has(entry.id) ? "移出队列" : "加入队列",
+        icon: <ListPlus size={14} />,
+        onClick: () => enqueue(entry),
+      },
+      {
+        key: "external",
+        label: "外部打开",
+        icon: <ExternalLink size={14} />,
+        onClick: () => api.openExternal(entry.id),
+      },
+      { key: "div1", label: "", divider: true, onClick: () => {} },
+      {
+        key: "del",
+        label: "删除",
+        icon: <Trash2 size={14} />,
+        danger: true,
+        onClick: () => requestDelete(entry),
+      }
+    );
+    return menu;
+  };
 
   const scrollTop = () => listRef.current?.scrollToIndex({ index: 0, align: "start" });
 
@@ -390,6 +482,7 @@ export default function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (drawer) return;
+      if (!(settings?.arrow_key_selection ?? true)) return;
       const el = e.target as HTMLElement | null;
       const tag = el?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || el?.isContentEditable) return;

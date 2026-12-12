@@ -67,40 +67,63 @@ pub fn preview(text: &str, limit: usize) -> String {
     }
 }
 
-/// 预览中的敏感信息脱敏
-pub fn mask_sensitive(text: &str) -> String {
+/// 预览中的敏感信息脱敏；各类型可独立开关，customs 为追加的自定义正则。
+pub fn mask_sensitive(
+    text: &str,
+    mask_phone: bool,
+    mask_email: bool,
+    mask_id: bool,
+    customs: &[String],
+) -> String {
     let email_re = Regex::new(r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}").unwrap();
     let phone_re = Regex::new(r"1[3-9]\d{9}").unwrap();
     let id_re = Regex::new(r"\d{17}[\dXx]").unwrap();
 
-    let mut out = email_re
-        .replace_all(text, |caps: &Captures| {
-            let s = caps.get(0).unwrap().as_str();
-            let mut parts = s.split('@');
-            let local = parts.next().unwrap_or("");
-            let domain = parts.next().unwrap_or("");
-            let head = local.chars().next().unwrap_or('*');
-            format!("{head}***@{domain}")
-        })
-        .into_owned();
+    let mut out = text.to_string();
 
-    out = phone_re
-        .replace_all(&out, |caps: &Captures| {
-            let s = caps.get(0).unwrap().as_str();
-            if s.len() == 11 {
-                format!("{}-****-{}", &s[..3], &s[7..])
-            } else {
-                s.to_string()
-            }
-        })
-        .into_owned();
+    if mask_email {
+        out = email_re
+            .replace_all(&out, |caps: &Captures| {
+                let s = caps.get(0).unwrap().as_str();
+                let mut parts = s.split('@');
+                let local = parts.next().unwrap_or("");
+                let domain = parts.next().unwrap_or("");
+                let head = local.chars().next().unwrap_or('*');
+                format!("{head}***@{domain}")
+            })
+            .into_owned();
+    }
 
-    out = id_re
-        .replace_all(&out, |caps: &Captures| {
-            let s = caps.get(0).unwrap().as_str();
-            format!("{}********{}", &s[..6], &s[s.len() - 4..])
-        })
-        .into_owned();
+    if mask_phone {
+        out = phone_re
+            .replace_all(&out, |caps: &Captures| {
+                let s = caps.get(0).unwrap().as_str();
+                if s.len() == 11 {
+                    format!("{}-****-{}", &s[..3], &s[7..])
+                } else {
+                    s.to_string()
+                }
+            })
+            .into_owned();
+    }
+
+    if mask_id {
+        out = id_re
+            .replace_all(&out, |caps: &Captures| {
+                let s = caps.get(0).unwrap().as_str();
+                format!("{}********{}", &s[..6], &s[s.len() - 4..])
+            })
+            .into_owned();
+    }
+
+    for pat in customs {
+        if pat.trim().is_empty() {
+            continue;
+        }
+        if let Ok(re) = Regex::new(pat) {
+            out = re.replace_all(&out, "***").into_owned();
+        }
+    }
 
     out
 }

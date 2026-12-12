@@ -43,10 +43,33 @@ export function inDateRange(ts: number, range: string): boolean {
   }
 }
 
-export const TYPE_META: Record<
-  string,
-  { label: string; color: string }
-> = {
+/// 计算日期段对应的起止时间戳（半开区间），供服务端检索使用。
+export function dateRangeBounds(
+  range: string
+): { start: number | null; end: number | null } {
+  if (!range) return { start: null, end: null };
+  const now = new Date();
+  const startOfToday = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate()
+  ).getTime();
+  const DAY = 86400000;
+  switch (range) {
+    case "today":
+      return { start: startOfToday, end: startOfToday + DAY };
+    case "yesterday":
+      return { start: startOfToday - DAY, end: startOfToday };
+    case "7d":
+      return { start: startOfToday - 6 * DAY, end: null };
+    case "30d":
+      return { start: startOfToday - 29 * DAY, end: null };
+    default:
+      return { start: null, end: null };
+  }
+}
+
+export const TYPE_META: Record<string, { label: string; color: string }> = {
   text: { label: "文字", color: "#5b8cff" },
   link: { label: "URL", color: "#22c55e" },
   image: { label: "图片", color: "#a855f7" },

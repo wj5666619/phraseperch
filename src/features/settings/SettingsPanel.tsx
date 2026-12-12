@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { X, ImagePlus, Trash2 } from "lucide-react";
+import { X, ImagePlus, Trash2, Plus } from "lucide-react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import type { Settings } from "../../shared/types";
+import type { Settings, AppCleanupPolicy, UpdateStatus } from "../../shared/types";
 import { api } from "../../shared/ipc";
 
 function Row({
@@ -50,6 +50,16 @@ const HOTKEY_FIELDS = [
   { key: "search_hotkey", label: "搜索" },
 ] as const;
 
+const CONTENT_TYPES = [
+  { value: "text", label: "文本" },
+  { value: "link", label: "链接" },
+  { value: "code", label: "代码" },
+  { value: "image", label: "图片" },
+  { value: "file", label: "文件" },
+  { value: "video", label: "视频" },
+  { value: "rich_text", label: "富文本" },
+] as const;
+
 type HotkeyField = (typeof HOTKEY_FIELDS)[number]["key"];
 
 const MODIFIER_KEYS = new Set(["Control", "Alt", "Shift", "Meta", "Os"]);
@@ -93,14 +103,131 @@ function HotkeyRecorder({
   );
 }
 
+function PolicyCard({
+  policy,
+  onChange,
+  onDelete,
+}: {
+  policy: AppCleanupPolicy;
+  onChange: (patch: Partial<AppCleanupPolicy>) => void;
+  onDelete: () => void;
+}) {
+  const [ruleInput, setRuleInput] = useState("");
+
+  const toggleType = (t: string) => {
+    const has = policy.contentTypes.includes(t);
+    onChange({
+      contentTypes: has
+        ? policy.contentTypes.filter((x) => x !== t)
+        : [...policy.contentTypes, t],
+    });
+  };
+
+  const addRule = () => {
+    const r = ruleInput.trim();
+    if (!r || policy.cleanupRules.includes(r)) return;
+    onChange({ cleanupRules: [...policy.cleanupRules, r] });
+    setRuleInput("");
+  };
+
+  const removeRule = (r: string) =>
+    onChange({ cleanupRules: policy.cleanupRules.filter((x) => x !== r) });
+
+  return (
+    <div className="policy-card">
+      <div className="policy-card__head">
+        <button
+          className={`switch ${policy.enabled ? "on" : ""}`}
+          onClick={() => onChange({ enabled: !policy.enabled })}
+          title="启用此策略"
+        />
+        <select
+          value={policy.action}
+          onChange={(e) =>
+            onChange({ action: e.target.value === "ignore" ? "ignore" : "clean" })
+          }
+        >
+          <option value="ignore">不记录该应用</option>
+          <option value="clean">记录并按规则脱敏</option>
+        </select>
+        <button className="btn btn--danger" onClick={onDelete} title="删除策略">
+          <Trash2 size={13} />
+        </button>
+      </div>
+
+      <div className="policy-card__row">
+        <input
+          className="ignore-list__input"
+          value={policy.appName}
+          placeholder="程序名 / 可执行名，如 微信 / chrome"
+          onChange={(e) => onChange({ appName: e.target.value })}
+        />
+        <input
+          className="ignore-list__input"
+          value={policy.appPath}
+          placeholder="进程全路径（可选）"
+          onChange={(e) => onChange({ appPath: e.target.value })}
+        />
+      </div>
+
+      <div className="policy-card__types">
+        {CONTENT_TYPES.map((t) => (
+          <label key={t.value} className="policy-type">
+            <input
+              type="checkbox"
+              checked={policy.contentTypes.includes(t.value)}
+              onChange={() => toggleType(t.value)}
+            />
+            {t.label}
+          </label>
+        ))}
+      </div>
+
+      {policy.action === "clean" && (
+        <div className="ignore-list">
+          <div className="ignore-list__row">
+            <input
+              className="ignore-list__input"
+              value={ruleInput}
+              placeholder="脱敏正则，如 工号\d+"
+              onChange={(e) => setRuleInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") addRule();
+              }}
+            />
+            <button className="btn" onClick={addRule}>
+              <Plus size={13} /> 添加
+            </button>
+          </div>
+          {policy.cleanupRules.length > 0 && (
+            <div className="ignore-list__chips">
+              {policy.cleanupRules.map((pat) => (
+                <span className="ignore-chip" key={pat}>
+                  <span>{pat}</span>
+                  <button onClick={() => removeRule(pat)}>
+                    <X size={12} />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function SettingsPanel() {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [recording, setRecording] = useState<HotkeyField | null>(null);
   const [hotkeyError, setHotkeyError] = useState("");
   const [appInput, setAppInput] = useState("");
+  const [customInput, setCustomInput] = useState("");
+  const [updateStatus, setUpdateStatus] = useState<UpdateStatus | null>(null);
 
   useEffect(() => {
     api.getSettings().then(setSettings);
+    api.getUpdateStatus().then(setUpdateStatus);
   }, []);
 
   if (!settings) return <div className="panel-loading">加载中…</div>;
@@ -153,6 +280,10 @@ export default function SettingsPanel() {
   const conflictWith = (field: HotkeyField, accel: string) =>
     HOTKEY_FIELDS.some((f) => f.key !== field && settings[f.key] === accel);
 
+  const refreshUpdate = () => {
+    api.getUpdateStatus().then(setUpdateStatus);
+  };
+
   const labelOf = (field: HotkeyField) =>
     HOTKEY_FIELDS.find((f) => f.key === field)?.label ?? "";
 
@@ -196,6 +327,51 @@ export default function SettingsPanel() {
     );
   };
 
+  const updatePolicy = (id: string, patch: Partial<AppCleanupPolicy>) => {
+    update(
+      "appCleanupPolicies",
+      settings.appCleanupPolicies.map((p) =>
+        p.id === id ? { ...p, ...patch } : p
+      )
+    );
+  };
+
+  const addPolicy = () => {
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const policy: AppCleanupPolicy = {
+      id,
+      enabled: true,
+      appName: "",
+      appPath: "",
+      action: "clean",
+      contentTypes: CONTENT_TYPES.map((t) => t.value),
+      cleanupRules: [],
+    };
+    update("appCleanupPolicies", [...settings.appCleanupPolicies, policy]);
+  };
+
+  const removePolicy = (id: string) => {
+    update(
+      "appCleanupPolicies",
+      settings.appCleanupPolicies.filter((p) => p.id !== id)
+    );
+  };
+
+  const addCustomPattern = () => {
+    const raw = customInput.trim();
+    if (!raw) return;
+    if (settings.custom_mask_patterns.includes(raw)) return;
+    update("custom_mask_patterns", [...settings.custom_mask_patterns, raw]);
+    setCustomInput("");
+  };
+
+  const removeCustomPattern = (pat: string) => {
+    update(
+      "custom_mask_patterns",
+      settings.custom_mask_patterns.filter((p) => p !== pat)
+    );
+  };
+
   const pickBackground = async () => {
     const selected = await open({
       filters: [{ name: "图片", extensions: ["png", "jpg", "jpeg", "gif", "webp", "bmp"] }],
@@ -229,6 +405,14 @@ export default function SettingsPanel() {
             }
           />
         </Row>
+        <Row label="方向键选择" desc="允许 ↑↓ 方向键在列表中移动选择">
+          <button
+            className={`switch ${settings.arrow_key_selection ? "on" : ""}`}
+            onClick={() =>
+              update("arrow_key_selection", !settings.arrow_key_selection)
+            }
+          />
+        </Row>
       </Group>
 
       <Group title="系统行为">
@@ -250,10 +434,38 @@ export default function SettingsPanel() {
             onClick={() => update("edge_docking", !settings.edge_docking)}
           />
         </Row>
-        <Row label="提示音" desc="复制、粘贴成功时播放短提示音">
+        <Row label="跟随鼠标呼出" desc="主窗口在光标下方定位，关闭则居中显示">
+          <button
+            className={`switch ${settings.follow_mouse ? "on" : ""}`}
+            onClick={() => update("follow_mouse", !settings.follow_mouse)}
+          />
+        </Row>
+        <Row label="系统通知" desc="队列就绪等事件推送系统通知">
+          <button
+            className={`switch ${settings.notify_enabled ? "on" : ""}`}
+            onClick={() => update("notify_enabled", !settings.notify_enabled)}
+          />
+        </Row>
+        <Row label="复制提示音" desc="复制成功时播放短提示音">
           <button
             className={`switch ${settings.sound_feedback ? "on" : ""}`}
             onClick={() => update("sound_feedback", !settings.sound_feedback)}
+          />
+        </Row>
+        <Row label="粘贴提示音" desc="粘贴成功时也播放提示音">
+          <button
+            className={`switch ${settings.sound_paste ? "on" : ""}`}
+            onClick={() => update("sound_paste", !settings.sound_paste)}
+          />
+        </Row>
+        <Row label="音量" desc={`${Math.round((settings.sound_volume || 0.12) * 100)}%`}>
+          <input
+            type="range"
+            min={0}
+            max={1}
+            step={0.05}
+            value={settings.sound_volume || 0.12}
+            onChange={(e) => update("sound_volume", Number(e.target.value))}
           />
         </Row>
       </Group>
@@ -287,6 +499,12 @@ export default function SettingsPanel() {
             onChange={(e) =>
               update("cleanup_days", Math.max(0, Math.floor(Number(e.target.value) || 0)))
             }
+          />
+        </Row>
+        <Row label="顺序模式" desc="新采集条目自动加入粘贴队列，便于逐条顺序粘贴">
+          <button
+            className={`switch ${settings.sequential_mode ? "on" : ""}`}
+            onClick={() => update("sequential_mode", !settings.sequential_mode)}
           />
         </Row>
       </Group>
@@ -325,14 +543,80 @@ export default function SettingsPanel() {
             </div>
           </div>
         </Row>
+        <Row
+          label="按应用采集策略"
+          desc="为指定程序配置不记录或记录后脱敏，优先级高于上方忽略名单"
+        >
+          <div className="policy-list">
+            {settings.appCleanupPolicies.map((p) => (
+              <PolicyCard
+                key={p.id}
+                policy={p}
+                onChange={(patch) => updatePolicy(p.id, patch)}
+                onDelete={() => removePolicy(p.id)}
+              />
+            ))}
+            <button className="btn" onClick={addPolicy}>
+              <Plus size={13} /> 新增策略
+            </button>
+          </div>
+        </Row>
       </Group>
 
       <Group title="隐私">
-        <Row label="敏感信息脱敏" desc="预览中隐藏手机号、邮箱、身份证">
+        <Row label="敏感信息脱敏" desc="开启后在预览中隐藏下列敏感内容">
           <button
             className={`switch ${settings.privacy_protection ? "on" : ""}`}
             onClick={() => update("privacy_protection", !settings.privacy_protection)}
           />
+        </Row>
+        <Row label="手机号">
+          <button
+            className={`switch ${settings.mask_phone ? "on" : ""}`}
+            onClick={() => update("mask_phone", !settings.mask_phone)}
+          />
+        </Row>
+        <Row label="邮箱">
+          <button
+            className={`switch ${settings.mask_email ? "on" : ""}`}
+            onClick={() => update("mask_email", !settings.mask_email)}
+          />
+        </Row>
+        <Row label="身份证号">
+          <button
+            className={`switch ${settings.mask_id_card ? "on" : ""}`}
+            onClick={() => update("mask_id_card", !settings.mask_id_card)}
+          />
+        </Row>
+        <Row label="自定义脱敏规则" desc="正则表达式，命中的片段整体掩码">
+          <div className="ignore-list">
+            <div className="ignore-list__row">
+              <input
+                className="ignore-list__input"
+                value={customInput}
+                placeholder="正则，如 工号\d+"
+                onChange={(e) => setCustomInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") addCustomPattern();
+                }}
+              />
+              <button className="btn" onClick={addCustomPattern}>
+                添加
+              </button>
+            </div>
+            {settings.custom_mask_patterns.length > 0 && (
+              <div className="ignore-list__chips">
+                {settings.custom_mask_patterns.map((pat) => (
+                  <span className="ignore-chip" key={pat}>
+                    <span>{pat}</span>
+                    <button onClick={() => removeCustomPattern(pat)}>
+                      <X size={12} />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
         </Row>
       </Group>
 
@@ -423,6 +707,34 @@ export default function SettingsPanel() {
           </Row>
         ))}
         {hotkeyError && <div className="hotkey-error">{hotkeyError}</div>}
+      </Group>
+
+      <Group title="关于与更新">
+        <Row label="当前版本" desc={updateStatus?.note || undefined}>
+          <span className="settings-value">
+            {updateStatus?.currentVersion ?? "—"}
+          </span>
+        </Row>
+        <Row label="更新渠道">
+          <select
+            value={settings.update_channel}
+            onChange={(e) => update("update_channel", e.target.value)}
+          >
+            <option value="stable">稳定版</option>
+            <option value="beta">测试版</option>
+          </select>
+        </Row>
+        <Row label="启动时自动检查更新" desc="配置更新渠道后生效">
+          <button
+            className={`switch ${settings.auto_update_check ? "on" : ""}`}
+            onClick={() => update("auto_update_check", !settings.auto_update_check)}
+          />
+        </Row>
+        <Row label="检查更新">
+          <button className="btn" onClick={refreshUpdate}>
+            检查更新
+          </button>
+        </Row>
       </Group>
     </div>
   );

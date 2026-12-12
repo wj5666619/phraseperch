@@ -19,6 +19,8 @@ pub fn init_db(conn: &Connection) -> Result<()> {
             preview TEXT NOT NULL,
             is_pinned INTEGER NOT NULL DEFAULT 0,
             is_favorite INTEGER NOT NULL DEFAULT 0,
+            is_external INTEGER NOT NULL DEFAULT 0,
+            pinned_order INTEGER NOT NULL DEFAULT 0,
             tags TEXT NOT NULL DEFAULT '[]',
             note TEXT NOT NULL DEFAULT '',
             use_count INTEGER NOT NULL DEFAULT 0
@@ -37,6 +39,12 @@ fn migrate(conn: &Connection) -> Result<()> {
         .collect::<Result<Vec<_>, _>>()?;
     if !cols.contains(&"thumbnail".to_string()) {
         conn.execute_batch("ALTER TABLE entries ADD COLUMN thumbnail TEXT")?;
+    }
+    if !cols.contains(&"is_external".to_string()) {
+        conn.execute_batch("ALTER TABLE entries ADD COLUMN is_external INTEGER NOT NULL DEFAULT 0")?;
+    }
+    if !cols.contains(&"pinned_order".to_string()) {
+        conn.execute_batch("ALTER TABLE entries ADD COLUMN pinned_order INTEGER NOT NULL DEFAULT 0")?;
     }
     Ok(())
 }
@@ -59,6 +67,11 @@ fn row_to_entry(row: &rusqlite::Row) -> Result<ClipboardEntry> {
         preview: row.get("preview")?,
         is_pinned: row.get::<_, i64>("is_pinned")? != 0,
         is_favorite: row.get::<_, i64>("is_favorite")? != 0,
+        is_external: row.get::<_, i64>("is_external")? != 0,
+        pinned_order: row.get("pinned_order").unwrap_or(0),
+        file_preview_exists: true,
+        app_icon: None,
+        file_icon: None,
         tags,
         note: row.get("note")?,
         use_count: row.get("use_count")?,
@@ -78,8 +91,8 @@ pub fn insert_entry(conn: &Connection, e: &ClipboardEntry) -> Result<i64> {
         r#"INSERT INTO entries
             (content_type, content, html_content, source_app, source_app_path, thumbnail,
              timestamp, created_at, last_used_at, sort_at, preview,
-             is_pinned, is_favorite, tags, note, use_count)
-           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)"#,
+             is_pinned, is_favorite, is_external, pinned_order, tags, note, use_count)
+           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)"#,
         params![
             e.content_type,
             e.content,
@@ -94,6 +107,8 @@ pub fn insert_entry(conn: &Connection, e: &ClipboardEntry) -> Result<i64> {
             e.preview,
             e.is_pinned as i64,
             e.is_favorite as i64,
+            e.is_external as i64,
+            e.pinned_order,
             tags_json,
             e.note,
             e.use_count,
@@ -109,6 +124,9 @@ pub fn list_entries(
     type_filter: Option<&str>,
     tag: Option<&str>,
     favorites_only: bool,
+    source_app: Option<&str>,
+    start_ts: Option<i64>,
+    end_ts: Option<i64>,
     sort_desc: bool,
     limit: i64,
     offset: i64,
@@ -119,8 +137,11 @@ pub fn list_entries(
     let mut args: Vec<rusqlite::types::Value> = Vec::new();
 
     if let Some(q) = search.filter(|s| !s.trim().is_empty()) {
-        sql.push_str(" AND content LIKE ?");
-        args.push(format!("%{q}%").into());
+        sql.push_str(" AND (content LIKE ? OR source_app LIKE ? OR tags LIKE ?)");
+        let like = format!("%{q}%");
+        args.push(like.clone().into());
+        args.push(like.clone().into());
+        args.push(like.into());
     }
     if let Some(t) = type_filter.filter(|s| !s.is_empty()) {
         sql.push_str(" AND content_type = ?");
@@ -133,10 +154,24 @@ pub fn list_entries(
         sql.push_str(" AND tags LIKE ?");
         args.push(format!("%\"{tg}\"%").into());
     }
+    if let Some(app) = source_app.filter(|s| !s.is_empty()) {
+        sql.push_str(" AND source_app = ?");
+        args.push(app.to_string().into());
+    }
+    if let Some(start) = start_ts {
+        sql.push_str(" AND timestamp >= ?");
+        args.push(start.into());
+    }
+    if let Some(end) = end_ts {
+        sql.push_str(" AND timestamp < ?");
+        args.push(end.into());
+    }
 
     let order = if sort_desc { "DESC" } else { "ASC" };
     sql.push_str(&format!(
-        " ORDER BY is_pinned DESC, sort_at {order} LIMIT ?1 OFFSET ?2"
+        " ORDER BY is_pinned DESC, \
+         CASE WHEN is_pinned = 1 THEN pinned_order ELSE sort_at END {order}, \
+         sort_at {order} LIMIT ?1 OFFSET ?2"
     ));
     let params: Vec<rusqlite::types::Value> =
         args.into_iter().chain([limit.into(), offset.into()]).collect();
@@ -174,11 +209,34 @@ pub fn clear_history(conn: &Connection, keep_pinned: bool) -> Result<()> {
 }
 
 pub fn toggle_pin(conn: &Connection, id: i64) -> Result<bool> {
-    conn.execute(
-        "UPDATE entries SET is_pinned = 1 - is_pinned WHERE id = ?1",
-        params![id],
-    )?;
+    let currently_pinned = get_entry(conn, id)?.map(|e| e.is_pinned).unwrap_or(false);
+    if currently_pinned {
+        // 取消置顶：排序序号归零
+        conn.execute(
+            "UPDATE entries SET is_pinned = 0, pinned_order = 0 WHERE id = ?1",
+            params![id],
+        )?;
+    } else {
+        // 置顶：排在现有置顶条目之后，取最大序号 +1
+        conn.execute(
+            "UPDATE entries SET is_pinned = 1, \
+             pinned_order = (SELECT COALESCE(MAX(pinned_order), 0) + 1 FROM entries WHERE is_pinned = 1) \
+             WHERE id = ?1",
+            params![id],
+        )?;
+    }
     Ok(get_entry(conn, id)?.map(|e| e.is_pinned).unwrap_or(false))
+}
+
+/// 批量更新置顶条目手动排序序号（orders: 条目 id → 新序号）。
+pub fn update_pinned_order(conn: &Connection, orders: &[(i64, i64)]) -> Result<()> {
+    for (id, order) in orders {
+        conn.execute(
+            "UPDATE entries SET pinned_order = ?2 WHERE id = ?1",
+            params![id, order],
+        )?;
+    }
+    Ok(())
 }
 
 pub fn toggle_favorite(conn: &Connection, id: i64) -> Result<bool> {

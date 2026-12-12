@@ -12,6 +12,34 @@ fn lock_db(state: &Arc<AppState>) -> MutexGuard<'_, Connection> {
     state.db.lock().unwrap()
 }
 
+/// 填充瞬态字段 file_preview_exists：file 条目逐行检查路径是否至少一个存在；
+/// image 条目检查落盘图片是否仍存在；其余类型恒为存在。同时解析来源 exe 图标缓存。
+fn fill_existence(entry: &mut ClipboardEntry, data_dir: &std::path::Path) {
+    match entry.content_type.as_str() {
+        "file" | "video" => {
+            entry.is_external = true;
+            let first = entry
+                .content
+                .lines()
+                .find(|p| !p.trim().is_empty())
+                .map(|p| p.trim().to_string());
+            entry.file_preview_exists = entry
+                .content
+                .lines()
+                .any(|p| !p.trim().is_empty() && std::path::Path::new(p.trim()).exists());
+            entry.file_icon = first
+                .as_deref()
+                .and_then(|p| crate::app_icon::resolve_file_icon(p, data_dir));
+        }
+        "image" => {
+            entry.file_preview_exists = std::path::Path::new(&entry.content).exists();
+        }
+        _ => entry.file_preview_exists = true,
+    }
+    entry.app_icon =
+        crate::app_icon::resolve_app_icon(entry.source_app_path.as_deref(), data_dir);
+}
+
 #[tauri::command]
 pub fn list_entries(
     state: AppStateState,
@@ -19,28 +47,41 @@ pub fn list_entries(
     type_filter: Option<String>,
     tag: Option<String>,
     favorites_only: Option<bool>,
+    source_app: Option<String>,
+    start_ts: Option<i64>,
+    end_ts: Option<i64>,
     sort_desc: Option<bool>,
     limit: Option<i64>,
     offset: Option<i64>,
 ) -> Result<Vec<ClipboardEntry>, String> {
     let conn = lock_db(&state);
-    db::list_entries(
+    let mut out = db::list_entries(
         &conn,
         search.as_deref(),
         type_filter.as_deref(),
         tag.as_deref(),
         favorites_only.unwrap_or(false),
+        source_app.as_deref(),
+        start_ts,
+        end_ts,
         sort_desc.unwrap_or(true),
         limit.unwrap_or(200),
         offset.unwrap_or(0),
     )
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string())?;
+    out.iter_mut()
+        .for_each(|e| fill_existence(e, &state.data_dir));
+    Ok(out)
 }
 
 #[tauri::command]
 pub fn get_entry(state: AppStateState, id: i64) -> Result<Option<ClipboardEntry>, String> {
     let conn = lock_db(&state);
-    db::get_entry(&conn, id).map_err(|e| e.to_string())
+    let mut entry = db::get_entry(&conn, id).map_err(|e| e.to_string())?;
+    if let Some(e) = entry.as_mut() {
+        fill_existence(e, &state.data_dir);
+    }
+    Ok(entry)
 }
 
 #[tauri::command]
@@ -72,7 +113,7 @@ pub fn clear_history(state: AppStateState, keep_pinned: Option<bool>) -> Result<
     // 先收集待删图片文件，避免批量清理后图片残留
     let images = {
         let conn = lock_db(&state);
-        db::list_entries(&conn, None, None, None, false, true, 100_000, 0)
+        db::list_entries(&conn, None, None, None, false, None, None, None, true, 100_000, 0)
             .map_err(|e| e.to_string())?
             .into_iter()
             .filter(|e| e.content_type == "image")
@@ -106,6 +147,15 @@ pub fn toggle_pin(state: AppStateState, id: i64) -> Result<bool, String> {
 pub fn toggle_favorite(state: AppStateState, id: i64) -> Result<bool, String> {
     let conn = lock_db(&state);
     db::toggle_favorite(&conn, id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn update_pinned_order(
+    state: AppStateState,
+    orders: Vec<(i64, i64)>,
+) -> Result<(), String> {
+    let conn = lock_db(&state);
+    db::update_pinned_order(&conn, &orders).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -216,6 +266,21 @@ fn write_entry_to_clipboard(
             };
             clipboard.set_image(data).map_err(|e| e.to_string())?;
         }
+        "file" | "video" => {
+            // 原生写 CF_HDROP 文件列表，同时回退一份路径文本
+            let paths: Vec<String> = entry
+                .content
+                .lines()
+                .filter(|p| !p.trim().is_empty())
+                .map(String::from)
+                .collect();
+            if !paths.is_empty() {
+                crate::win_clipboard::set_files(&paths)?;
+            }
+            clipboard
+                .set_text(entry.content.clone())
+                .map_err(|e| e.to_string())?;
+        }
         _ => {
             let rich_html = entry.html_content.as_deref().filter(|h| !h.is_empty());
             match (plain, rich_html) {
@@ -272,17 +337,32 @@ pub fn queue_list(state: AppStateState) -> Result<Vec<ClipboardEntry>, String> {
 }
 
 #[tauri::command]
-pub fn queue_add(state: AppStateState, id: i64) -> Result<usize, String> {
+pub fn queue_add(
+    app: tauri::AppHandle,
+    state: AppStateState,
+    id: i64,
+) -> Result<usize, String> {
     let entry = {
         let conn = lock_db(&state);
         db::get_entry(&conn, id).map_err(|e| e.to_string())?
     }
     .ok_or("条目不存在")?;
     let mut q = state.queue.lock().unwrap();
+    let was_empty = q.is_empty();
     if !q.iter().any(|x| x.id == entry.id) {
         q.push(entry);
     }
-    Ok(q.len())
+    let len = q.len();
+    drop(q);
+    if was_empty {
+        crate::notify::show(
+            state.inner(),
+            &app,
+            "纳言 PhrasePerch",
+            &format!("已加入粘贴队列，共 {} 条", len),
+        );
+    }
+    Ok(len)
 }
 
 #[tauri::command]
@@ -308,7 +388,7 @@ pub fn paste_next_inner(
         Some(e) => Some(e),
         None => {
             let conn = lock_db(state);
-            db::list_entries(&conn, None, None, None, false, true, 1, 0)
+            db::list_entries(&conn, None, None, None, false, None, None, None, true, 1, 0)
                 .map_err(|e| e.to_string())?
                 .into_iter()
                 .next()
@@ -412,4 +492,33 @@ pub fn set_background(
     let dest = bg_dir.join(format!("background.{ext}"));
     std::fs::copy(&src, &dest).map_err(|e| format!("复制背景图失败：{e}"))?;
     Ok(dest.to_string_lossy().into_owned())
+}
+
+/// 更新检查状态（框架预留）：接入 updater 插件与托管端点后，`configured` 据端点判定，
+/// 同一命令可扩展为真实版本检查；当前未配置端点时返回本地版本与提示。
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateStatus {
+    current_version: String,
+    channel: String,
+    auto_check: bool,
+    configured: bool,
+    note: String,
+}
+
+#[tauri::command]
+pub fn get_update_status(state: AppStateState) -> Result<UpdateStatus, String> {
+    let settings = state.settings.lock().unwrap().clone();
+    let configured = false;
+    Ok(UpdateStatus {
+        current_version: env!("CARGO_PKG_VERSION").to_string(),
+        channel: settings.update_channel,
+        auto_check: settings.auto_update_check,
+        configured,
+        note: if configured {
+            String::new()
+        } else {
+            "更新渠道尚未配置，当前为本地版本".to_string()
+        },
+    })
 }

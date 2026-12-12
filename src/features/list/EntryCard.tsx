@@ -67,7 +67,7 @@ export default function EntryCard({
       ? convertFileSrc(entry.thumbnail || entry.content)
       : null;
   const filePaths =
-    entry.content_type === "file"
+    entry.content_type === "file" || entry.content_type === "video"
       ? entry.content.split("\n").filter(Boolean)
       : [];
 
@@ -91,12 +91,28 @@ export default function EntryCard({
     >
       <div className="entry-card__head">
         <span className="entry-type" style={{ color: meta.color }}>
-          <Icon size={15} />
+          {entry.file_icon ? (
+            <img
+              className="entry-type__img"
+              src={convertFileSrc(entry.file_icon)}
+              alt=""
+            />
+          ) : (
+            <Icon size={15} />
+          )}
           {meta.label}
         </span>
         {entry.source_app && (
           <span className="entry-source" title={entry.source_app}>
-            <span className="source-avatar">{sourceInitial}</span>
+            {entry.app_icon ? (
+              <img
+                className="source-avatar source-avatar--img"
+                src={convertFileSrc(entry.app_icon)}
+                alt=""
+              />
+            ) : (
+              <span className="source-avatar">{sourceInitial}</span>
+            )}
             {entry.source_app}
           </span>
         )}

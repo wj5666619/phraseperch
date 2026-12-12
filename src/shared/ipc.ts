@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { ClipboardEntry, Settings } from "./types";
+import type { ClipboardEntry, Settings, UpdateStatus } from "./types";
 
 export interface ListParams {
   [key: string]: unknown;
@@ -7,6 +7,9 @@ export interface ListParams {
   type_filter?: string;
   tag?: string;
   favorites_only?: boolean;
+  source_app?: string;
+  start_ts?: number;
+  end_ts?: number;
   sort_desc?: boolean;
   limit?: number;
   offset?: number;
@@ -30,6 +33,9 @@ export const api = {
   },
   toggleFavorite(id: number): Promise<boolean> {
     return invoke("toggle_favorite", { id });
+  },
+  updatePinnedOrder(orders: [number, number][]): Promise<void> {
+    return invoke("update_pinned_order", { orders });
   },
   updateTags(id: number, tags: string[]): Promise<void> {
     return invoke("update_tags", { id, tags });
@@ -75,5 +81,8 @@ export const api = {
   },
   setBackground(source: string | null): Promise<string> {
     return invoke("set_background", { source });
+  },
+  getUpdateStatus(): Promise<UpdateStatus> {
+    return invoke("get_update_status");
   },
 };

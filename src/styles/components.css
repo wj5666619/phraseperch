@@ -170,6 +170,12 @@
   font-size: 11px;
   font-weight: 700;
 }
+.entry-type__img {
+  width: 15px;
+  height: 15px;
+  object-fit: contain;
+  background: transparent;
+}
 .entry-time {
   font-size: 11px;
   color: var(--text-muted);
@@ -409,6 +415,11 @@
   color: var(--text-muted);
   margin-top: 2px;
 }
+.settings-value {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
 .settings-row select {
   background: var(--bg-input);
   color: var(--text-primary);
@@ -539,6 +550,54 @@
 }
 .emoji-btn.copied {
   background: var(--accent-soft);
+}
+.emoji-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--bg-element);
+  color: var(--text-muted);
+}
+.emoji-search input {
+  flex: 1;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--text-main);
+  font-size: 13px;
+}
+.emoji-cell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.emoji-cell .emoji-btn {
+  width: 100%;
+}
+.emoji-fav {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 6px;
+  color: var(--text-muted);
+  opacity: 0;
+  transition: opacity var(--duration-fast), color var(--duration-fast);
+}
+.emoji-cell:hover .emoji-fav {
+  opacity: 1;
+}
+.emoji-fav.on {
+  opacity: 1;
+  color: var(--accent, #5b8cff);
 }
 
 /* ===== 空状态 / 提示 ===== */
@@ -719,6 +778,66 @@
   color: var(--text-muted);
 }
 
+/* ===== 按应用采集策略 ===== */
+.policy-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  max-width: 360px;
+}
+.policy-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--bg-element);
+  border: 1px solid var(--line-soft);
+  border-radius: 14px;
+  padding: 12px;
+}
+.policy-card__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.policy-card__head select {
+  background: var(--bg-input);
+  color: var(--text-primary);
+  border: 1px solid var(--line-soft);
+  border-radius: 10px;
+  padding: 7px 10px;
+  font-size: 12px;
+  outline: none;
+}
+.policy-card__head .btn--danger {
+  margin-left: auto;
+}
+.policy-card__row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.policy-card__row .ignore-list__input {
+  flex: 1;
+  min-width: 140px;
+}
+.policy-card__types {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+.policy-type {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.policy-type input {
+  accent-color: var(--accent, #7c6cff);
+}
+
 /* ===== 头部时间/来源筛选 ===== */
 .header-filters {
   display: flex;
@@ -845,6 +964,11 @@
   font-size: 9px;
   font-weight: 700;
   flex: none;
+}
+.source-avatar--img {
+  object-fit: contain;
+  background: transparent;
+  padding: 1px;
 }
 
 /* ===== 列表回顶按钮 ===== */

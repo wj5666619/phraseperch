@@ -34,12 +34,56 @@ pub struct ClipboardEntry {
     pub is_pinned: bool,
     #[serde(default)]
     pub is_favorite: bool,
+    /// 内容是否为外部文件路径（file 条目、外部路径图片）
+    #[serde(default)]
+    pub is_external: bool,
+    /// 置顶手动排序序号；置顶条目按此值降序排列，未置顶为 0
+    #[serde(default)]
+    pub pinned_order: i64,
+    /// 瞬态字段（不落库）：关联文件在磁盘上是否仍存在
+    #[serde(default)]
+    pub file_preview_exists: bool,
+    /// 瞬态字段（不落库）：来源可执行文件原生图标缓存 PNG 磁盘路径
+    #[serde(default)]
+    pub app_icon: Option<String>,
+    /// 瞬态字段（不落库）：文件/视频条目系统关联类型图标缓存 PNG 路径
+    #[serde(default)]
+    pub file_icon: Option<String>,
     #[serde(default)]
     pub tags: Vec<String>,
     #[serde(default)]
     pub note: String,
     #[serde(default)]
     pub use_count: i32,
+}
+
+/// 按应用采集策略：可针对指定程序选择「不记录」或「记录并按规则脱敏」。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppCleanupPolicy {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    /// 可执行名 / 程序名（与 source_app 匹配）
+    #[serde(default)]
+    pub app_name: String,
+    /// 进程全路径（与 source_app_path 匹配）
+    #[serde(default)]
+    pub app_path: String,
+    /// ignore = 不记录；clean = 记录并按 cleanup_rules 脱敏
+    #[serde(default = "default_policy_action")]
+    pub action: String,
+    /// 生效的内容类型；clean 动作时按类型过滤，ignore 动作不限制
+    #[serde(default)]
+    pub content_types: Vec<String>,
+    /// 正则规则，命中片段整体掩码
+    #[serde(default)]
+    pub cleanup_rules: Vec<String>,
+}
+
+fn default_policy_action() -> String {
+    "clean".to_string()
 }
 
 /// 应用设置（本地持久化到 JSON）
@@ -65,6 +109,21 @@ pub struct Settings {
     pub capture_rich_text: bool,
     #[serde(default = "default_true")]
     pub privacy_protection: bool,
+    /// 脱敏：手机号
+    #[serde(default = "default_true")]
+    pub mask_phone: bool,
+    /// 脱敏：邮箱
+    #[serde(default = "default_true")]
+    pub mask_email: bool,
+    /// 脱敏：身份证号
+    #[serde(default = "default_true")]
+    pub mask_id_card: bool,
+    /// 自定义敏感正则（命中片段整体掩码），条目为正则字符串
+    #[serde(default)]
+    pub custom_mask_patterns: Vec<String>,
+    /// 是否在详情/列表中展示富文本 HTML 快照
+    #[serde(default = "default_true")]
+    pub show_rich_preview: bool,
     #[serde(default = "default_theme")]
     pub theme: String,
     #[serde(default = "default_color_mode")]
@@ -93,12 +152,21 @@ pub struct Settings {
     /// 不采集的前台进程名（可执行名，小写，可不带 .exe）
     #[serde(default)]
     pub ignore_apps: Vec<String>,
+    /// 按应用采集策略（结构化，优先级高于简易忽略名单）
+    #[serde(default)]
+    pub app_cleanup_policies: Vec<AppCleanupPolicy>,
     /// 标签名（小写）→ 覆盖配色 hex；缺省时按哈希自动配色
     #[serde(default)]
     pub tag_colors: std::collections::HashMap<String, String>,
     /// 复制/粘贴成功时播放短提示音
     #[serde(default = "default_true")]
     pub sound_feedback: bool,
+    /// 粘贴成功时也播放提示音（关闭后仅复制发声）
+    #[serde(default = "default_true")]
+    pub sound_paste: bool,
+    /// 提示音音量 0.0–1.0
+    #[serde(default = "default_sound_volume")]
+    pub sound_volume: f64,
     /// 紧凑模式：压缩卡片间距与行距
     #[serde(default)]
     pub compact_mode: bool,
@@ -111,6 +179,24 @@ pub struct Settings {
     /// 点击卡片仅复制，不进入详情选中
     #[serde(default)]
     pub click_copy_only: bool,
+    /// 允许 ↑↓ 方向键在列表中选择条目
+    #[serde(default = "default_true")]
+    pub arrow_key_selection: bool,
+    /// 主窗口呼出时跟随鼠标光标定位（关闭则居中）
+    #[serde(default)]
+    pub follow_mouse: bool,
+    /// 顺序模式：新采集条目自动加入粘贴队列
+    #[serde(default)]
+    pub sequential_mode: bool,
+    /// 系统通知总开关（队列就绪 / 错误等事件提示）
+    #[serde(default = "default_true")]
+    pub notify_enabled: bool,
+    /// 更新渠道：stable / beta
+    #[serde(default = "default_update_channel")]
+    pub update_channel: String,
+    /// 启动时自动检查更新
+    #[serde(default)]
+    pub auto_update_check: bool,
     /// 自定义背景图文件绝对路径（空 = 无背景图）
     #[serde(default)]
     pub custom_background: String,
@@ -146,6 +232,10 @@ fn default_color_mode() -> String {
 fn default_language() -> String {
     "zh".to_string()
 }
+
+fn default_update_channel() -> String {
+    "stable".to_string()
+}
 fn default_quick_paste() -> String {
     "alt".to_string()
 }
@@ -154,6 +244,9 @@ fn default_bg_opacity() -> f64 {
 }
 fn default_font_size() -> i32 {
     1
+}
+fn default_sound_volume() -> f64 {
+    0.12
 }
 
 impl Default for Settings {
@@ -169,6 +262,11 @@ impl Default for Settings {
             capture_files: true,
             capture_rich_text: true,
             privacy_protection: true,
+            mask_phone: true,
+            mask_email: true,
+            mask_id_card: true,
+            custom_mask_patterns: Vec::new(),
+            show_rich_preview: true,
             theme: default_theme(),
             color_mode: default_color_mode(),
             language: default_language(),
@@ -181,12 +279,21 @@ impl Default for Settings {
             hide_tray_icon: false,
             edge_docking: false,
             ignore_apps: Vec::new(),
+            app_cleanup_policies: Vec::new(),
             tag_colors: std::collections::HashMap::new(),
             sound_feedback: true,
+            sound_paste: true,
+            sound_volume: default_sound_volume(),
             compact_mode: false,
             font_size: default_font_size(),
             split_view: true,
             click_copy_only: false,
+            arrow_key_selection: true,
+            follow_mouse: false,
+            sequential_mode: false,
+            notify_enabled: true,
+            update_channel: default_update_channel(),
+            auto_update_check: false,
             custom_background: String::new(),
             cleanup_days: 0,
         }

@@ -1,6 +1,7 @@
 use crate::classify;
+use crate::cleanup_policy;
 use crate::db;
-use crate::models::{self, ClipboardEntry};
+use crate::models::{self, ClipboardEntry, Settings};
 use crate::process;
 use crate::state::AppState;
 use crate::win_clipboard;
@@ -46,10 +47,46 @@ fn push_entry(app: &AppHandle, state: &Arc<AppState>, mut entry: ClipboardEntry)
     let _ = db::prune_expired(&conn, s.cleanup_days, now);
     drop(conn);
 
+    // 顺序模式：新采集条目自动加入粘贴队列（去重）
+    if s.sequential_mode {
+        {
+            let mut queue = state.queue.lock().unwrap();
+            if !queue.iter().any(|x| x.id == entry.id) {
+                queue.push(entry.clone());
+            }
+        }
+        let snapshot = state.queue.lock().unwrap().clone();
+        let _ = app.emit("queue-changed", &snapshot);
+    }
+
     let _ = app.emit("entry-added", &entry);
 }
 
 const THUMBNAIL_LONG_EDGE: u32 = 256;
+
+/// 判断文件扩展名是否属于常见视频格式。
+fn video_extension(name: &str) -> bool {
+    let ext = std::path::Path::new(name)
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_lowercase();
+    matches!(
+        ext.as_str(),
+        "mp4" | "mov" | "avi" | "mkv" | "webm" | "mpeg" | "mpg" | "flv" | "wmv"
+            | "m4v" | "ts" | "3gp" | "ogv" | "rmvb"
+    )
+}
+
+/// 判断文件扩展名是否属于常见图片格式（单文件复制时归为 image）。
+fn image_extension(name: &str) -> bool {
+    let ext = std::path::Path::new(name)
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_lowercase();
+    matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "bmp" | "gif" | "webp")
+}
 
 fn save_image(
     state: &Arc<AppState>,
@@ -99,10 +136,41 @@ fn save_image(
         preview: "图片".to_string(),
         is_pinned: false,
         is_favorite: false,
+        is_external: false,
+        pinned_order: 0,
+        file_preview_exists: true,
+        app_icon: None,
+        file_icon: None,
         tags: vec![],
         note: String::new(),
         use_count: 0,
     })
+}
+
+/// 综合简易忽略名单与结构化策略，判断当前来源在该内容类型下是否应跳过采集。
+fn app_ignored(
+    settings: &Settings,
+    proc_norm: Option<&str>,
+    source: &str,
+    source_path: Option<&str>,
+    content_type: &str,
+) -> bool {
+    // 旧版简易忽略名单：命中后对所有类型生效
+    if let Some(n) = proc_norm {
+        if settings
+            .ignore_apps
+            .iter()
+            .any(|a| process::normalize_process_name(a) == n)
+        {
+            return true;
+        }
+    }
+    cleanup_policy::should_ignore(
+        &settings.app_cleanup_policies,
+        source,
+        source_path,
+        content_type,
+    )
 }
 
 fn collect_once(app: &AppHandle, state: &Arc<AppState>) {
@@ -113,18 +181,6 @@ fn collect_once(app: &AppHandle, state: &Arc<AppState>) {
         .map(|(n, p)| (Some(n), Some(p)))
         .unwrap_or((None, None));
     let proc_norm = proc_name.as_ref().map(|n| process::normalize_process_name(n));
-    let ignored = proc_norm
-        .as_ref()
-        .map(|n| {
-            settings
-                .ignore_apps
-                .iter()
-                .any(|a| process::normalize_process_name(a) == *n)
-        })
-        .unwrap_or(false);
-    if ignored {
-        return;
-    }
     let source = proc_name.unwrap_or_default();
 
     // 原生剪贴板：文件列表 + HTML Format 快照（arboard 取不到这两类）
@@ -134,6 +190,22 @@ fn collect_once(app: &AppHandle, state: &Arc<AppState>) {
     if let Some(c) = cap.as_ref() {
         if !c.files.is_empty() {
             let files = c.files.clone();
+            let ctype_file = if files.len() == 1 && image_extension(&files[0]) {
+                "image"
+            } else if video_extension(&files[0]) {
+                "video"
+            } else {
+                "file"
+            };
+            if app_ignored(
+                &settings,
+                proc_norm.as_deref(),
+                &source,
+                proc_path.as_deref(),
+                ctype_file,
+            ) {
+                return;
+            }
             let now = models::now_millis();
             let first = std::path::Path::new(&files[0]);
             let fname = first
@@ -147,7 +219,7 @@ fn collect_once(app: &AppHandle, state: &Arc<AppState>) {
             };
             let entry = ClipboardEntry {
                 id: 0,
-                content_type: "file".to_string(),
+                content_type: ctype_file.to_string(),
                 content: files.join("\n"),
                 html_content: c.html.clone(),
                 source_app: source,
@@ -160,6 +232,11 @@ fn collect_once(app: &AppHandle, state: &Arc<AppState>) {
                 preview,
                 is_pinned: false,
                 is_favorite: false,
+                is_external: true,
+                pinned_order: 0,
+                file_preview_exists: true,
+                app_icon: None,
+                file_icon: None,
                 tags: vec![],
                 note: String::new(),
                 use_count: 0,
@@ -176,6 +253,15 @@ fn collect_once(app: &AppHandle, state: &Arc<AppState>) {
 
     // 图片优先采集
     if let Ok(img) = clipboard.get_image() {
+        if app_ignored(
+            &settings,
+            proc_norm.as_deref(),
+            &source,
+            proc_path.as_deref(),
+            "image",
+        ) {
+            return;
+        }
         if let Some(entry) = save_image(
             state,
             img.bytes.into_owned(),
@@ -195,6 +281,15 @@ fn collect_once(app: &AppHandle, state: &Arc<AppState>) {
             return;
         }
         let ctype = classify::classify(&trimmed).to_string();
+        if app_ignored(
+            &settings,
+            proc_norm.as_deref(),
+            &source,
+            proc_path.as_deref(),
+            &ctype,
+        ) {
+            return;
+        }
         let now = models::now_millis();
         let key = format!("{ctype}:{trimmed}");
 
@@ -205,8 +300,21 @@ fn collect_once(app: &AppHandle, state: &Arc<AppState>) {
             }
         }
 
+        let mut customs = settings.custom_mask_patterns.clone();
+        customs.append(&mut cleanup_policy::cleanup_rules(
+            &settings.app_cleanup_policies,
+            &source,
+            proc_path.as_deref(),
+            &ctype,
+        ));
         let preview_raw = if settings.privacy_protection {
-            classify::mask_sensitive(&trimmed)
+            classify::mask_sensitive(
+                &trimmed,
+                settings.mask_phone,
+                settings.mask_email,
+                settings.mask_id_card,
+                &customs,
+            )
         } else {
             trimmed.clone()
         };
@@ -227,6 +335,11 @@ fn collect_once(app: &AppHandle, state: &Arc<AppState>) {
             preview,
             is_pinned: false,
             is_favorite: false,
+            is_external: false,
+            pinned_order: 0,
+            file_preview_exists: true,
+            app_icon: None,
+            file_icon: None,
             tags: vec![],
             note: String::new(),
             use_count: 0,

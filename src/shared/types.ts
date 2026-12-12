@@ -13,9 +13,24 @@ export interface ClipboardEntry {
   preview: string;
   is_pinned: boolean;
   is_favorite: boolean;
+  is_external?: boolean;
+  pinned_order?: number;
+  file_preview_exists?: boolean;
+  app_icon?: string | null;
+  file_icon?: string | null;
   tags: string[];
   note: string;
   use_count: number;
+}
+
+export interface AppCleanupPolicy {
+  id: string;
+  enabled: boolean;
+  appName: string;
+  appPath: string;
+  action: "ignore" | "clean";
+  contentTypes: string[];
+  cleanupRules: string[];
 }
 
 export interface Settings {
@@ -29,6 +44,11 @@ export interface Settings {
   capture_files: boolean;
   capture_rich_text: boolean;
   privacy_protection: boolean;
+  mask_phone: boolean;
+  mask_email: boolean;
+  mask_id_card: boolean;
+  custom_mask_patterns: string[];
+  show_rich_preview: boolean;
   theme: string;
   color_mode: string;
   language: string;
@@ -41,14 +61,31 @@ export interface Settings {
   hide_tray_icon: boolean;
   edge_docking: boolean;
   ignore_apps: string[];
+  appCleanupPolicies: AppCleanupPolicy[];
   tag_colors: Record<string, string>;
   sound_feedback: boolean;
+  sound_paste: boolean;
+  sound_volume: number;
   compact_mode: boolean;
   font_size: number;
   split_view: boolean;
   click_copy_only: boolean;
+  arrow_key_selection: boolean;
+  follow_mouse: boolean;
+  sequential_mode: boolean;
+  notify_enabled: boolean;
+  update_channel: string;
+  auto_update_check: boolean;
   custom_background: string;
   cleanup_days: number;
+}
+
+export interface UpdateStatus {
+  currentVersion: string;
+  channel: string;
+  autoCheck: boolean;
+  configured: boolean;
+  note: string;
 }
 
 export type ContentTypeFilter =

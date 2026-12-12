@@ -2,9 +2,10 @@
 
 let ctx: AudioContext | null = null;
 
-/// 播放一次成功提示音；enabled 为 false 时静默。
-export function playTick(enabled: boolean) {
+/// 播放一次成功提示音；enabled 为 false 时静默，volume 为 0.0–1.0。
+export function playTick(enabled: boolean, volume = 0.12) {
   if (!enabled) return;
+  const v = Math.min(1, Math.max(0, volume));
   try {
     if (!ctx) {
       const Ctor =
@@ -23,7 +24,7 @@ export function playTick(enabled: boolean) {
     osc.frequency.value = 880;
     const now = ctx.currentTime;
     gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime(0.12, now + 0.012);
+    gain.gain.exponentialRampToValueAtTime(v, now + 0.012);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
     osc.connect(gain);
     gain.connect(ctx.destination);
