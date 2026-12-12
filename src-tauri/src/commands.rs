@@ -104,6 +104,7 @@ pub fn delete_entry(state: AppStateState, id: i64) -> Result<(), String> {
         }
     }
     crate::external::cancel_watch(state.inner(), id);
+    crate::sticker::prune_geometry(&state.data_dir, id);
     Ok(())
 }
 
@@ -134,6 +135,8 @@ pub fn clear_history(state: AppStateState, keep_pinned: Option<bool>) -> Result<
     for path in images {
         let _ = std::fs::remove_file(path);
     }
+    // 贴纸几何为临时缓存，随历史清空一并删除
+    crate::sticker::clear_geometries(&state.data_dir);
     Ok(())
 }
 

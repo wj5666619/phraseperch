@@ -39,6 +39,21 @@ fn save_geometry(data_dir: &Path, id: i64, g: &Geometry) -> Result<(), String> {
     std::fs::write(geometry_path(data_dir), s).map_err(|e| e.to_string())
 }
 
+/// 删除条目后移除其残留几何映射；映射为空时不写空文件。
+pub fn prune_geometry(data_dir: &Path, id: i64) {
+    let mut map = load_map(data_dir);
+    if map.remove(&id.to_string()).is_some() {
+        if let Ok(s) = serde_json::to_string(&map) {
+            let _ = std::fs::write(geometry_path(data_dir), s);
+        }
+    }
+}
+
+/// 清空历史时整体删除几何缓存文件。
+pub fn clear_geometries(data_dir: &Path) {
+    let _ = std::fs::remove_file(geometry_path(data_dir));
+}
+
 /// 为图片条目打开一个置顶、无边框、透明的贴纸小窗。
 #[tauri::command]
 pub fn open_sticker(

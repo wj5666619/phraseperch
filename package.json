@@ -1,7 +1,7 @@
 {
   "name": "phraseperch",
   "private": true,
-  "version": "0.1.2",
+  "version": "0.1.3",
   "type": "module",
   "description": "纳言 PhrasePerch - 跨平台剪贴板管理器",
   "scripts": {
