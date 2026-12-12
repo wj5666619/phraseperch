@@ -360,6 +360,22 @@ pub struct Settings {
     /// 收到远程变更/条目时是否弹出系统通知
     #[serde(default = "default_true")]
     pub mqtt_notify: bool,
+
+    /// 局域网互传服务总开关
+    #[serde(default)]
+    pub lan_enabled: bool,
+    /// 局域网服务监听端口
+    #[serde(default = "default_lan_port")]
+    pub lan_port: i32,
+    /// 接收文件保存目录（空 = 数据目录/transfers）
+    #[serde(default)]
+    pub lan_save_dir: String,
+    /// 空闲一段时间无设备连接后自动关闭服务
+    #[serde(default = "default_true")]
+    pub lan_auto_close: bool,
+    /// 收到其他设备并入条目时是否弹出系统通知
+    #[serde(default = "default_true")]
+    pub lan_notify: bool,
 }
 
 fn default_true() -> bool {
@@ -373,6 +389,9 @@ fn default_mqtt_server() -> String {
 }
 fn default_mqtt_port() -> i32 {
     8883
+}
+fn default_lan_port() -> i32 {
+    12345
 }
 fn default_mask_prefix() -> i32 {
     3
@@ -543,6 +562,11 @@ impl Default for Settings {
             mqtt_password: String::new(),
             mqtt_topic: String::new(),
             mqtt_notify: default_true(),
+            lan_enabled: false,
+            lan_port: default_lan_port(),
+            lan_save_dir: String::new(),
+            lan_auto_close: default_true(),
+            lan_notify: default_true(),
         }
     }
 }

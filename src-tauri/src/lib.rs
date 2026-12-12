@@ -12,6 +12,7 @@ mod hotkey;
 mod import_history;
 mod models;
 mod mqtt;
+mod lan;
 mod notify;
 mod process;
 mod settings;
@@ -87,7 +88,13 @@ pub fn run() {
             let handle = app.handle().clone();
             collector::spawn_collector(handle, state.clone());
             sync::spawn_auto_sync(app.handle().clone(), state.clone());
-            mqtt::spawn_mqtt(app.handle().clone(), state);
+            mqtt::spawn_mqtt(app.handle().clone(), state.clone());
+            if state.settings.lock().unwrap().lan_enabled {
+                let _ = tauri::async_runtime::block_on(lan::lan_start(
+                    app.handle().clone(),
+                    state.clone(),
+                ));
+            }
 
             Ok(())
         })
@@ -130,6 +137,12 @@ pub fn run() {
             sticker::close_all_stickers,
             sync::sync_now,
             mqtt::mqtt_status,
+            lan::lan_status,
+            lan::lan_start_command,
+            lan::lan_stop_command,
+            lan::lan_messages,
+            lan::lan_open_folder,
+            lan::lan_send_text,
             ai::ai_suggest,
             crypto::encryption_status,
             crypto::setup_encryption,

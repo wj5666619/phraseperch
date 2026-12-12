@@ -806,6 +806,33 @@
 .ignore-list__input:focus {
   border-color: var(--line-strong);
 }
+.lan-history {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 320px;
+  width: 100%;
+  max-height: 180px;
+  overflow-y: auto;
+}
+.lan-history__item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: var(--bg-input);
+  border: 1px solid var(--line-soft);
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+.lan-history__meta {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+.lan-history__content {
+  font-size: 12px;
+  color: var(--text-primary);
+  word-break: break-word;
+}
 .ignore-list__chips {
   display: flex;
   flex-wrap: wrap;

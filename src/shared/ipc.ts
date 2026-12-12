@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { ClipboardEntry, Settings, UpdateStatus, ImportResult, StickerInfo, SyncReport, EncStatus, MqttStatus } from "./types";
+import type { ClipboardEntry, Settings, UpdateStatus, ImportResult, StickerInfo, SyncReport, EncStatus, MqttStatus, LanStatus, LanMessage } from "./types";
 
 export interface ListParams {
   [key: string]: unknown;
@@ -150,5 +150,23 @@ export const api = {
   },
   mqttStatus(): Promise<MqttStatus> {
     return invoke("mqtt_status");
+  },
+  lanStatus(): Promise<LanStatus> {
+    return invoke("lan_status");
+  },
+  lanStart(): Promise<number> {
+    return invoke("lan_start_command");
+  },
+  lanStop(): Promise<void> {
+    return invoke("lan_stop_command");
+  },
+  lanMessages(): Promise<LanMessage[]> {
+    return invoke("lan_messages");
+  },
+  lanOpenFolder(): Promise<void> {
+    return invoke("lan_open_folder");
+  },
+  lanSendText(content: string): Promise<LanMessage> {
+    return invoke("lan_send_text", { content });
   },
 };

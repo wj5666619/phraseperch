@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { X, ImagePlus, Trash2, Plus } from "lucide-react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import type { Settings, AppCleanupPolicy, UpdateStatus, ImportResult, SyncReport, EncStatus, MqttStatus } from "../../shared/types";
+import type { Settings, AppCleanupPolicy, UpdateStatus, ImportResult, SyncReport, EncStatus, MqttStatus, LanStatus, LanMessage } from "../../shared/types";
 import { api } from "../../shared/ipc";
 import { useT, useLang } from "../../shared/i18n";
 import { formatRelative } from "../../shared/format";
@@ -246,6 +246,10 @@ export default function SettingsPanel({
   const [syncReport, setSyncReport] = useState<SyncReport | null>(null);
   const [syncError, setSyncError] = useState("");
   const [mqttConnected, setMqttConnected] = useState(false);
+  const [lanStatus, setLanStatus] = useState<LanStatus | null>(null);
+  const [lanMsgList, setLanMsgList] = useState<LanMessage[]>([]);
+  const [lanSend, setLanSend] = useState("");
+  const [lanError, setLanError] = useState("");
   const [encStatus, setEncStatus] = useState<EncStatus | null>(null);
   const [encBusy, setEncBusy] = useState(false);
   const [encError, setEncError] = useState("");
@@ -258,6 +262,8 @@ export default function SettingsPanel({
     api.getUpdateStatus().then(setUpdateStatus);
     api.encryptionStatus().then(setEncStatus);
     api.mqttStatus().then((s) => setMqttConnected(s.connected));
+    api.lanStatus().then(setLanStatus);
+    api.lanMessages().then(setLanMsgList);
     const unlisten = listen<MqttStatus>("mqtt-status", (e) =>
       setMqttConnected(e.payload.connected)
     );
@@ -343,6 +349,51 @@ export default function SettingsPanel({
       setSyncError(String(e));
     } finally {
       setSyncBusy(false);
+    }
+  };
+
+  const refreshLan = async () => {
+    try {
+      const s = await api.lanStatus();
+      setLanStatus(s);
+      setLanMsgList(await api.lanMessages());
+    } catch (e) {
+      setLanError(String(e));
+    }
+  };
+
+  const toggleLan = async (on: boolean) => {
+    update("lan_enabled", on);
+    setLanError("");
+    try {
+      if (on) {
+        await api.lanStart();
+      } else {
+        await api.lanStop();
+      }
+      await refreshLan();
+    } catch (e) {
+      setLanError(String(e));
+    }
+  };
+
+  const doLanSend = async () => {
+    const text = lanSend.trim();
+    if (!text) return;
+    try {
+      await api.lanSendText(text);
+      setLanSend("");
+      await refreshLan();
+    } catch (e) {
+      setLanError(String(e));
+    }
+  };
+
+  const openLanFolder = async () => {
+    try {
+      await api.lanOpenFolder();
+    } catch (e) {
+      setLanError(String(e));
     }
   };
 
@@ -1373,6 +1424,89 @@ export default function SettingsPanel({
             onClick={() => update("mqtt_notify", !settings.mqtt_notify)}
           />
         </Row>
+      </Group>
+
+      <Group title={t("settings.group.lan")}>
+        <Row label={t("settings.lanEnabled")} desc={t("settings.lanEnabled.desc")}>
+          <button
+            className={`switch ${settings.lan_enabled ? "on" : ""}`}
+            onClick={() => toggleLan(!settings.lan_enabled)}
+          />
+        </Row>
+        <Row label={t("settings.lanStatus")}>
+          <span className={`settings-value ${lanStatus?.enabled ? "mqtt-on" : "mqtt-off"}`}>
+            {lanStatus?.enabled
+              ? `${lanStatus.ip || "—"} :${lanStatus.port} · ${t("settings.lanOnline")} ${lanStatus.online}`
+              : t("settings.lanOff")}
+          </span>
+        </Row>
+        <Row label={t("settings.lanPort")}>
+          <input
+            type="number"
+            min={1}
+            max={65535}
+            className="number-input"
+            value={settings.lan_port}
+            onChange={(e) =>
+              update(
+                "lan_port",
+                Math.min(65535, Math.max(1, Math.floor(Number(e.target.value) || 12345)))
+              )
+            }
+          />
+        </Row>
+        <Row label={t("settings.lanSaveDir")} desc={t("settings.lanSaveDir.desc")}>
+          <div className="ignore-list__row">
+            <input
+              className="ignore-list__input"
+              value={settings.lan_save_dir}
+              placeholder={t("settings.lanSaveDirPlaceholder")}
+              onChange={(e) => update("lan_save_dir", e.target.value)}
+            />
+            <button className="btn" onClick={openLanFolder}>
+              {t("settings.lanOpenFolder")}
+            </button>
+          </div>
+        </Row>
+        <Row label={t("settings.lanNotify")} desc={t("settings.lanNotify.desc")}>
+          <button
+            className={`switch ${settings.lan_notify ? "on" : ""}`}
+            onClick={() => update("lan_notify", !settings.lan_notify)}
+          />
+        </Row>
+        <Row label={t("settings.lanSend")}>
+          <div className="ignore-list__row">
+            <input
+              className="ignore-list__input"
+              value={lanSend}
+              placeholder={t("settings.lanSendPlaceholder")}
+              onChange={(e) => setLanSend(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") doLanSend();
+              }}
+            />
+            <button className="btn" disabled={!lanSend.trim()} onClick={doLanSend}>
+              {t("settings.lanSendBtn")}
+            </button>
+          </div>
+        </Row>
+        {lanMsgList.length > 0 && (
+          <Row label={t("settings.lanHistory")}>
+            <div className="lan-history">
+              {lanMsgList.slice(-30).reverse().map((m) => (
+                <div key={m.id} className="lan-history__item">
+                  <span className="lan-history__meta">
+                    {m.direction === "out" ? t("settings.lanOut") : t("settings.lanIn")}
+                    {" · "}{m.senderName}
+                    {" · "}{formatRelative(m.timestamp, lang)}
+                  </span>
+                  <span className="lan-history__content">{m.content}</span>
+                </div>
+              ))}
+            </div>
+          </Row>
+        )}
+        {lanError && <div className="hotkey-error">{lanError}</div>}
       </Group>
 
       <Group title={t("settings.group.ai")}>

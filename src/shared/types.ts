@@ -130,6 +130,11 @@ export interface Settings {
   mqtt_password: string;
   mqtt_topic: string;
   mqtt_notify: boolean;
+  lan_enabled: boolean;
+  lan_port: number;
+  lan_save_dir: string;
+  lan_auto_close: boolean;
+  lan_notify: boolean;
 }
 
 export interface UpdateStatus {
@@ -158,6 +163,25 @@ export interface EncStatus {
 export interface MqttStatus {
   connected: boolean;
   enabled: boolean;
+}
+
+export interface LanStatus {
+  enabled: boolean;
+  port: number;
+  ip: string;
+  online: number;
+  saveDir: string;
+}
+
+export interface LanMessage {
+  id: number;
+  direction: string;
+  msgType: string;
+  content: string;
+  timestamp: number;
+  senderId: string;
+  senderName: string;
+  filePath: string | null;
 }
 
 export interface ImportResult {
