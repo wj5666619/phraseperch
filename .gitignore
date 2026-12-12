@@ -22,6 +22,8 @@ icons/
 .env
 .env.*
 !.env.example
+*.key
+*.key.pub
 
 # 日志
 *.log

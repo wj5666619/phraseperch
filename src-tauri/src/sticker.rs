@@ -145,3 +145,75 @@ pub fn save_sticker_geometry(
         &Geometry { x, y, width, height },
     )
 }
+
+/// 当前打开的贴纸窗快照，供集中管理面板展示。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StickerInfo {
+    label: String,
+    entry_id: i64,
+    preview: String,
+    always_on_top: bool,
+}
+
+/// 枚举所有 label 前缀为 `sticker-` 的贴纸窗。
+#[tauri::command]
+pub fn list_stickers(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, Arc<AppState>>,
+) -> Result<Vec<StickerInfo>, String> {
+    let conn = state.db.lock().unwrap();
+    let mut out = Vec::new();
+    for (label, win) in app.webview_windows() {
+        let label = label.to_string();
+        if !label.starts_with("sticker-") {
+            continue;
+        }
+        let entry_id: i64 = label
+            .split('-')
+            .nth(1)
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(0);
+        let preview = db::get_entry(&conn, entry_id)
+            .ok()
+            .flatten()
+            .map(|e| e.preview)
+            .unwrap_or_default();
+        let always_on_top = win.is_always_on_top().unwrap_or(false);
+        out.push(StickerInfo { label, entry_id, preview, always_on_top });
+    }
+    Ok(out)
+}
+
+/// 聚焦并前置指定贴纸窗。
+#[tauri::command]
+pub fn focus_sticker(app: tauri::AppHandle, label: String) -> Result<(), String> {
+    if let Some(win) = app.get_webview_window(&label) {
+        let _ = win.show();
+        let _ = win.set_focus();
+    }
+    Ok(())
+}
+
+/// 切换指定贴纸窗的置顶状态，返回切换后的结果。
+#[tauri::command]
+pub fn toggle_sticker_pin(app: tauri::AppHandle, label: String) -> Result<bool, String> {
+    let win = app
+        .get_webview_window(&label)
+        .ok_or_else(|| "sticker not found".to_string())?;
+    let current = win.is_always_on_top().map_err(|e| e.to_string())?;
+    let next = !current;
+    win.set_always_on_top(next).map_err(|e| e.to_string())?;
+    Ok(next)
+}
+
+/// 关闭当前所有贴纸窗。
+#[tauri::command]
+pub fn close_all_stickers(app: tauri::AppHandle) -> Result<(), String> {
+    for (label, win) in app.webview_windows() {
+        if label.starts_with("sticker-") {
+            let _ = win.close();
+        }
+    }
+    Ok(())
+}

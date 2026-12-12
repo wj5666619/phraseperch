@@ -232,6 +232,7 @@ export default function SettingsPanel({
   const [appInput, setAppInput] = useState("");
   const [customInput, setCustomInput] = useState("");
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus | null>(null);
+  const [updateChecking, setUpdateChecking] = useState(false);
   const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState<ImportResult | null>(null);
   const [importError, setImportError] = useState("");
@@ -294,8 +295,14 @@ export default function SettingsPanel({
   const conflictWith = (field: HotkeyField, accel: string) =>
     HOTKEY_FIELDS.some((f) => f.key !== field && settings[f.key] === accel);
 
-  const refreshUpdate = () => {
-    api.getUpdateStatus().then(setUpdateStatus);
+  const refreshUpdate = async () => {
+    setUpdateChecking(true);
+    try {
+      const status = await api.getUpdateStatus();
+      setUpdateStatus(status);
+    } finally {
+      setUpdateChecking(false);
+    }
   };
 
   const doImport = async (kind: "ditto" | "maccy") => {
@@ -863,6 +870,17 @@ export default function SettingsPanel({
         <Row label={t("settings.currentVersion")} desc={updateStatus?.note || undefined}>
           <span className="settings-value">
             {updateStatus?.currentVersion ?? "—"}
+          </span>
+        </Row>
+        <Row label={t("settings.updateStatus")}>
+          <span className={`settings-value ${updateStatus?.available ? "is-new" : ""}`}>
+            {updateChecking
+              ? t("settings.checkingUpdate")
+              : updateStatus?.available
+                ? t("settings.updateAvailable").replace("{v}", updateStatus.latestVersion)
+                : updateStatus?.configured
+                  ? t("settings.updateLatest")
+                  : "—"}
           </span>
         </Row>
         <Row label={t("settings.updateChannel")}>

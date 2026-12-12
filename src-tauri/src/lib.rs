@@ -1,9 +1,11 @@
 mod app_icon;
+mod ai;
 mod autostart;
 mod classify;
 mod cleanup_policy;
 mod collector;
 mod commands;
+mod crypto;
 mod db;
 mod external;
 mod hotkey;
@@ -14,6 +16,7 @@ mod process;
 mod settings;
 mod state;
 mod sticker;
+mod sync;
 mod tray;
 mod win_clipboard;
 
@@ -34,6 +37,7 @@ pub fn run() {
             tray::show_main(app);
         }))
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let data_dir = app.path().app_data_dir().expect("app data dir");
             std::fs::create_dir_all(&data_dir).ok();
@@ -108,6 +112,10 @@ pub fn run() {
             sticker::close_sticker,
             sticker::save_sticker_geometry,
             sticker::save_sticker_image,
+            sticker::list_stickers,
+            sticker::focus_sticker,
+            sticker::toggle_sticker_pin,
+            sticker::close_all_stickers,
         ])
         .run(tauri::generate_context!())
         .expect("启动 PhrasePerch 失败");

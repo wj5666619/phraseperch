@@ -79,6 +79,12 @@ export interface Settings {
   custom_background: string;
   cleanup_days: number;
   app_overrides: Record<string, string>;
+  // R3 骨架（预留，暂未启用）
+  sync_enabled: boolean;
+  sync_provider: string;
+  ai_enabled: boolean;
+  ai_provider: string;
+  encrypt_enabled: boolean;
 }
 
 export interface UpdateStatus {
@@ -86,6 +92,8 @@ export interface UpdateStatus {
   channel: string;
   autoCheck: boolean;
   configured: boolean;
+  available: boolean;
+  latestVersion: string;
   note: string;
 }
 
@@ -94,6 +102,13 @@ export interface ImportResult {
   total: number;
   imported: number;
   skipped: number;
+}
+
+export interface StickerInfo {
+  label: string;
+  entryId: number;
+  preview: string;
+  alwaysOnTop: boolean;
 }
 
 export type ContentTypeFilter =

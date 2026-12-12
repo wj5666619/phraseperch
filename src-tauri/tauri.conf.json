@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "纳言 PhrasePerch",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "identifier": "com.phraseperch.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -38,5 +38,13 @@
       "icons/icon.png",
       "icons/icon.ico"
     ]
+  },
+  "plugins": {
+    "updater": {
+      "endpoints": [
+        "https://github.com/wj5666619/phraseperch/releases/latest/download/latest.json"
+      ],
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDFDRjE2Rjk3NDNBRjg2MjcKUldRbmhxOURsMi94SEh1dXhxU1NoRmRTeHdnd2lEaWxYaERWeFRwNEx5SlpuNHNRM2hSKy81REQK"
+    }
   }
 }

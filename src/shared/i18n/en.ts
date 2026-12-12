@@ -98,6 +98,12 @@ export const enDict: Record<string, string> = {
   "drawer.settings": "Settings",
   "drawer.tags": "Tags",
   "drawer.emoji": "Emoji",
+  "drawer.sticker": "Stickers",
+  "sticker.manager.empty": "No sticker windows",
+  "sticker.manager.count": "{n} stickers",
+  "sticker.manager.focus": "Focus window",
+  "sticker.manager.closeAll": "Close all",
+  "sticker.manager.close": "Close",
 
   // Emoji
   "emoji.searchPlaceholder": "Search emoji…",
@@ -200,6 +206,10 @@ export const enDict: Record<string, string> = {
   "settings.addPolicy": "New policy",
   "settings.checkUpdate": "Check for updates",
   "settings.currentVersion": "Current version",
+  "settings.updateStatus": "Update status",
+  "settings.updateAvailable": "New version {v} available",
+  "settings.updateLatest": "Up to date",
+  "settings.checkingUpdate": "Checking…",
   "settings.updateChannel": "Update channel",
   "settings.autoUpdateCheck": "Auto-check updates on launch",
   "settings.autoUpdateCheck.desc": "Effective after configuring a channel",

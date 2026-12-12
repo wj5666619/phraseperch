@@ -5,6 +5,7 @@ use arboard::Clipboard;
 use rusqlite::Connection;
 use std::sync::{Arc, MutexGuard};
 use tauri::State;
+use tauri_plugin_updater::UpdaterExt;
 
 type AppStateState<'a> = State<'a, Arc<AppState>>;
 
@@ -589,8 +590,8 @@ pub fn import_history_db(
   crate::import_history::import_file(&path, state.inner())
 }
 
-/// 更新检查状态（框架预留）：接入 updater 插件与托管端点后，`configured` 据端点判定，
-/// 同一命令可扩展为真实版本检查；当前未配置端点时返回本地版本与提示。
+/// 更新检查状态：updater 插件与 Release 签名清单端点已编译进二进制，
+/// `configured` 恒为 true；`available` 由远端 manifest 与本地版本比较得出。
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateStatus {
@@ -598,22 +599,44 @@ pub struct UpdateStatus {
     channel: String,
     auto_check: bool,
     configured: bool,
+    available: bool,
+    latest_version: String,
     note: String,
 }
 
 #[tauri::command]
-pub fn get_update_status(state: AppStateState) -> Result<UpdateStatus, String> {
+pub async fn get_update_status(
+    app: tauri::AppHandle,
+    state: AppStateState<'_>,
+) -> Result<UpdateStatus, String> {
     let settings = state.settings.lock().unwrap().clone();
-    let configured = false;
+    let current = env!("CARGO_PKG_VERSION").to_string();
+    let configured = true;
+    let mut available = false;
+    let mut latest_version = current.clone();
+    let mut note = String::new();
+
+    match app.updater() {
+        Ok(updater) => match updater.check().await {
+            Ok(Some(update)) => {
+                available = true;
+                latest_version = update.version.clone();
+            }
+            Ok(None) => {
+                // 已是最新版本
+            }
+            Err(e) => note = e.to_string(),
+        },
+        Err(e) => note = e.to_string(),
+    }
+
     Ok(UpdateStatus {
-        current_version: env!("CARGO_PKG_VERSION").to_string(),
+        current_version: current,
         channel: settings.update_channel,
         auto_check: settings.auto_update_check,
         configured,
-        note: if configured {
-            String::new()
-        } else {
-            "更新渠道尚未配置，当前为本地版本".to_string()
-        },
+        available,
+        latest_version,
+        note,
     })
 }

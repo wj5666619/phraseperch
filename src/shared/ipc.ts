@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { ClipboardEntry, Settings, UpdateStatus, ImportResult } from "./types";
+import type { ClipboardEntry, Settings, UpdateStatus, ImportResult, StickerInfo } from "./types";
 
 export interface ListParams {
   [key: string]: unknown;
@@ -111,5 +111,17 @@ export const api = {
   },
   saveStickerImage(id: number, target: string): Promise<void> {
     return invoke("save_sticker_image", { id, target });
+  },
+  listStickers(): Promise<StickerInfo[]> {
+    return invoke("list_stickers");
+  },
+  focusSticker(label: string): Promise<void> {
+    return invoke("focus_sticker", { label });
+  },
+  toggleStickerPin(label: string): Promise<boolean> {
+    return invoke("toggle_sticker_pin", { label });
+  },
+  closeAllStickers(): Promise<void> {
+    return invoke("close_all_stickers");
   },
 };

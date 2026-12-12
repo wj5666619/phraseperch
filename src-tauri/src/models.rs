@@ -206,6 +206,22 @@ pub struct Settings {
     /// 按内容类型绑定的打开程序：content_type → 可执行文件绝对路径；空则用系统默认
     #[serde(default)]
     pub app_overrides: std::collections::HashMap<String, String>,
+
+    /// R3 骨架：多端同步总开关（暂未启用，预留 WebDAV / LAN / MQTT 选型）
+    #[serde(default)]
+    pub sync_enabled: bool,
+    /// R3 骨架：同步后端标识（none / webdav / lan / mqtt）
+    #[serde(default = "default_none")]
+    pub sync_provider: String,
+    /// R3 骨架：AI 助手总开关（暂未启用，预留本地 / 云端模型选型）
+    #[serde(default)]
+    pub ai_enabled: bool,
+    /// R3 骨架：AI 提供方标识（none / ollama / openai-compatible）
+    #[serde(default = "default_none")]
+    pub ai_provider: String,
+    /// R3 骨架：条目落库加密开关（暂未启用，预留 AES-GCM 对称加密）
+    #[serde(default)]
+    pub encrypt_enabled: bool,
 }
 
 fn default_true() -> bool {
@@ -238,6 +254,9 @@ fn default_language() -> String {
 
 fn default_update_channel() -> String {
     "stable".to_string()
+}
+fn default_none() -> String {
+    "none".to_string()
 }
 fn default_quick_paste() -> String {
     "alt".to_string()
@@ -300,6 +319,11 @@ impl Default for Settings {
             custom_background: String::new(),
             cleanup_days: 0,
             app_overrides: std::collections::HashMap::new(),
+            sync_enabled: false,
+            sync_provider: default_none(),
+            ai_enabled: false,
+            ai_provider: default_none(),
+            encrypt_enabled: false,
         }
     }
 }

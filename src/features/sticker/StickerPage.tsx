@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { getCurrentWindow, LogicalSize } from "@tauri-apps/api/window";
+import { getCurrentWindow, LogicalSize, PhysicalPosition } from "@tauri-apps/api/window";
 import { save } from "@tauri-apps/plugin-dialog";
 import {
   Copy,
@@ -26,6 +26,8 @@ function stickerId(): number {
 const MAX_W = 960;
 const MAX_H = 720;
 const PAD = 20;
+const MIN_W = 80;
+const MAX_WINDOW = 2560;
 
 function StickerInner() {
   const t = useT();
@@ -34,7 +36,6 @@ function StickerInner() {
 
   const [entry, setEntry] = useState<ClipboardEntry | null>(null);
   const [error, setError] = useState("");
-  const [scale, setScale] = useState(1);
   const [opacity, setOpacity] = useState(1);
   const [rotation, setRotation] = useState(0);
   const [flipped, setFlipped] = useState(false);
@@ -43,6 +44,9 @@ function StickerInner() {
 
   const imgRef = useRef<HTMLImageElement | null>(null);
   const toastTimer = useRef<number | null>(null);
+  // 图片原始像素尺寸与当前窗口图片区逻辑尺寸（不含 PAD）
+  const natRef = useRef<{ w: number; h: number }>({ w: 0, h: 0 });
+  const sizeRef = useRef<{ w: number; h: number }>({ w: 320, h: 320 });
 
   useEffect(() => {
     if (Number.isNaN(id)) {
@@ -92,34 +96,88 @@ function StickerInner() {
     };
   }, [win, id]);
 
-  const fitWindow = useCallback(() => {
-    const img = imgRef.current;
-    if (!img) return;
-    const nw = img.naturalWidth;
-    const nh = img.naturalHeight;
-    if (!nw || !nh) return;
-    let w = nw;
-    let h = nh;
+  // 按当前图片区逻辑尺寸调整窗口（含 PAD）
+  const applySize = useCallback(
+    (w: number, h: number) => {
+      sizeRef.current = { w, h };
+      win
+        .setSize(new LogicalSize(w + PAD * 2, h + PAD * 2))
+        .catch(() => {});
+    },
+    [win]
+  );
+
+  // 按原始宽高比适配到 MAX 边界，恢复初始视图
+  const fitToImage = useCallback(() => {
+    const { w: natW, h: natH } = natRef.current;
+    if (!natW || !natH) return;
+    let w = natW;
+    let h = natH;
     if (w > MAX_W || h > MAX_H) {
       const k = Math.min(MAX_W / w, MAX_H / h);
       w = Math.round(w * k);
       h = Math.round(h * k);
     }
-    w = Math.max(w, 100);
+    w = Math.max(w, MIN_W);
     h = Math.max(h, 80);
-    win.setSize(new LogicalSize(w + PAD, h + PAD)).catch(() => {});
-  }, [win]);
+    applySize(w, h);
+  }, [applySize]);
+
+  const onImageLoad = useCallback(() => {
+    const img = imgRef.current;
+    if (!img) return;
+    natRef.current = { w: img.naturalWidth, h: img.naturalHeight };
+    fitToImage();
+  }, [fitToImage]);
+
+  // 围绕窗口中心按比例缩放：直接改窗口尺寸，而非 CSS 视觉缩放
+  const zoomBy = useCallback(
+    async (factor: number) => {
+      const { w: natW, h: natH } = natRef.current;
+      if (!natW || !natH) return;
+      const { w: curW, h: curH } = sizeRef.current;
+      const rotated90 = (rotation / 90) % 2 !== 0;
+      const ar = rotated90 ? natH / natW : natW / natH;
+
+      let newW = Math.round(curW * factor);
+      newW = Math.min(Math.max(newW, MIN_W), MAX_WINDOW);
+      const newH = Math.round(newW / ar);
+      if (newW === curW && newH === curH) return;
+
+      sizeRef.current = { w: newW, h: newH };
+      try {
+        const pos = await win.innerPosition();
+        const sf = await win.scaleFactor();
+        const dPW = Math.round((newW - curW) * sf);
+        const dPH = Math.round((newH - curH) * sf);
+        const newX = pos.x - Math.round(dPW / 2);
+        const newY = pos.y - Math.round(dPH / 2);
+        await win.setSize(new LogicalSize(newW + PAD * 2, newH + PAD * 2));
+        await win.setPosition(new PhysicalPosition(newX, newY));
+        const base = rotated90 ? natH : natW;
+        const pct = Math.round((newW / base) * 100);
+        showToast(`${pct}%`);
+      } catch {
+        /* 调窗失败保持现状 */
+      }
+    },
+    [win, rotation, showToast]
+  );
 
   const reset = useCallback(() => {
     setRotation(0);
     setFlipped(false);
     setOpacity(1);
-    setScale(1);
-    fitWindow();
+    fitToImage();
     showToast("100%");
-  }, [fitWindow, showToast]);
+  }, [fitToImage, showToast]);
 
-  const rotate = useCallback(() => setRotation((r) => (r + 90) % 360), []);
+  const rotate = useCallback(() => {
+    setRotation((r) => (r + 90) % 360);
+    // 90° 旋转后交换窗口宽高
+    const { w, h } = sizeRef.current;
+    applySize(h, w);
+  }, [applySize]);
 
   const copyImage = useCallback(async () => {
     const img = imgRef.current;
@@ -195,12 +253,13 @@ function StickerInner() {
   }, [close, reset, copyImage, saveImage, rotate]);
 
   const onWheel = (e: React.WheelEvent) => {
+    e.preventDefault();
     if (e.shiftKey) {
       const delta = e.deltaY > 0 ? -0.05 : 0.05;
       setOpacity((o) => Math.min(1, Math.max(0.2, +(o + delta).toFixed(2))));
       return;
     }
-    setScale((s) => Math.min(3, Math.max(0.3, s + (e.deltaY < 0 ? 0.1 : -0.1))));
+    void zoomBy(e.deltaY < 0 ? 1.08 : 0.925);
   };
 
   if (error) {
@@ -216,7 +275,7 @@ function StickerInner() {
   if (!entry) return <div className="sticker sticker--loading" />;
 
   const src = convertFileSrc(entry.content);
-  const transform = `rotate(${rotation}deg) scaleX(${flipped ? -1 : 1}) scale(${scale})`;
+  const transform = `rotate(${rotation}deg) scaleX(${flipped ? -1 : 1})`;
 
   return (
     <div className="sticker" style={{ opacity }} onWheel={onWheel}>
@@ -228,7 +287,7 @@ function StickerInner() {
         draggable={false}
         style={{ transform }}
         alt={entry.preview}
-        onLoad={fitWindow}
+        onLoad={onImageLoad}
         onError={() => setError(t("sticker.loadFailed"))}
       />
       <div className="sticker__bar">
@@ -271,14 +330,14 @@ function StickerInner() {
         <button
           className="sticker__btn"
           title={t("sticker.zoomOut")}
-          onClick={() => setScale((s) => Math.max(0.3, s - 0.1))}
+          onClick={() => void zoomBy(0.925)}
         >
           <Minus size={13} />
         </button>
         <button
           className="sticker__btn"
           title={t("sticker.zoomIn")}
-          onClick={() => setScale((s) => Math.min(3, s + 0.1))}
+          onClick={() => void zoomBy(1.08)}
         >
           <Plus size={13} />
         </button>

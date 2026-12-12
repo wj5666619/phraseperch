@@ -98,6 +98,12 @@ export const zhDict: Record<string, string> = {
   "drawer.settings": "设置",
   "drawer.tags": "标签管理",
   "drawer.emoji": "表情库",
+  "drawer.sticker": "贴图管理",
+  "sticker.manager.empty": "暂无贴图窗口",
+  "sticker.manager.count": "贴图窗口 {n}",
+  "sticker.manager.focus": "聚焦窗口",
+  "sticker.manager.closeAll": "全部关闭",
+  "sticker.manager.close": "关闭",
 
   // 表情
   "emoji.searchPlaceholder": "搜索表情…",
@@ -200,6 +206,10 @@ export const zhDict: Record<string, string> = {
   "settings.addPolicy": "新增策略",
   "settings.checkUpdate": "检查更新",
   "settings.currentVersion": "当前版本",
+  "settings.updateStatus": "更新状态",
+  "settings.updateAvailable": "发现新版本 {v}",
+  "settings.updateLatest": "已是最新版本",
+  "settings.checkingUpdate": "正在检查…",
   "settings.updateChannel": "更新渠道",
   "settings.autoUpdateCheck": "启动时自动检查更新",
   "settings.autoUpdateCheck.desc": "配置更新渠道后生效",

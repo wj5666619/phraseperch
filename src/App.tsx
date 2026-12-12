@@ -563,6 +563,7 @@ export default function App() {
         onSourceApp={setSourceApp}
         sourceApps={sourceApps}
         onOpenEmoji={() => openDrawer("emoji")}
+        onOpenSticker={() => openDrawer("sticker")}
         onOpenSettings={() => openDrawer("settings")}
       />
 
