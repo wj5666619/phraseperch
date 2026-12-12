@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { ClipboardEntry, Settings, UpdateStatus, ImportResult, StickerInfo, SyncReport, EncStatus, MqttStatus, LanStatus, LanMessage, DeviceInfo, InstalledApp } from "./types";
+import type { ClipboardEntry, Settings, UpdateStatus, ImportResult, StickerInfo, SyncReport, EncStatus, MqttStatus, LanStatus, LanMessage, DeviceInfo, InstalledApp, AutostartStatus, ClipboardHistoryStatus, ThemePack } from "./types";
 
 export interface ListParams {
   [key: string]: unknown;
@@ -184,6 +184,9 @@ export const api = {
   mqttStatus(): Promise<MqttStatus> {
     return invoke("mqtt_status");
   },
+  mqttReconnect(): Promise<void> {
+    return invoke("mqtt_reconnect");
+  },
   lanStatus(): Promise<LanStatus> {
     return invoke("lan_status");
   },
@@ -210,5 +213,29 @@ export const api = {
   },
   lanSendFile(entryId: number): Promise<LanMessage> {
     return invoke("lan_send_file", { entry_id: entryId });
+  },
+  adminStatus(): Promise<AutostartStatus> {
+    return invoke("admin_status");
+  },
+  restartAsAdmin(): Promise<void> {
+    return invoke("restart_as_admin_command");
+  },
+  clipboardHistory(): Promise<ClipboardHistoryStatus> {
+    return invoke("clipboard_history_command");
+  },
+  setClipboardHistory(enabled: boolean): Promise<void> {
+    return invoke("set_clipboard_history_command", { enabled });
+  },
+  restartExplorer(): Promise<void> {
+    return invoke("restart_explorer_command");
+  },
+  listThemes(): Promise<ThemePack[]> {
+    return invoke("list_themes");
+  },
+  installTheme(srcPath: string): Promise<ThemePack> {
+    return invoke("install_theme", { src_path: srcPath });
+  },
+  uninstallTheme(id: string): Promise<void> {
+    return invoke("uninstall_theme", { id });
   },
 };

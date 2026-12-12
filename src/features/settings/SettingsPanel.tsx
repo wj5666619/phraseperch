@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { X, ImagePlus, Trash2, Plus } from "lucide-react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import type { Settings, AppCleanupPolicy, UpdateStatus, ImportResult, SyncReport, EncStatus, MqttStatus, LanStatus, LanMessage, DeviceInfo, InstalledApp } from "../../shared/types";
+import type { Settings, AppCleanupPolicy, UpdateStatus, ImportResult, SyncReport, EncStatus, MqttStatus, LanStatus, LanMessage, DeviceInfo, InstalledApp, AutostartStatus, ClipboardHistoryStatus, ThemePack } from "../../shared/types";
 import { api } from "../../shared/ipc";
 import { useT, useLang } from "../../shared/i18n";
 import { formatRelative } from "../../shared/format";
@@ -274,6 +274,11 @@ export default function SettingsPanel({
   const [lanSend, setLanSend] = useState("");
   const [lanError, setLanError] = useState("");
   const [lanFileBusy, setLanFileBusy] = useState(false);
+  const [autoStatus, setAutoStatus] = useState<AutostartStatus | null>(null);
+  const [clipHistory, setClipHistory] = useState<ClipboardHistoryStatus | null>(null);
+  const [themePacks, setThemePacks] = useState<ThemePack[]>([]);
+  const [themeError, setThemeError] = useState("");
+  const [sysError, setSysError] = useState("");
   const [encStatus, setEncStatus] = useState<EncStatus | null>(null);
   const [encBusy, setEncBusy] = useState(false);
   const [encError, setEncError] = useState("");
@@ -291,6 +296,9 @@ export default function SettingsPanel({
     api.lanDevices().then(setLanDevices);
     api.lanLocalAddrs().then(setLanAddrs);
     api.listInstalledApps().then(setInstalledApps);
+    api.adminStatus().then(setAutoStatus);
+    api.clipboardHistory().then(setClipHistory);
+    api.listThemes().then(setThemePacks);
     const unlisten = listen<MqttStatus>("mqtt-status", (e) =>
       setMqttConnected(e.payload.connected)
     );
@@ -455,6 +463,68 @@ export default function SettingsPanel({
       await api.lanOpenFolder();
     } catch (e) {
       setLanError(String(e));
+    }
+  };
+
+  const doRestartAsAdmin = async () => {
+    setSysError("");
+    try {
+      await api.restartAsAdmin();
+    } catch (e) {
+      setSysError(String(e));
+    }
+  };
+
+  const doToggleClipHistory = async (enabled: boolean) => {
+    try {
+      await api.setClipboardHistory(enabled);
+      setClipHistory(await api.clipboardHistory());
+    } catch (e) {
+      setSysError(String(e));
+    }
+  };
+
+  const doRestartExplorer = async () => {
+    setSysError("");
+    try {
+      await api.restartExplorer();
+    } catch (e) {
+      setSysError(String(e));
+    }
+  };
+
+  const doImportTheme = async () => {
+    setThemeError("");
+    const selected = await open({
+      filters: [{ name: "Theme", extensions: ["json"] }],
+      multiple: false,
+    });
+    if (typeof selected !== "string" || !selected) return;
+    try {
+      await api.installTheme(selected);
+      setThemePacks(await api.listThemes());
+    } catch (e) {
+      setThemeError(String(e));
+    }
+  };
+
+  const doUninstallTheme = async (id: string) => {
+    setThemeError("");
+    try {
+      await api.uninstallTheme(id);
+      setThemePacks(await api.listThemes());
+    } catch (e) {
+      setThemeError(String(e));
+    }
+  };
+
+  const applyThemePack = (p: ThemePack) => {
+    if (p.skin) update("theme", p.skin);
+    if (p.accent) {
+      update(
+        "accent_palette",
+        p.accent.startsWith("#") ? `custom:${p.accent}` : p.accent
+      );
     }
   };
 
@@ -825,6 +895,21 @@ export default function SettingsPanel({
             className={`switch ${settings.autostart ? "on" : ""}`}
             onClick={() => update("autostart", !settings.autostart)}
           />
+        </Row>
+        <Row label={t("settings.adminStatus")} desc={t("settings.adminStatus.desc")}>
+          <span className="settings-value">
+            {autoStatus?.isAdmin ? t("settings.adminYes") : t("settings.adminNo")}
+          </span>
+        </Row>
+        <Row label={t("settings.restartAsAdmin")} desc={t("settings.restartAsAdmin.desc")}>
+          <div className="ignore-list__row">
+            <span className="settings-value">
+              {autoStatus?.hklm ? t("settings.registered") : t("settings.notRegistered")}
+            </span>
+            <button className="btn" onClick={doRestartAsAdmin}>
+              {t("settings.restartAsAdminBtn")}
+            </button>
+          </div>
         </Row>
         <Row label={t("settings.startMinimized")} desc={t("settings.startMinimized.desc")}>
           <button
@@ -1202,6 +1287,29 @@ export default function SettingsPanel({
             ))}
           </select>
         </Row>
+        <Row label={t("settings.themePacks")} desc={t("settings.themePacks.desc")}>
+          <div className="theme-pack-list">
+            {themePacks.length === 0 && <span className="settings-value">—</span>}
+            {themePacks.map((p) => (
+              <div key={p.id} className="theme-pack-list__item">
+                <button
+                  type="button"
+                  className="theme-pack-list__name"
+                  onClick={() => applyThemePack(p)}
+                >
+                  {p.name}
+                </button>
+                <button className="btn" onClick={() => doUninstallTheme(p.id)}>
+                  {t("action.delete")}
+                </button>
+              </div>
+            ))}
+            <button className="btn" onClick={doImportTheme}>
+              {t("settings.themeImport")}
+            </button>
+          </div>
+        </Row>
+        {themeError && <div className="hotkey-error">{themeError}</div>}
         <Row label={t("settings.palette")}>
           <div className="palette-row">
             {PALETTES.map((p) => {
@@ -1408,7 +1516,19 @@ export default function SettingsPanel({
             onClick={() => update("takeover_win_v", !settings.takeover_win_v)}
           />
         </Row>
+        <Row label={t("settings.clipHistory")} desc={t("settings.clipHistory.desc")}>
+          <button
+            className={`switch ${clipHistory?.historyEnabled ? "on" : ""}`}
+            onClick={() => doToggleClipHistory(!(clipHistory?.historyEnabled ?? true))}
+          />
+        </Row>
+        <Row label={t("settings.restartExplorer")} desc={t("settings.restartExplorer.desc")}>
+          <button className="btn" onClick={doRestartExplorer}>
+            {t("settings.restartExplorerBtn")}
+          </button>
+        </Row>
         {hotkeyError && <div className="hotkey-error">{hotkeyError}</div>}
+        {sysError && <div className="hotkey-error">{sysError}</div>}
       </Group>
 
       <Group title={t("settings.group.openApp")}>

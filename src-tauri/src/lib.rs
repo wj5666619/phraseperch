@@ -1,7 +1,9 @@
+mod admin;
 mod app_icon;
 mod apps;
 mod autostart;
 mod classify;
+mod clipboard;
 mod cleanup_policy;
 mod collector;
 mod commands;
@@ -20,6 +22,7 @@ mod settings;
 mod state;
 mod sticker;
 mod sync;
+mod themes;
 mod tray;
 mod win_clipboard;
 
@@ -163,6 +166,7 @@ pub fn run() {
             sticker::close_all_stickers,
             sync::sync_now,
             mqtt::mqtt_status,
+            mqtt::mqtt_reconnect,
             lan::lan_status,
             lan::lan_start_command,
             lan::lan_stop_command,
@@ -172,6 +176,14 @@ pub fn run() {
             lan::lan_send_file,
             lan::lan_devices,
             lan::lan_local_addrs,
+            admin::admin_status,
+            admin::restart_as_admin_command,
+            clipboard::clipboard_history_command,
+            clipboard::set_clipboard_history_command,
+            clipboard::restart_explorer_command,
+            themes::list_themes,
+            themes::install_theme,
+            themes::uninstall_theme,
             crypto::encryption_status,
             crypto::setup_encryption,
             crypto::unlock,

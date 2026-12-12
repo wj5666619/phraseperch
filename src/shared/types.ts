@@ -204,6 +204,24 @@ export interface InstalledApp {
   path: string;
 }
 
+export interface AutostartStatus {
+  isAdmin: boolean;
+  hkcu: boolean;
+  hklm: boolean;
+}
+
+export interface ClipboardHistoryStatus {
+  historyEnabled: boolean;
+  cloudEnabled: boolean;
+}
+
+export interface ThemePack {
+  id: string;
+  name: string;
+  skin: string;
+  accent: string;
+}
+
 export interface ImportResult {
   source: string;
   total: number;

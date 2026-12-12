@@ -219,6 +219,19 @@ pub fn publish_notice(state: &Arc<AppState>) {
     });
 }
 
+/// 显式重连：断开当前客户端，事件循环按最新设置重建连接。
+/// 停止仍由 `mqtt_enabled` 开关控制（关闭后循环自动断开并等待）。
+#[tauri::command]
+pub fn mqtt_reconnect() -> Result<(), String> {
+    if let Ok(guard) = PUBLISHER.lock() {
+        if let Some(client) = guard.as_ref() {
+            let _ = client.disconnect();
+        }
+    }
+    set_connected(false);
+    Ok(())
+}
+
 fn set_connected(v: bool) {
     CONNECTED.store(v, Ordering::Relaxed);
 }
