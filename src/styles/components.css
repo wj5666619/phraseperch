@@ -1296,6 +1296,19 @@ body[data-font="2"] .entry-card__preview {
   padding: 8px 10px;
   word-break: break-all;
 }
+.file-missing-badge {
+  align-self: flex-start;
+  font-size: 11px;
+  color: var(--text-secondary);
+  background: var(--surface-2, rgba(128, 128, 128, 0.12));
+  border: 1px dashed var(--line-soft);
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+.file-list__missing {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
 
 /* ===== 详情正文字号联动 ===== */
 body[data-font="0"] .detail-pane__body {

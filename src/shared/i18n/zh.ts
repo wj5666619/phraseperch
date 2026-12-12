@@ -84,6 +84,8 @@ export const zhDict: Record<string, string> = {
   "state.queueTipAdded": "已在粘贴队列",
   "state.queueTipAdd": "加入粘贴队列",
   "state.imgAlt": "剪贴图片",
+  "state.fileMissing": "本机不可用",
+  "state.fileMissingFrom": "来自 {device}，本机不可用",
   "state.colorTitle": "选择标签颜色",
   "state.colorDefault": "默认",
 

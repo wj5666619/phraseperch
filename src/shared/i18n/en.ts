@@ -84,6 +84,8 @@ export const enDict: Record<string, string> = {
   "state.queueTipAdded": "In paste queue",
   "state.queueTipAdd": "Add to paste queue",
   "state.imgAlt": "Clipboard image",
+  "state.fileMissing": "Unavailable on this device",
+  "state.fileMissingFrom": "From {device}, unavailable on this device",
   "state.colorTitle": "Choose tag color",
   "state.colorDefault": "Default",
 

@@ -112,6 +112,14 @@ export default function EntryCard({
     entry.content_type === "video" && filePaths[0]
       ? filePaths[0].split(/[\\/]/).pop() ?? filePaths[0]
       : "";
+  const baseName = (p: string) => p.split(/[\\/]/).pop() ?? p;
+  // 跨端并入的 file/video：路径在本机不存在时降级为缺失态，不再铺长绝对路径。
+  const fileMissing =
+    (entry.content_type === "file" || entry.content_type === "video") &&
+    entry.file_preview_exists === false;
+  const missingLabel = remoteDevice
+    ? tr("state.fileMissingFrom").replace("{device}", remoteDevice)
+    : tr("state.fileMissing");
 
   return (
     <div
@@ -227,14 +235,16 @@ export default function EntryCard({
           <span className="video-thumb" title={filePaths[0]}>
             <Film size={26} />
             <span className="video-thumb__name">{videoName}</span>
+            {fileMissing && <span className="file-missing-badge">{missingLabel}</span>}
           </span>
         ) : filePaths.length > 0 ? (
           <span className="file-preview">
             {filePaths.map((p, i) => (
               <span className="file-preview__path" key={i} title={p}>
-                {p}
+                {fileMissing ? baseName(p) : p}
               </span>
             ))}
+            {fileMissing && <span className="file-missing-badge">{missingLabel}</span>}
           </span>
         ) : (
           entry.preview

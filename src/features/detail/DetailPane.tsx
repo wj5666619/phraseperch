@@ -86,6 +86,14 @@ export default function DetailPane({ entry, onClose, onChanged, onDelete }: Prop
     entry.device_id && entry.device_id !== myDeviceId && entry.device_name
       ? entry.device_name
       : "";
+  const baseName = (p: string) => p.split(/[\\/]/).pop() ?? p;
+  // 跨端并入的 file/video：路径在本机不存在时降级为缺失态，不再铺长绝对路径。
+  const fileMissing =
+    (entry.content_type === "file" || entry.content_type === "video") &&
+    entry.file_preview_exists === false;
+  const missingLabel = remoteDevice
+    ? tr("state.fileMissingFrom").replace("{device}", remoteDevice)
+    : tr("state.fileMissing");
 
   const commitTags = (next: string[]) => {
     setTags(next);
@@ -206,9 +214,12 @@ export default function DetailPane({ entry, onClose, onChanged, onDelete }: Prop
           <ul className="file-list">
             {filePaths.map((p, i) => (
               <li className="file-list__item" key={i} title={p}>
-                {p}
+                {fileMissing ? baseName(p) : p}
               </li>
             ))}
+            {fileMissing && (
+              <li className="file-list__missing">{missingLabel}</li>
+            )}
           </ul>
         ) : (
           <HtmlPreview
