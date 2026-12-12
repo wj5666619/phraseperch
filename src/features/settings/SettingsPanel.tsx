@@ -641,8 +641,8 @@ export default function SettingsPanel({
 
   const updatePolicy = (id: string, patch: Partial<AppCleanupPolicy>) => {
     update(
-      "appCleanupPolicies",
-      settings.appCleanupPolicies.map((p) =>
+      "app_cleanup_policies",
+      settings.app_cleanup_policies.map((p) =>
         p.id === id ? { ...p, ...patch } : p
       )
     );
@@ -659,13 +659,13 @@ export default function SettingsPanel({
       contentTypes: CONTENT_TYPES.map((t) => t.value),
       cleanupRules: [],
     };
-    update("appCleanupPolicies", [...settings.appCleanupPolicies, policy]);
+    update("app_cleanup_policies", [...settings.app_cleanup_policies, policy]);
   };
 
   const removePolicy = (id: string) => {
     update(
-      "appCleanupPolicies",
-      settings.appCleanupPolicies.filter((p) => p.id !== id)
+      "app_cleanup_policies",
+      settings.app_cleanup_policies.filter((p) => p.id !== id)
     );
   };
 
@@ -1057,7 +1057,7 @@ export default function SettingsPanel({
           desc={t("settings.policyApps.desc")}
         >
           <div className="policy-list">
-            {settings.appCleanupPolicies.map((p) => (
+            {settings.app_cleanup_policies.map((p) => (
               <PolicyCard
                 key={p.id}
                 policy={p}

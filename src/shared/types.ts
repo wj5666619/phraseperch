@@ -85,7 +85,7 @@ export interface Settings {
   hide_tray_icon: boolean;
   edge_docking: boolean;
   ignore_apps: string[];
-  appCleanupPolicies: AppCleanupPolicy[];
+  app_cleanup_policies: AppCleanupPolicy[];
   tag_colors: Record<string, string>;
   sound_feedback: boolean;
   sound_paste: boolean;

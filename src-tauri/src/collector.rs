@@ -6,6 +6,7 @@ use crate::process;
 use crate::state::AppState;
 use crate::win_clipboard;
 use arboard::Clipboard;
+use sha2::{Digest, Sha256};
 use std::sync::Arc;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter};
@@ -128,6 +129,20 @@ fn image_extension(name: &str) -> bool {
     matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "bmp" | "gif" | "webp")
 }
 
+/// 计算图片内容指纹（宽 + 高 + 原始 RGBA 字节的 SHA-256），用于同图去重与稳定落盘命名。
+fn image_fingerprint(bytes: &[u8], width: u32, height: u32) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(width.to_le_bytes());
+    hasher.update(height.to_le_bytes());
+    hasher.update(bytes);
+    let digest = hasher.finalize();
+    let mut out = String::with_capacity(32);
+    for b in digest.iter().take(16) {
+        out.push_str(&format!("{b:02x}"));
+    }
+    out
+}
+
 fn save_image(
     state: &Arc<AppState>,
     bytes: Vec<u8>,
@@ -136,27 +151,35 @@ fn save_image(
     source: String,
     source_path: Option<String>,
 ) -> Option<ClipboardEntry> {
+    // 先算指纹，保证同一张图落盘路径稳定，便于入库查重命中。
+    let fingerprint = image_fingerprint(&bytes, width, height);
     let rgba = image::RgbaImage::from_raw(width, height, bytes)?;
     let img = image::DynamicImage::ImageRgba8(rgba);
 
     let images_dir = state.data_dir.join("images");
     std::fs::create_dir_all(&images_dir).ok()?;
-    let uuid = uuid::Uuid::new_v4();
-    let path = images_dir.join(format!("{uuid}.png"));
-    img.save(&path).ok()?;
+    let path = images_dir.join(format!("{fingerprint}.png"));
+    // 同指纹即同图：已存在则复用，避免重复落盘。
+    if !path.exists() {
+        img.save(&path).ok()?;
+    }
 
     // 长边超限才生成缩略图，避免小图重复落盘
     let mut thumbnail: Option<String> = None;
     if img.width().max(img.height()) > THUMBNAIL_LONG_EDGE {
         let thumbs_dir = state.data_dir.join("thumbs");
         std::fs::create_dir_all(&thumbs_dir).ok();
-        let ratio = THUMBNAIL_LONG_EDGE as f32 / img.width().max(img.height()) as f32;
-        let tw = (img.width() as f32 * ratio).round() as u32;
-        let th = (img.height() as f32 * ratio).round() as u32;
-        let thumb = img.resize(tw, th, image::imageops::FilterType::Lanczos3);
-        let thumb_path = thumbs_dir.join(format!("{uuid}.png"));
-        if thumb.save(&thumb_path).is_ok() {
+        let thumb_path = thumbs_dir.join(format!("{fingerprint}.png"));
+        if thumb_path.exists() {
             thumbnail = Some(thumb_path.to_string_lossy().into_owned());
+        } else {
+            let ratio = THUMBNAIL_LONG_EDGE as f32 / img.width().max(img.height()) as f32;
+            let tw = (img.width() as f32 * ratio).round() as u32;
+            let th = (img.height() as f32 * ratio).round() as u32;
+            let thumb = img.resize(tw, th, image::imageops::FilterType::Lanczos3);
+            if thumb.save(&thumb_path).is_ok() {
+                thumbnail = Some(thumb_path.to_string_lossy().into_owned());
+            }
         }
     }
 
