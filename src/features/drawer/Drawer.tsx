@@ -34,7 +34,7 @@ export default function Drawer({ panel, entries, activeTag, onSelectTag, onChang
         </button>
       </div>
       <div className="drawer__body">
-        {panel === "settings" && <SettingsPanel />}
+        {panel === "settings" && <SettingsPanel onChanged={onChanged} />}
         {panel === "tags" && (
           <TagManager entries={entries} activeTag={activeTag} onSelectTag={onSelectTag} onChanged={onChanged} />
         )}

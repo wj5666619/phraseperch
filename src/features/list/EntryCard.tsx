@@ -18,7 +18,7 @@ import { formatRelative, TYPE_META } from "../../shared/format";
 import { tagStyle } from "../../shared/tagColor";
 import { hasSensitiveTag } from "../../shared/sensitive";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { useT } from "../../shared/i18n";
+import { useT, useLang } from "../../shared/i18n";
 
 const I18N_TYPE_KEYS: Record<string, string> = {
   text: "filter.type.text",
@@ -71,6 +71,7 @@ export default function EntryCard({
 }: Props) {
   const Icon = ICONS[entry.content_type] ?? FileText;
   const tr = useT();
+  const lang = useLang();
   const meta = TYPE_META[entry.content_type] ?? TYPE_META.text;
   const sensitive = hasSensitiveTag(entry.tags);
   const sourceInitial = entry.source_app.trim().charAt(0).toUpperCase();
@@ -129,7 +130,7 @@ export default function EntryCard({
           </span>
         )}
         {sensitive && <span className="sensitive-chip">sensitive</span>}
-        <span className="entry-time">{formatRelative(entry.timestamp)}</span>
+        <span className="entry-time">{formatRelative(entry.timestamp, lang)}</span>
         <div className="entry-actions" onClick={(e) => e.stopPropagation()}>
           <button
             className={`icon-btn ${entry.is_pinned ? "active" : ""}`}

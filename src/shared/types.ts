@@ -89,6 +89,13 @@ export interface UpdateStatus {
   note: string;
 }
 
+export interface ImportResult {
+  source: string;
+  total: number;
+  imported: number;
+  skipped: number;
+}
+
 export type ContentTypeFilter =
   | "text"
   | "link"

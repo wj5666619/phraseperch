@@ -1,14 +1,15 @@
-/// 相对时间格式化
-export function formatRelative(ts: number): string {
+/// 相对时间格式化；lang 为当前界面语言，缺省中文。
+export function formatRelative(ts: number, lang: "zh" | "en" = "zh"): string {
   if (!ts) return "";
   const diff = Date.now() - ts;
   const min = Math.floor(diff / 60000);
-  if (min < 1) return "刚刚";
-  if (min < 60) return `${min} 分钟前`;
+  const en = lang === "en";
+  if (min < 1) return en ? "just now" : "刚刚";
+  if (min < 60) return en ? `${min} min ago` : `${min} 分钟前`;
   const hour = Math.floor(min / 60);
-  if (hour < 24) return `${hour} 小时前`;
+  if (hour < 24) return en ? `${hour} h ago` : `${hour} 小时前`;
   const day = Math.floor(hour / 24);
-  if (day < 30) return `${day} 天前`;
+  if (day < 30) return en ? `${day} d ago` : `${day} 天前`;
   const d = new Date(ts);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
     d.getDate()

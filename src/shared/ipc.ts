@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { ClipboardEntry, Settings, UpdateStatus } from "./types";
+import type { ClipboardEntry, Settings, UpdateStatus, ImportResult } from "./types";
 
 export interface ListParams {
   [key: string]: unknown;
@@ -84,5 +84,8 @@ export const api = {
   },
   getUpdateStatus(): Promise<UpdateStatus> {
     return invoke("get_update_status");
+  },
+  importHistoryDb(path: string): Promise<ImportResult> {
+    return invoke("import_history_db", { path });
   },
 };

@@ -7,6 +7,7 @@ mod commands;
 mod db;
 mod external;
 mod hotkey;
+mod import_history;
 mod models;
 mod notify;
 mod process;
@@ -97,6 +98,7 @@ pub fn run() {
             commands::open_external,
             commands::set_background,
             commands::get_update_status,
+            commands::import_history_db,
         ])
         .run(tauri::generate_context!())
         .expect("启动 PhrasePerch 失败");

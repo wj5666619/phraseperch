@@ -19,7 +19,7 @@ import { tagStyle } from "../../shared/tagColor";
 import { hasSensitiveTag } from "../../shared/sensitive";
 import HtmlPreview from "../../shared/components/HtmlPreview";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { useT } from "../../shared/i18n";
+import { useT, useLang } from "../../shared/i18n";
 
 const I18N_TYPE_KEYS: Record<string, string> = {
   text: "filter.type.text",
@@ -40,6 +40,7 @@ interface Props {
 
 export default function DetailPane({ entry, onClose, onChanged, onDelete }: Props) {
   const tr = useT();
+  const lang = useLang();
   const [tags, setTags] = useState<string[]>([]);
   const [tagInput, setTagInput] = useState("");
   const [note, setNote] = useState("");
@@ -116,7 +117,7 @@ export default function DetailPane({ entry, onClose, onChanged, onDelete }: Prop
             {entry.source_app}
           </span>
         )}
-        <span className="entry-time">{formatRelative(entry.timestamp)}</span>
+        <span className="entry-time">{formatRelative(entry.timestamp, lang)}</span>
         <button className="icon-btn" onClick={onClose}>
           <X size={17} />
         </button>

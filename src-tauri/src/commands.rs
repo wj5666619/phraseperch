@@ -530,6 +530,15 @@ pub fn set_background(
     Ok(dest.to_string_lossy().into_owned())
 }
 
+/// 只读导入第三方历史库（Ditto / Maccy SQLite），不修改源库。
+#[tauri::command]
+pub fn import_history_db(
+  state: AppStateState,
+  path: String,
+) -> Result<crate::import_history::ImportResult, String> {
+  crate::import_history::import_file(&path, state.inner())
+}
+
 /// 更新检查状态（框架预留）：接入 updater 插件与托管端点后，`configured` 据端点判定，
 /// 同一命令可扩展为真实版本检查；当前未配置端点时返回本地版本与提示。
 #[derive(serde::Serialize)]
