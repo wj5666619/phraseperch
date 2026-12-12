@@ -130,6 +130,9 @@ async fn upload_all(
 
 /// 执行一次同步：先并入远端新增，再全量上传本地，回写 sync_last_at。
 async fn run_sync(state: &Arc<AppState>) -> Result<SyncReport, String> {
+    if crate::crypto::is_locked(state) {
+        return Err("凭据已锁定，请先在设置中解锁".to_string());
+    }
     let settings = state.settings.lock().unwrap().clone();
     if settings.sync_webdav_url.trim().is_empty() {
         return Err("未配置 WebDAV 地址".to_string());

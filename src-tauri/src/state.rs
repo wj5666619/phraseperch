@@ -15,4 +15,6 @@ pub struct AppState {
     pub queue: Mutex<Vec<ClipboardEntry>>,
     /// 外部编辑器临时文件监听：条目 id → (临时文件路径, 取消令牌)
     pub external: Mutex<HashMap<i64, (PathBuf, Arc<AtomicBool>)>>,
+    /// 解锁后驻留内存的口令派生密钥（32B）；未解锁为 None
+    pub secret: Mutex<Option<[u8; 32]>>,
 }

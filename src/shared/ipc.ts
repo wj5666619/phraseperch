@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { ClipboardEntry, Settings, UpdateStatus, ImportResult, StickerInfo, SyncReport } from "./types";
+import type { ClipboardEntry, Settings, UpdateStatus, ImportResult, StickerInfo, SyncReport, EncStatus } from "./types";
 
 export interface ListParams {
   [key: string]: unknown;
@@ -129,5 +129,23 @@ export const api = {
   },
   aiSuggest(id: number, kind: "summary" | "tags"): Promise<string> {
     return invoke("ai_suggest", { id, kind });
+  },
+  encryptionStatus(): Promise<EncStatus> {
+    return invoke("encryption_status");
+  },
+  setupEncryption(password: string): Promise<void> {
+    return invoke("setup_encryption", { password });
+  },
+  unlock(password: string): Promise<boolean> {
+    return invoke("unlock", { password });
+  },
+  lock(): Promise<void> {
+    return invoke("lock");
+  },
+  changeEncryptionPassword(oldPassword: string, newPassword: string): Promise<void> {
+    return invoke("change_encryption_password", { oldPassword, newPassword });
+  },
+  resetEncryption(): Promise<void> {
+    return invoke("reset_encryption");
   },
 };

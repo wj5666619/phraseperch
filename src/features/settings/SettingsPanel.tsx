@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { X, ImagePlus, Trash2, Plus } from "lucide-react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import type { Settings, AppCleanupPolicy, UpdateStatus, ImportResult, SyncReport } from "../../shared/types";
+import type { Settings, AppCleanupPolicy, UpdateStatus, ImportResult, SyncReport, EncStatus } from "../../shared/types";
 import { api } from "../../shared/ipc";
 import { useT, useLang } from "../../shared/i18n";
 import { formatRelative } from "../../shared/format";
@@ -244,10 +244,17 @@ export default function SettingsPanel({
   const [syncBusy, setSyncBusy] = useState(false);
   const [syncReport, setSyncReport] = useState<SyncReport | null>(null);
   const [syncError, setSyncError] = useState("");
+  const [encStatus, setEncStatus] = useState<EncStatus | null>(null);
+  const [encBusy, setEncBusy] = useState(false);
+  const [encError, setEncError] = useState("");
+  const [encPw, setEncPw] = useState("");
+  const [encPw2, setEncPw2] = useState("");
+  const [encOldPw, setEncOldPw] = useState("");
 
   useEffect(() => {
     api.getSettings().then(setSettings);
     api.getUpdateStatus().then(setUpdateStatus);
+    api.encryptionStatus().then(setEncStatus);
   }, []);
 
   if (!settings) return <div className="panel-loading">{t("state.loading")}</div>;
@@ -322,6 +329,101 @@ export default function SettingsPanel({
       setSyncError(String(e));
     } finally {
       setSyncBusy(false);
+    }
+  };
+
+  const refreshEnc = async () => {
+    const st = await api.encryptionStatus();
+    setEncStatus(st);
+  };
+
+  const encGuard = (): string | null => {
+    if (!encPw) return t("settings.encEmpty");
+    if (encPw !== encPw2) return t("settings.encMismatch");
+    return null;
+  };
+
+  const doSetupEnc = async () => {
+    const err = encGuard();
+    if (err) {
+      setEncError(err);
+      return;
+    }
+    setEncBusy(true);
+    setEncError("");
+    try {
+      await api.setupEncryption(encPw);
+      setEncPw("");
+      setEncPw2("");
+      await refreshEnc();
+    } catch (e) {
+      setEncError(String(e));
+    } finally {
+      setEncBusy(false);
+    }
+  };
+
+  const doUnlockEnc = async () => {
+    setEncBusy(true);
+    setEncError("");
+    try {
+      await api.unlock(encPw);
+      setEncPw("");
+      await refreshEnc();
+    } catch (e) {
+      setEncError(String(e));
+    } finally {
+      setEncBusy(false);
+    }
+  };
+
+  const doLockEnc = async () => {
+    setEncBusy(true);
+    setEncError("");
+    try {
+      await api.lock();
+      await refreshEnc();
+    } catch (e) {
+      setEncError(String(e));
+    } finally {
+      setEncBusy(false);
+    }
+  };
+
+  const doChangeEnc = async () => {
+    const err = encGuard();
+    if (err) {
+      setEncError(err);
+      return;
+    }
+    setEncBusy(true);
+    setEncError("");
+    try {
+      await api.changeEncryptionPassword(encOldPw, encPw);
+      setEncOldPw("");
+      setEncPw("");
+      setEncPw2("");
+      await refreshEnc();
+    } catch (e) {
+      setEncError(String(e));
+    } finally {
+      setEncBusy(false);
+    }
+  };
+
+  const doResetEnc = async () => {
+    setEncBusy(true);
+    setEncError("");
+    try {
+      await api.resetEncryption();
+      setEncOldPw("");
+      setEncPw("");
+      setEncPw2("");
+      await refreshEnc();
+    } catch (e) {
+      setEncError(String(e));
+    } finally {
+      setEncBusy(false);
     }
   };
 
@@ -1082,6 +1184,112 @@ export default function SettingsPanel({
             onChange={(e) => update("ai_model", e.target.value)}
           />
         </Row>
+      </Group>
+
+      <Group title={t("settings.group.security")}>
+        <Row
+          label={t("settings.encStatus")}
+          desc={
+            encStatus?.enabled
+              ? encStatus.unlocked
+                ? t("settings.encUnlocked")
+                : t("settings.encLocked")
+              : t("settings.encOff")
+          }
+        >
+          <span className="settings-value">
+            {encStatus?.enabled ? t("settings.encOn") : t("settings.encOff")}
+          </span>
+        </Row>
+
+        {!encStatus?.enabled && (
+          <>
+            <Row label={t("settings.encPw")}>
+              <input
+                type="password"
+                className="ignore-list__input"
+                value={encPw}
+                onChange={(e) => setEncPw(e.target.value)}
+              />
+            </Row>
+            <Row label={t("settings.encPw2")}>
+              <input
+                type="password"
+                className="ignore-list__input"
+                value={encPw2}
+                onChange={(e) => setEncPw2(e.target.value)}
+              />
+            </Row>
+            <Row label={t("settings.encSetup")}>
+              <button className="btn" disabled={encBusy} onClick={doSetupEnc}>
+                {t("settings.encSetupBtn")}
+              </button>
+            </Row>
+          </>
+        )}
+
+        {encStatus?.enabled && !encStatus.unlocked && (
+          <>
+            <Row label={t("settings.encPw")}>
+              <input
+                type="password"
+                className="ignore-list__input"
+                value={encPw}
+                onChange={(e) => setEncPw(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && doUnlockEnc()}
+              />
+            </Row>
+            <Row label={t("settings.encUnlock")}>
+              <button className="btn" disabled={encBusy} onClick={doUnlockEnc}>
+                {t("settings.encUnlockBtn")}
+              </button>
+            </Row>
+          </>
+        )}
+
+        {encStatus?.enabled && encStatus.unlocked && (
+          <>
+            <Row label={t("settings.encOldPw")}>
+              <input
+                type="password"
+                className="ignore-list__input"
+                value={encOldPw}
+                onChange={(e) => setEncOldPw(e.target.value)}
+              />
+            </Row>
+            <Row label={t("settings.encPw")}>
+              <input
+                type="password"
+                className="ignore-list__input"
+                value={encPw}
+                onChange={(e) => setEncPw(e.target.value)}
+              />
+            </Row>
+            <Row label={t("settings.encPw2")}>
+              <input
+                type="password"
+                className="ignore-list__input"
+                value={encPw2}
+                onChange={(e) => setEncPw2(e.target.value)}
+              />
+            </Row>
+            <Row label={t("settings.encChange")}>
+              <button className="btn" disabled={encBusy} onClick={doChangeEnc}>
+                {t("settings.encChangeBtn")}
+              </button>
+              <button className="btn" disabled={encBusy} onClick={doLockEnc}>
+                {t("settings.encLockBtn")}
+              </button>
+            </Row>
+            <Row label={t("settings.encReset")} desc={t("settings.encReset.desc")}>
+              <button className="btn btn--danger" disabled={encBusy} onClick={doResetEnc}>
+                {t("settings.encResetBtn")}
+              </button>
+            </Row>
+          </>
+        )}
+
+        {encError && <div className="hotkey-error">{encError}</div>}
       </Group>
 
       <Group title={t("settings.group.about")}>

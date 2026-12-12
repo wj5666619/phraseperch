@@ -112,6 +112,9 @@ pub async fn ai_suggest(
     if !settings.ai_enabled {
         return Err("AI 助手未开启".to_string());
     }
+    if crate::crypto::is_locked(&state) {
+        return Err("凭据已锁定，请先在设置中解锁".to_string());
+    }
 
     let content = {
         let conn = state.db.lock().unwrap();

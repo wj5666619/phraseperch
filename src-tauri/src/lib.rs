@@ -61,6 +61,7 @@ pub fn run() {
                 recent: Mutex::new(Vec::new()),
                 queue: Mutex::new(Vec::new()),
                 external: Mutex::new(HashMap::new()),
+                secret: Mutex::new(None),
             });
             app.manage(state.clone());
 
@@ -127,6 +128,12 @@ pub fn run() {
             sticker::close_all_stickers,
             sync::sync_now,
             ai::ai_suggest,
+            crypto::encryption_status,
+            crypto::setup_encryption,
+            crypto::unlock,
+            crypto::lock,
+            crypto::change_encryption_password,
+            crypto::reset_encryption,
         ])
         .run(tauri::generate_context!())
         .expect("启动 PhrasePerch 失败");

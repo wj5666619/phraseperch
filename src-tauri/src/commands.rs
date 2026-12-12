@@ -1,6 +1,7 @@
 use crate::db;
 use crate::models::{self, ClipboardEntry, Settings};
 use crate::state::AppState;
+use crate::crypto;
 use arboard::Clipboard;
 use rusqlite::Connection;
 use std::sync::{Arc, MutexGuard};
@@ -221,7 +222,13 @@ fn persist_settings(
     state: &AppStateState,
     settings: Settings,
 ) -> Result<(), String> {
-    crate::settings::save(&state.data_dir, &settings)?;
+    // 落盘副本：启用凭据加密且已解锁时，把明文凭据加密为密文再写盘，内存保留明文。
+    let mut disk = settings.clone();
+    let key = state.secret.lock().unwrap();
+    if settings.enc_enabled && key.is_some() {
+        crypto::seal_secrets(&mut disk, key.as_ref().unwrap());
+    }
+    crate::settings::save(&state.data_dir, &disk)?;
     *state.settings.lock().unwrap() = settings.clone();
     // 同步开机自启注册表项
     let _ = crate::autostart::set_autostart(settings.autostart);

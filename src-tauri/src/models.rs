@@ -259,6 +259,15 @@ pub struct Settings {
     /// R3 骨架：条目落库加密开关（暂未启用，预留 AES-GCM 对称加密）
     #[serde(default)]
     pub encrypt_enabled: bool,
+    /// 凭据加密是否启用（C 档：仅加密本地凭据，条目内容不加密）
+    #[serde(default)]
+    pub enc_enabled: bool,
+    /// 口令派生用随机 salt（base64）
+    #[serde(default)]
+    pub enc_salt: String,
+    /// 口令校验密文（base64 nonce+ciphertext，加密固定校验串）
+    #[serde(default)]
+    pub enc_verifier: String,
 
     /// WebDAV 根地址（如 https://dav.example.com/remote.php/dav/files/name）
     #[serde(default)]
@@ -407,6 +416,9 @@ impl Default for Settings {
             ai_api_key: String::new(),
             ai_model: String::new(),
             encrypt_enabled: false,
+            enc_enabled: false,
+            enc_salt: String::new(),
+            enc_verifier: String::new(),
             sync_webdav_url: String::new(),
             sync_username: String::new(),
             sync_password: String::new(),

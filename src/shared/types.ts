@@ -97,6 +97,9 @@ export interface Settings {
   ai_api_key: string;
   ai_model: string;
   encrypt_enabled: boolean;
+  enc_enabled: boolean;
+  enc_salt: string;
+  enc_verifier: string;
   sync_webdav_url: string;
   sync_username: string;
   sync_password: string;
@@ -122,6 +125,11 @@ export interface SyncReport {
   skipped: number;
   lastAt: number;
   message: string;
+}
+
+export interface EncStatus {
+  enabled: boolean;
+  unlocked: boolean;
 }
 
 export interface ImportResult {
