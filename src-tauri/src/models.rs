@@ -105,6 +105,10 @@ pub struct Settings {
     pub persistent_limit_enabled: bool,
     #[serde(default = "default_limit")]
     pub persistent_limit: i64,
+    #[serde(default)]
+    pub light_mode_enabled: bool,
+    #[serde(default = "default_light_idle")]
+    pub light_mode_idle_minutes: i64,
     #[serde(default = "default_true")]
     pub capture_files: bool,
     #[serde(default = "default_true")]
@@ -422,6 +426,9 @@ fn default_search_hotkey() -> String {
 fn default_limit() -> i64 {
     500
 }
+fn default_light_idle() -> i64 {
+    15
+}
 fn default_theme() -> String {
     "glass".to_string()
 }
@@ -477,6 +484,8 @@ impl Default for Settings {
             persistent: true,
             persistent_limit_enabled: false,
             persistent_limit: default_limit(),
+            light_mode_enabled: false,
+            light_mode_idle_minutes: default_light_idle(),
             capture_files: true,
             capture_rich_text: true,
             privacy_protection: true,

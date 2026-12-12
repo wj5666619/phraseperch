@@ -42,6 +42,8 @@ export interface Settings {
   persistent: boolean;
   persistent_limit_enabled: boolean;
   persistent_limit: number;
+  light_mode_enabled: boolean;
+  light_mode_idle_minutes: number;
   capture_files: boolean;
   capture_rich_text: boolean;
   privacy_protection: boolean;

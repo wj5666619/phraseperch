@@ -13,6 +13,7 @@ mod import_history;
 mod models;
 mod mqtt;
 mod lan;
+mod light;
 mod notify;
 mod process;
 mod settings;
@@ -90,6 +91,7 @@ pub fn run() {
             collector::spawn_collector(handle, state.clone());
             sync::spawn_auto_sync(app.handle().clone(), state.clone());
             mqtt::spawn_mqtt(app.handle().clone(), state.clone());
+            light::spawn_light_watcher(app.handle().clone(), state.clone());
             if state.settings.lock().unwrap().lan_enabled {
                 let _ = tauri::async_runtime::block_on(lan::lan_start(
                     app.handle().clone(),

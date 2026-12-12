@@ -907,6 +907,29 @@ export default function SettingsPanel({
             />
           </Row>
         )}
+        <Row label={t("settings.lightMode")} desc={t("settings.lightMode.desc")}>
+          <button
+            className={`switch ${settings.light_mode_enabled ? "on" : ""}`}
+            onClick={() => update("light_mode_enabled", !settings.light_mode_enabled)}
+          />
+        </Row>
+        {settings.light_mode_enabled && (
+          <Row label={t("settings.lightIdle")} desc={t("settings.lightIdle.desc")}>
+            <input
+              type="number"
+              min={1}
+              step={1}
+              className="number-input"
+              value={settings.light_mode_idle_minutes}
+              onChange={(e) =>
+                update(
+                  "light_mode_idle_minutes",
+                  Math.max(1, Math.floor(Number(e.target.value) || 15))
+                )
+              }
+            />
+          </Row>
+        )}
       </Group>
 
       <Group title={t("settings.group.rules")}>
