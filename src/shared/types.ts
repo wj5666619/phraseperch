@@ -79,6 +79,13 @@ export interface Settings {
   custom_background: string;
   cleanup_days: number;
   app_overrides: Record<string, string>;
+  show_search: boolean;
+  show_emoji: boolean;
+  show_tags: boolean;
+  show_time: boolean;
+  show_type: boolean;
+  show_thumbnail: boolean;
+  tag_size: number;
   // R3 骨架（预留，暂未启用）
   sync_enabled: boolean;
   sync_provider: string;

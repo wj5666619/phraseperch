@@ -561,6 +561,8 @@ function MainApp() {
         sourceApp={sourceApp}
         onSourceApp={setSourceApp}
         sourceApps={sourceApps}
+        showSearch={settings?.show_search ?? true}
+        showEmoji={settings?.show_emoji ?? true}
         onOpenEmoji={() => openDrawer("emoji")}
         onOpenSticker={() => openDrawer("sticker")}
         onOpenSettings={() => openDrawer("settings")}
@@ -594,6 +596,11 @@ function MainApp() {
                     active={activeIndex === index}
                     selected={selected?.id === entry.id}
                     queued={queueIds.has(entry.id)}
+                    showType={settings?.show_type ?? true}
+                    showTime={settings?.show_time ?? true}
+                    showTags={settings?.show_tags ?? true}
+                    showThumbnail={settings?.show_thumbnail ?? true}
+                    tagSize={settings?.tag_size ?? 1}
                     onSelect={(e) => {
                       if (settings?.click_copy_only) {
                         handleCopy(e);

@@ -229,6 +229,10 @@
   margin-top: 8px;
 }
 
+.entry-card__tags[data-tag-size="0"] .tag-chip { font-size: 10px; }
+.entry-card__tags[data-tag-size="1"] .tag-chip { font-size: 11px; }
+.entry-card__tags[data-tag-size="2"] .tag-chip { font-size: 12.5px; }
+
 /* ===== 详情侧栏（双栏可拖） ===== */
 .detail-split {
   flex: none;

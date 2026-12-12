@@ -861,6 +861,52 @@ export default function SettingsPanel({
             onClick={() => update("click_copy_only", !settings.click_copy_only)}
           />
         </Row>
+        <Row label={t("settings.showSearch")} desc={t("settings.showSearch.desc")}>
+          <button
+            className={`switch ${settings.show_search ? "on" : ""}`}
+            onClick={() => update("show_search", !settings.show_search)}
+          />
+        </Row>
+        <Row label={t("settings.showEmoji")} desc={t("settings.showEmoji.desc")}>
+          <button
+            className={`switch ${settings.show_emoji ? "on" : ""}`}
+            onClick={() => update("show_emoji", !settings.show_emoji)}
+          />
+        </Row>
+        <Row label={t("settings.showTags")} desc={t("settings.showTags.desc")}>
+          <button
+            className={`switch ${settings.show_tags ? "on" : ""}`}
+            onClick={() => update("show_tags", !settings.show_tags)}
+          />
+        </Row>
+        <Row label={t("settings.showTime")} desc={t("settings.showTime.desc")}>
+          <button
+            className={`switch ${settings.show_time ? "on" : ""}`}
+            onClick={() => update("show_time", !settings.show_time)}
+          />
+        </Row>
+        <Row label={t("settings.showType")} desc={t("settings.showType.desc")}>
+          <button
+            className={`switch ${settings.show_type ? "on" : ""}`}
+            onClick={() => update("show_type", !settings.show_type)}
+          />
+        </Row>
+        <Row label={t("settings.showThumbnail")} desc={t("settings.showThumbnail.desc")}>
+          <button
+            className={`switch ${settings.show_thumbnail ? "on" : ""}`}
+            onClick={() => update("show_thumbnail", !settings.show_thumbnail)}
+          />
+        </Row>
+        <Row label={t("settings.tagSize")}>
+          <select
+            value={settings.tag_size}
+            onChange={(e) => update("tag_size", Number(e.target.value))}
+          >
+            <option value={0}>{t("settings.font.small")}</option>
+            <option value={1}>{t("settings.font.medium")}</option>
+            <option value={2}>{t("settings.font.large")}</option>
+          </select>
+        </Row>
       </Group>
 
       <Group title={t("settings.group.hotkey")}>

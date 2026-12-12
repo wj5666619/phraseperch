@@ -46,6 +46,11 @@ interface Props {
   active: boolean;
   selected: boolean;
   queued: boolean;
+  showType: boolean;
+  showTime: boolean;
+  showTags: boolean;
+  showThumbnail: boolean;
+  tagSize: number;
   onSelect: (entry: ClipboardEntry) => void;
   onTogglePin: (id: number) => void;
   onToggleFavorite: (id: number) => void;
@@ -61,6 +66,11 @@ export default function EntryCard({
   active,
   selected,
   queued,
+  showType,
+  showTime,
+  showTags,
+  showThumbnail,
+  tagSize,
   onSelect,
   onTogglePin,
   onToggleFavorite,
@@ -76,7 +86,7 @@ export default function EntryCard({
   const sensitive = hasSensitiveTag(entry.tags);
   const sourceInitial = entry.source_app.trim().charAt(0).toUpperCase();
   const imgSrc =
-    entry.content_type === "image"
+    entry.content_type === "image" && showThumbnail
       ? convertFileSrc(entry.thumbnail || entry.content)
       : null;
   const filePaths =
@@ -103,18 +113,20 @@ export default function EntryCard({
       }}
     >
       <div className="entry-card__head">
-        <span className="entry-type" style={{ color: meta.color }}>
-          {entry.file_icon ? (
-            <img
-              className="entry-type__img"
-              src={convertFileSrc(entry.file_icon)}
-              alt=""
-            />
-          ) : (
-            <Icon size={15} />
-          )}
-          {tr(I18N_TYPE_KEYS[entry.content_type] ?? "filter.type.text")}
-        </span>
+        {showType && (
+          <span className="entry-type" style={{ color: meta.color }}>
+            {entry.file_icon ? (
+              <img
+                className="entry-type__img"
+                src={convertFileSrc(entry.file_icon)}
+                alt=""
+              />
+            ) : (
+              <Icon size={15} />
+            )}
+            {tr(I18N_TYPE_KEYS[entry.content_type] ?? "filter.type.text")}
+          </span>
+        )}
         {entry.source_app && (
           <span className="entry-source" title={entry.source_app}>
             {entry.app_icon ? (
@@ -130,7 +142,9 @@ export default function EntryCard({
           </span>
         )}
         {sensitive && <span className="sensitive-chip">sensitive</span>}
-        <span className="entry-time">{formatRelative(entry.timestamp, lang)}</span>
+        {showTime && (
+          <span className="entry-time">{formatRelative(entry.timestamp, lang)}</span>
+        )}
         <div className="entry-actions" onClick={(e) => e.stopPropagation()}>
           <button
             className={`icon-btn ${entry.is_pinned ? "active" : ""}`}
@@ -184,8 +198,8 @@ export default function EntryCard({
           entry.preview
         )}
       </div>
-      {entry.tags.length > 0 && (
-        <div className="entry-card__tags">
+      {showTags && entry.tags.length > 0 && (
+        <div className="entry-card__tags" data-tag-size={tagSize}>
           {entry.tags.map((t) => (
             <span className="tag-chip" key={t} style={tagStyle(t)}>
               {t}

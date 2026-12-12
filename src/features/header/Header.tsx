@@ -15,6 +15,8 @@ interface Props {
   sourceApp: string;
   onSourceApp: (v: string) => void;
   sourceApps: string[];
+  showSearch: boolean;
+  showEmoji: boolean;
   onOpenEmoji: () => void;
   onOpenSticker: () => void;
   onOpenSettings: () => void;
@@ -51,6 +53,8 @@ export default function Header({
   sourceApp,
   onSourceApp,
   sourceApps,
+  showSearch,
+  showEmoji,
   onOpenEmoji,
   onOpenSticker,
   onOpenSettings,
@@ -66,22 +70,26 @@ export default function Header({
             <span>{t("app.subtitle")}</span>
           </div>
         </div>
-        <div className="search-box">
-          <Search size={16} />
-          <input
-            type="search"
-            placeholder={t("common.searchPlaceholder")}
-            value={search}
-            onChange={(e) => onSearch(e.target.value)}
-          />
-        </div>
+        {showSearch && (
+          <div className="search-box">
+            <Search size={16} />
+            <input
+              type="search"
+              placeholder={t("common.searchPlaceholder")}
+              value={search}
+              onChange={(e) => onSearch(e.target.value)}
+            />
+          </div>
+        )}
         <div className="app-header__actions">
           <button className="icon-btn" title={t("drawer.sticker")} onClick={onOpenSticker}>
             <Pin size={18} />
           </button>
-          <button className="icon-btn" title={t("common.emoji")} onClick={onOpenEmoji}>
-            <Smile size={18} />
-          </button>
+          {showEmoji && (
+            <button className="icon-btn" title={t("common.emoji")} onClick={onOpenEmoji}>
+              <Smile size={18} />
+            </button>
+          )}
           <button className="icon-btn" title={t("common.settings")} onClick={onOpenSettings}>
             <Settings size={18} />
           </button>

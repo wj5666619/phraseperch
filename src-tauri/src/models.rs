@@ -207,6 +207,28 @@ pub struct Settings {
     #[serde(default)]
     pub app_overrides: std::collections::HashMap<String, String>,
 
+    /// 列表/外观显示开关：是否显示顶部搜索栏
+    #[serde(default = "default_true")]
+    pub show_search: bool,
+    /// 是否显示表情按钮与条目表情
+    #[serde(default = "default_true")]
+    pub show_emoji: bool,
+    /// 是否显示条目标签行
+    #[serde(default = "default_true")]
+    pub show_tags: bool,
+    /// 是否显示相对时间
+    #[serde(default = "default_true")]
+    pub show_time: bool,
+    /// 是否显示类型徽章
+    #[serde(default = "default_true")]
+    pub show_type: bool,
+    /// 是否在列表中显示图片缩略图
+    #[serde(default = "default_true")]
+    pub show_thumbnail: bool,
+    /// 标签字号档位：0 小 / 1 中 / 2 大
+    #[serde(default = "default_tag_size")]
+    pub tag_size: i32,
+
     /// R3 骨架：多端同步总开关（暂未启用，预留 WebDAV / LAN / MQTT 选型）
     #[serde(default)]
     pub sync_enabled: bool,
@@ -267,6 +289,10 @@ fn default_bg_opacity() -> f64 {
 fn default_font_size() -> i32 {
     1
 }
+
+fn default_tag_size() -> i32 {
+    1
+}
 fn default_sound_volume() -> f64 {
     0.12
 }
@@ -319,6 +345,13 @@ impl Default for Settings {
             custom_background: String::new(),
             cleanup_days: 0,
             app_overrides: std::collections::HashMap::new(),
+            show_search: true,
+            show_emoji: true,
+            show_tags: true,
+            show_time: true,
+            show_type: true,
+            show_thumbnail: true,
+            tag_size: 1,
             sync_enabled: false,
             sync_provider: default_none(),
             ai_enabled: false,
