@@ -46,6 +46,7 @@ export const zhDict: Record<string, string> = {
   "action.unfavorite": "取消收藏",
   "action.delete": "删除",
   "action.externalOpen": "外部打开",
+  "action.sticker": "钉到桌面",
   "action.addQueue": "加入队列",
   "action.removeQueue": "移出队列",
   "action.pinUp": "置顶上移",
@@ -242,4 +243,11 @@ export const zhDict: Record<string, string> = {
   "backup.copied": "配置已复制到剪贴板",
   "backup.imported": "配置已导入",
   "backup.failed": "操作失败：{e}",
+
+  // ===== 贴图钉桌面 =====
+  "sticker.close": "关闭",
+  "sticker.zoomIn": "放大",
+  "sticker.zoomOut": "缩小",
+  "sticker.opacity": "透明度",
+  "sticker.invalid": "无效的贴图条目",
 };

@@ -12,6 +12,7 @@ import {
   Trash2,
   ArrowUp,
   ArrowDown,
+  StickyNote,
 } from "lucide-react";
 import { listen } from "@tauri-apps/api/event";
 import { convertFileSrc } from "@tauri-apps/api/core";
@@ -457,6 +458,16 @@ export default function App() {
         icon: <ExternalLink size={14} />,
         onClick: () => api.openExternal(entry.id),
       },
+      ...(entry.content_type === "image"
+        ? [
+            {
+              key: "sticker",
+              label: t("action.sticker"),
+              icon: <StickyNote size={14} />,
+              onClick: () => api.openSticker(entry.id),
+            },
+          ]
+        : []),
       { key: "div1", label: "", divider: true, onClick: () => {} },
       {
         key: "del",

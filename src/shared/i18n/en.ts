@@ -46,6 +46,7 @@ export const enDict: Record<string, string> = {
   "action.unfavorite": "Unfavorite",
   "action.delete": "Delete",
   "action.externalOpen": "Open externally",
+  "action.sticker": "Pin to desktop",
   "action.addQueue": "Add to queue",
   "action.removeQueue": "Remove from queue",
   "action.pinUp": "Move up",
@@ -242,4 +243,11 @@ export const enDict: Record<string, string> = {
   "backup.copied": "Settings copied to clipboard",
   "backup.imported": "Settings imported",
   "backup.failed": "Operation failed: {e}",
+
+  // ===== Desktop sticker =====
+  "sticker.close": "Close",
+  "sticker.zoomIn": "Zoom in",
+  "sticker.zoomOut": "Zoom out",
+  "sticker.opacity": "Opacity",
+  "sticker.invalid": "Invalid sticker entry",
 };

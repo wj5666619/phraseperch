@@ -100,4 +100,10 @@ export const api = {
   importHistoryDb(path: string): Promise<ImportResult> {
     return invoke("import_history_db", { path });
   },
+  openSticker(id: number): Promise<void> {
+    return invoke("open_sticker", { id });
+  },
+  closeSticker(label: string): Promise<void> {
+    return invoke("close_sticker", { label });
+  },
 };

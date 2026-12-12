@@ -13,6 +13,7 @@ mod notify;
 mod process;
 mod settings;
 mod state;
+mod sticker;
 mod tray;
 mod win_clipboard;
 
@@ -103,6 +104,8 @@ pub fn run() {
             commands::set_background,
             commands::get_update_status,
             commands::import_history_db,
+            sticker::open_sticker,
+            sticker::close_sticker,
         ])
         .run(tauri::generate_context!())
         .expect("启动 PhrasePerch 失败");
