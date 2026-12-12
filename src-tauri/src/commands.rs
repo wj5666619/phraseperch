@@ -189,9 +189,9 @@ pub fn get_entry(state: AppStateState, id: i64) -> Result<Option<ClipboardEntry>
     Ok(entry)
 }
 
-#[tauri::command]
-pub fn delete_entry(state: AppStateState, id: i64) -> Result<(), String> {
-    if find_memory(state.inner(), id).is_some() {
+/// 移除单条记录：会话内存 / 数据库 + 图片缩略图回收 + 外部监听与贴纸几何清理。
+fn remove_one(state: &Arc<AppState>, id: i64) -> Result<(), String> {
+    if find_memory(state, id).is_some() {
         let mut mem = state.memory_entries.lock().unwrap();
         if let Some(idx) = mem.iter().position(|e| e.id == id) {
             let e = mem.remove(idx);
@@ -203,16 +203,16 @@ pub fn delete_entry(state: AppStateState, id: i64) -> Result<(), String> {
             }
         }
         drop(mem);
-        crate::external::cancel_watch(state.inner(), id);
+        crate::external::cancel_watch(state, id);
         crate::sticker::prune_geometry(&state.data_dir, id);
         return Ok(());
     }
     let entry = {
-        let conn = lock_db(&state);
+        let conn = lock_db(state);
         db::get_entry(&conn, id).map_err(|e| e.to_string())?
     };
     {
-        let conn = lock_db(&state);
+        let conn = lock_db(state);
         db::delete_entry(&conn, id).map_err(|e| e.to_string())?;
     }
     // 回收图片文件（原图 + 缩略图）
@@ -224,9 +224,24 @@ pub fn delete_entry(state: AppStateState, id: i64) -> Result<(), String> {
             }
         }
     }
-    crate::external::cancel_watch(state.inner(), id);
+    crate::external::cancel_watch(state, id);
     crate::sticker::prune_geometry(&state.data_dir, id);
     Ok(())
+}
+
+#[tauri::command]
+pub fn delete_entry(state: AppStateState, id: i64) -> Result<(), String> {
+    remove_one(state.inner(), id)
+}
+
+#[tauri::command]
+pub fn delete_entries(state: AppStateState, ids: Vec<i64>) -> Result<usize, String> {
+    let mut removed = 0usize;
+    for id in ids {
+        remove_one(state.inner(), id)?;
+        removed += 1;
+    }
+    Ok(removed)
 }
 
 #[tauri::command]

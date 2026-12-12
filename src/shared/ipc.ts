@@ -25,6 +25,9 @@ export const api = {
   deleteEntry(id: number): Promise<void> {
     return invoke("delete_entry", { id });
   },
+  deleteEntries(ids: number[]): Promise<number> {
+    return invoke("delete_entries", { ids });
+  },
   clearHistory(keepPinned = true): Promise<void> {
     return invoke("clear_history", { keepPinned });
   },

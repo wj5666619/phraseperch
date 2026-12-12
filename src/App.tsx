@@ -59,6 +59,7 @@ function MainApp() {
     togglePin,
     toggleFavorite,
     removeEntry,
+    remove,
   } = useEntries();
 
   const [search, setSearch] = useState("");
@@ -68,6 +69,7 @@ function MainApp() {
   const [dateRange, setDateRange] = useState("");
   const [sourceApp, setSourceApp] = useState("");
   const [selected, setSelected] = useState<ClipboardEntry | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [drawer, setDrawer] = useState<DrawerPanel>(null);
   const [toast, setToast] = useState("");
   const [menu, setMenu] = useState<{
@@ -418,6 +420,41 @@ function MainApp() {
     });
   };
 
+  const toggleSelect = (id: number) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const selectAllFiltered = () => {
+    setSelectedIds(new Set(filtered.map((e) => e.id)));
+  };
+
+  const clearSelection = () => setSelectedIds(new Set());
+
+  const doBatchDelete = async () => {
+    const ids = [...selectedIds];
+    if (ids.length === 0) return;
+    await api.deleteEntries(ids);
+    ids.forEach((id) => remove(id));
+    setQueue((q) => q.filter((x) => !ids.includes(x.id)));
+    if (selected && ids.includes(selected.id)) setSelected(null);
+    setSelectedIds(new Set());
+  };
+
+  const requestBatchDelete = () => {
+    setConfirm({
+      title: t("confirm.batchDeleteTitle"),
+      message: t("confirm.batchDeleteMsg").replace("{n}", String(selectedIds.size)),
+      confirmText: t("action.delete"),
+      danger: true,
+      action: doBatchDelete,
+    });
+  };
+
   const enqueue = async (entry: ClipboardEntry) => {
     if (queueIds.has(entry.id)) {
       await api.queueRemove(entry.id);
@@ -678,6 +715,24 @@ function MainApp() {
 
       <div className="app-body">
         <main className="entry-list" tabIndex={0}>
+          {selectedIds.size > 0 && (
+            <div className="batch-bar">
+              <span className="batch-bar__count">
+                {t("batch.selected").replace("{n}", String(selectedIds.size))}
+              </span>
+              <div className="batch-bar__actions">
+                <button className="btn" onClick={selectAllFiltered}>
+                  {t("batch.selectAll")}
+                </button>
+                <button className="btn" onClick={clearSelection}>
+                  {t("action.cancel")}
+                </button>
+                <button className="btn btn--danger" onClick={requestBatchDelete}>
+                  <Trash2 size={15} /> {t("batch.deleteSelected")}
+                </button>
+              </div>
+            </div>
+          )}
           {showScrollTop && (settings?.show_scroll_top_button ?? true) && (
             <button className="scroll-top" title={t("state.backToTop")} onClick={scrollTop}>
               <ArrowUp size={16} />
@@ -715,6 +770,7 @@ function MainApp() {
                       entry={entry}
                       active={activeIndex === idx}
                       selected={selected?.id === entry.id}
+                      checked={selectedIds.has(entry.id)}
                       queued={queueIds.has(entry.id)}
                       showType={settings?.show_type ?? true}
                       showTime={settings?.show_time ?? true}
@@ -741,6 +797,7 @@ function MainApp() {
                         if (target) requestDelete(target);
                       }}
                       onQueue={enqueue}
+                      onToggleSelect={() => toggleSelect(entry.id)}
                       onContextMenuEntry={(e, entry) => {
                         e.preventDefault();
                         setMenu({ entry, x: e.clientX, y: e.clientY });

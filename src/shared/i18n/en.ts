@@ -47,6 +47,7 @@ export const enDict: Record<string, string> = {
   "action.favorite": "Favorite",
   "action.unfavorite": "Unfavorite",
   "action.delete": "Delete",
+  "action.select": "Select",
   "action.externalOpen": "Open externally",
   "action.sticker": "Pin to desktop",
   "action.saveAs": "Save as",
@@ -90,6 +91,13 @@ export const enDict: Record<string, string> = {
   "confirm.deleteTitle": "Delete this clip?",
   "confirm.clearQueueTitle": "Clear the paste queue?",
   "confirm.clearQueueMsg": "{n} items in the queue",
+  "confirm.batchDeleteTitle": "Delete selected items?",
+  "confirm.batchDeleteMsg": "{n} items will be deleted. This cannot be undone.",
+
+  // Batch selection
+  "batch.selected": "{n} selected",
+  "batch.selectAll": "Select all",
+  "batch.deleteSelected": "Delete selected",
 
   // Detail
   "detail.addTagPlaceholder": "Add tag…",

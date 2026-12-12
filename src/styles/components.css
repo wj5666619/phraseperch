@@ -175,6 +175,10 @@
   background: var(--card-selected);
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
+.entry-card.checked {
+  border-color: rgba(var(--accent-rgb), 0.55);
+  background: var(--accent-soft);
+}
 .entry-card__head {
   display: flex;
   align-items: center;
@@ -247,6 +251,45 @@
 .entry-card.selected .entry-actions--selected-only,
 .entry-card.active .entry-actions--selected-only {
   opacity: 1;
+}
+.entry-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  border-radius: 6px;
+  border: 1.5px solid var(--text-secondary);
+  color: #fff;
+  transition: background var(--duration-fast), border-color var(--duration-fast);
+}
+.entry-check.on {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.batch-bar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+  border-radius: 14px;
+  background: var(--bg-element);
+}
+.batch-bar__count {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.batch-bar__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 .entry-card__preview {
   font-size: 13px;

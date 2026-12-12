@@ -115,6 +115,7 @@ pub fn run() {
             commands::list_entries,
             commands::get_entry,
             commands::delete_entry,
+            commands::delete_entries,
             commands::clear_history,
             commands::merge_duplicates,
             commands::toggle_pin,

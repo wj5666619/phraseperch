@@ -47,6 +47,7 @@ export const zhDict: Record<string, string> = {
   "action.favorite": "收藏",
   "action.unfavorite": "取消收藏",
   "action.delete": "删除",
+  "action.select": "选择",
   "action.externalOpen": "外部打开",
   "action.sticker": "钉到桌面",
   "action.saveAs": "另存为",
@@ -90,6 +91,13 @@ export const zhDict: Record<string, string> = {
   "confirm.deleteTitle": "删除这条记录？",
   "confirm.clearQueueTitle": "清空粘贴队列？",
   "confirm.clearQueueMsg": "队列中有 {n} 条记录",
+  "confirm.batchDeleteTitle": "删除所选记录？",
+  "confirm.batchDeleteMsg": "将删除 {n} 条记录，此操作不可恢复",
+
+  // 批量选择
+  "batch.selected": "已选 {n} 条",
+  "batch.selectAll": "全选",
+  "batch.deleteSelected": "删除所选",
 
   // 详情
   "detail.addTagPlaceholder": "添加标签…",

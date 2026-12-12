@@ -45,6 +45,7 @@ interface Props {
   entry: ClipboardEntry;
   active: boolean;
   selected: boolean;
+  checked: boolean;
   queued: boolean;
   showType: boolean;
   showTime: boolean;
@@ -55,6 +56,7 @@ interface Props {
   actionsSelectedOnly: boolean;
   myDeviceId?: string;
   onSelect: (entry: ClipboardEntry) => void;
+  onToggleSelect: (id: number) => void;
   onTogglePin: (id: number) => void;
   onToggleFavorite: (id: number) => void;
   onCopy: (entry: ClipboardEntry, plain: boolean) => void;
@@ -68,6 +70,7 @@ export default function EntryCard({
   entry,
   active,
   selected,
+  checked,
   queued,
   showType,
   showTime,
@@ -78,6 +81,7 @@ export default function EntryCard({
   actionsSelectedOnly,
   myDeviceId,
   onSelect,
+  onToggleSelect,
   onTogglePin,
   onToggleFavorite,
   onCopy,
@@ -111,7 +115,7 @@ export default function EntryCard({
       draggable
       className={`entry-card fade-up ${active ? "active" : ""} ${
         selected ? "selected" : ""
-      } ${entry.is_pinned ? "pinned" : ""}`}
+      } ${checked ? "checked" : ""} ${entry.is_pinned ? "pinned" : ""}`}
       onClick={() => onSelect(entry)}
       onContextMenu={(e) => onContextMenuEntry(e, entry)}
       onDragStart={(e) => {
@@ -165,6 +169,16 @@ export default function EntryCard({
           className={`entry-actions${actionsSelectedOnly ? " entry-actions--selected-only" : ""}`}
           onClick={(e) => e.stopPropagation()}
         >
+          <button
+            className={`entry-check${checked ? " on" : ""}`}
+            title={tr("action.select")}
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleSelect(entry.id);
+            }}
+          >
+            {checked && <Check size={13} />}
+          </button>
           <button
             className={`icon-btn ${entry.is_pinned ? "active" : ""}`}
             title={tr("action.pin")}
