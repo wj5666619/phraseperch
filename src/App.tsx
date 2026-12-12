@@ -148,6 +148,9 @@ function MainApp() {
     const alpha = Math.min(1, Math.max(0.3, s.background_opacity || 0.72));
     document.body.dataset.alpha = String(alpha);
     document.body.style.setProperty("--bg-alpha", String(alpha));
+    const imgAlpha = Math.min(1, Math.max(0, s.background_image_opacity ?? 0.5));
+    document.body.style.setProperty("--bg-image-alpha", String(imgAlpha));
+    document.body.dataset.border = s.show_app_border ? "1" : "0";
     const mode =
       s.color_mode === "auto"
         ? window.matchMedia("(prefers-color-scheme: dark)").matches
@@ -514,8 +517,23 @@ function MainApp() {
       const len = filtered.length;
       if (len === 0) return;
 
-      // 数字键 1–9 快速粘贴对应条目（独立于方向键开关）
-      if (settings?.number_paste && /^[1-9]$/.test(e.key)) {
+      // 数字键 1–9 快速粘贴对应条目（独立于方向键开关；需配合修饰键）
+      const modifier = settings?.quick_paste_modifier ?? "alt";
+      const modifierMatch =
+        modifier === "disabled"
+          ? false
+          : modifier === "ctrl"
+            ? e.ctrlKey
+            : modifier === "alt"
+              ? e.altKey
+              : modifier === "shift"
+                ? e.shiftKey
+                : e.metaKey;
+      if (
+        settings?.number_paste &&
+        modifierMatch &&
+        /^[1-9]$/.test(e.key)
+      ) {
         const entry = filtered[Number(e.key) - 1];
         if (entry) {
           e.preventDefault();
@@ -582,6 +600,7 @@ function MainApp() {
         sourceApps={sourceApps}
         showSearch={settings?.show_search ?? true}
         showEmoji={settings?.show_emoji ?? true}
+        showTagManager={settings?.tag_manager_enabled ?? true}
         onOpenEmoji={() => openDrawer("emoji")}
         onOpenSticker={() => openDrawer("sticker")}
         onOpenSettings={() => openDrawer("settings")}
@@ -589,7 +608,7 @@ function MainApp() {
 
       <div className="app-body">
         <main className="entry-list">
-          {showScrollTop && (
+          {showScrollTop && (settings?.show_scroll_top_button ?? true) && (
             <button className="scroll-top" title={t("state.backToTop")} onClick={scrollTop}>
               <ArrowUp size={16} />
             </button>
@@ -620,6 +639,8 @@ function MainApp() {
                     showTags={settings?.show_tags ?? true}
                     showThumbnail={settings?.show_thumbnail ?? true}
                     tagSize={settings?.tag_size ?? 1}
+                    showSourceIcon={settings?.show_source_app_icon ?? true}
+                    actionsSelectedOnly={settings?.hide_unselected_actions ?? false}
                     onSelect={(e) => {
                       if (settings?.click_copy_only) {
                         handleCopy(e);

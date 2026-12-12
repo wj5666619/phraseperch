@@ -88,6 +88,12 @@ export interface Settings {
   tag_size: number;
   number_paste: boolean;
   takeover_win_v: boolean;
+  show_scroll_top_button: boolean;
+  tag_manager_enabled: boolean;
+  show_app_border: boolean;
+  show_source_app_icon: boolean;
+  hide_unselected_actions: boolean;
+  background_image_opacity: number;
   // R3 骨架（预留，暂未启用）
   sync_enabled: boolean;
   sync_provider: string;

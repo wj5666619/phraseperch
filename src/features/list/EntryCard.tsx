@@ -51,6 +51,8 @@ interface Props {
   showTags: boolean;
   showThumbnail: boolean;
   tagSize: number;
+  showSourceIcon: boolean;
+  actionsSelectedOnly: boolean;
   onSelect: (entry: ClipboardEntry) => void;
   onTogglePin: (id: number) => void;
   onToggleFavorite: (id: number) => void;
@@ -71,6 +73,8 @@ export default function EntryCard({
   showTags,
   showThumbnail,
   tagSize,
+  showSourceIcon,
+  actionsSelectedOnly,
   onSelect,
   onTogglePin,
   onToggleFavorite,
@@ -127,7 +131,7 @@ export default function EntryCard({
             {tr(I18N_TYPE_KEYS[entry.content_type] ?? "filter.type.text")}
           </span>
         )}
-        {entry.source_app && (
+        {entry.source_app && showSourceIcon && (
           <span className="entry-source" title={entry.source_app}>
             {entry.app_icon ? (
               <img
@@ -145,7 +149,10 @@ export default function EntryCard({
         {showTime && (
           <span className="entry-time">{formatRelative(entry.timestamp, lang)}</span>
         )}
-        <div className="entry-actions" onClick={(e) => e.stopPropagation()}>
+        <div
+          className={`entry-actions${actionsSelectedOnly ? " entry-actions--selected-only" : ""}`}
+          onClick={(e) => e.stopPropagation()}
+        >
           <button
             className={`icon-btn ${entry.is_pinned ? "active" : ""}`}
             title={tr("action.pin")}

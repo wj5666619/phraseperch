@@ -9,6 +9,8 @@
   --bg-alpha: 0.72;
   /* 自定义背景图（url(...)），缺省 none */
   --bg-image: none;
+  /* 自定义背景图不透明度 0.0–1.0 */
+  --bg-image-alpha: 0.5;
 
   /* 圆角 */
   --radius-window: 22px;
@@ -194,12 +196,31 @@ body {
   height: 100%;
   display: flex;
   flex-direction: column;
-  background: var(--bg-image) center / cover no-repeat,
-    rgba(var(--bg-window-rgb), var(--bg-alpha, 0.72));
+  background: rgba(var(--bg-window-rgb), var(--bg-alpha, 0.72));
   backdrop-filter: blur(28px) saturate(150%);
   -webkit-backdrop-filter: blur(28px) saturate(150%);
+  border: var(--glass-border);
   border-radius: var(--radius-window);
   overflow: hidden;
+}
+
+.app-shell[data-border="0"] {
+  border-color: transparent;
+}
+
+.app-shell > * {
+  position: relative;
+  z-index: 1;
+}
+
+.app-shell::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--bg-image) center / cover no-repeat;
+  opacity: var(--bg-image-alpha, 0.5);
+  z-index: 0;
+  pointer-events: none;
 }
 
 .app-shell::before {

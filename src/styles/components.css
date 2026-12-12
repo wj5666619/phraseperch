@@ -212,6 +212,10 @@
 .entry-card:hover .entry-actions {
   opacity: 1;
 }
+.entry-card.selected .entry-actions--selected-only,
+.entry-card.active .entry-actions--selected-only {
+  opacity: 1;
+}
 .entry-card__preview {
   font-size: 13px;
   line-height: 1.5;

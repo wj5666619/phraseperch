@@ -234,6 +234,24 @@ pub struct Settings {
     /// 接管 Win+V 全局热键，呼出本应用（覆盖系统剪贴板历史）
     #[serde(default)]
     pub takeover_win_v: bool,
+    /// 列表可滚动时显示回顶部按钮
+    #[serde(default = "default_true")]
+    pub show_scroll_top_button: bool,
+    /// 标签管理器面板入口可见
+    #[serde(default = "default_true")]
+    pub tag_manager_enabled: bool,
+    /// 窗口/卡片外边框可见
+    #[serde(default = "default_true")]
+    pub show_app_border: bool,
+    /// 卡片显示来源应用图标
+    #[serde(default = "default_true")]
+    pub show_source_app_icon: bool,
+    /// 仅当前选中条目常显操作按钮（未选中隐藏）
+    #[serde(default)]
+    pub hide_unselected_actions: bool,
+    /// 自定义背景图不透明度 0.0–1.0
+    #[serde(default = "default_bg_image_opacity")]
+    pub background_image_opacity: f64,
 
     /// R3 骨架：多端同步总开关（暂未启用，预留 WebDAV / LAN / MQTT 选型）
     #[serde(default)]
@@ -332,6 +350,9 @@ fn default_quick_paste() -> String {
 fn default_bg_opacity() -> f64 {
     0.72
 }
+fn default_bg_image_opacity() -> f64 {
+    0.5
+}
 fn default_font_size() -> i32 {
     1
 }
@@ -408,6 +429,12 @@ impl Default for Settings {
             tag_size: 1,
             number_paste: false,
             takeover_win_v: false,
+            show_scroll_top_button: true,
+            tag_manager_enabled: true,
+            show_app_border: true,
+            show_source_app_icon: true,
+            hide_unselected_actions: false,
+            background_image_opacity: default_bg_image_opacity(),
             sync_enabled: false,
             sync_provider: default_none(),
             ai_enabled: false,

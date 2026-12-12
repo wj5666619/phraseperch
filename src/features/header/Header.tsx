@@ -17,6 +17,7 @@ interface Props {
   sourceApps: string[];
   showSearch: boolean;
   showEmoji: boolean;
+  showTagManager: boolean;
   onOpenEmoji: () => void;
   onOpenSticker: () => void;
   onOpenSettings: () => void;
@@ -55,6 +56,7 @@ export default function Header({
   sourceApps,
   showSearch,
   showEmoji,
+  showTagManager,
   onOpenEmoji,
   onOpenSticker,
   onOpenSettings,
@@ -110,12 +112,14 @@ export default function Header({
           >
             <Star size={14} /> {t("view.favorites")}
           </button>
-          <button
-            className={view === "tags" ? "active" : ""}
-            onClick={() => onViewChange("tags")}
-          >
-            <Tag size={14} /> {t("view.tags")}
-          </button>
+          {showTagManager && (
+            <button
+              className={view === "tags" ? "active" : ""}
+              onClick={() => onViewChange("tags")}
+            >
+              <Tag size={14} /> {t("view.tags")}
+            </button>
+          )}
         </div>
         <div className="type-filters">
           {TYPE_FILTERS.map((f) => (

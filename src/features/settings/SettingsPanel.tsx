@@ -265,6 +265,9 @@ export default function SettingsPanel({
     const alpha = Math.min(1, Math.max(0.3, s.background_opacity || 0.72));
     document.body.dataset.alpha = String(alpha);
     document.body.style.setProperty("--bg-alpha", String(alpha));
+    const imgAlpha = Math.min(1, Math.max(0, s.background_image_opacity ?? 0.5));
+    document.body.style.setProperty("--bg-image-alpha", String(imgAlpha));
+    document.body.dataset.border = s.show_app_border ? "1" : "0";
     const mode =
       s.color_mode === "auto"
         ? window.matchMedia("(prefers-color-scheme: dark)").matches
@@ -289,6 +292,8 @@ export default function SettingsPanel({
     "theme",
     "color_mode",
     "background_opacity",
+    "background_image_opacity",
+    "show_app_border",
     "compact_mode",
     "font_size",
     "split_view",
@@ -780,6 +785,28 @@ export default function SettingsPanel({
             onClick={() => update("number_paste", !settings.number_paste)}
           />
         </Row>
+        <Row
+          label={t("settings.quickPasteModifier")}
+          desc={t("settings.quickPasteModifier.desc")}
+        >
+          <select
+            value={settings.quick_paste_modifier}
+            disabled={!settings.number_paste}
+            onChange={(e) => update("quick_paste_modifier", e.target.value)}
+          >
+            <option value="disabled">{t("settings.modifier.disabled")}</option>
+            <option value="ctrl">{t("settings.modifier.ctrl")}</option>
+            <option value="alt">{t("settings.modifier.alt")}</option>
+            <option value="shift">{t("settings.modifier.shift")}</option>
+            <option value="meta">{t("settings.modifier.meta")}</option>
+          </select>
+        </Row>
+        <Row label={t("settings.tagManager")} desc={t("settings.tagManager.desc")}>
+          <button
+            className={`switch ${settings.tag_manager_enabled ? "on" : ""}`}
+            onClick={() => update("tag_manager_enabled", !settings.tag_manager_enabled)}
+          />
+        </Row>
         <Row label={t("settings.limitEnabled")} desc={t("settings.limitEnabled.desc")}>
           <button
             className={`switch ${settings.persistent_limit_enabled ? "on" : ""}`}
@@ -939,6 +966,12 @@ export default function SettingsPanel({
             <option value="dark">{t("settings.mode.dark")}</option>
           </select>
         </Row>
+        <Row label={t("settings.appBorder")} desc={t("settings.appBorder.desc")}>
+          <button
+            className={`switch ${settings.show_app_border ? "on" : ""}`}
+            onClick={() => update("show_app_border", !settings.show_app_border)}
+          />
+        </Row>
         <Row label={t("settings.bgOpacity")} desc={`${Math.round((settings.background_opacity || 0.72) * 100)}%`}>
           <input
             type="range"
@@ -960,6 +993,20 @@ export default function SettingsPanel({
               </button>
             )}
           </div>
+        </Row>
+        <Row
+          label={t("settings.bgImageOpacity")}
+          desc={`${Math.round((settings.background_image_opacity ?? 0.5) * 100)}%`}
+        >
+          <input
+            type="range"
+            min={0}
+            max={1}
+            step={0.01}
+            disabled={!settings.custom_background}
+            value={settings.background_image_opacity ?? 0.5}
+            onChange={(e) => update("background_image_opacity", Number(e.target.value))}
+          />
         </Row>
         <Row label={t("settings.compact")} desc={t("settings.compact.desc")}>
           <button
@@ -1023,6 +1070,21 @@ export default function SettingsPanel({
           <button
             className={`switch ${settings.show_thumbnail ? "on" : ""}`}
             onClick={() => update("show_thumbnail", !settings.show_thumbnail)}
+          />
+        </Row>
+        <Row label={t("settings.sourceIcon")} desc={t("settings.sourceIcon.desc")}>
+          <button
+            className={`switch ${settings.show_source_app_icon ? "on" : ""}`}
+            onClick={() => update("show_source_app_icon", !settings.show_source_app_icon)}
+          />
+        </Row>
+        <Row
+          label={t("settings.actionsSelectedOnly")}
+          desc={t("settings.actionsSelectedOnly.desc")}
+        >
+          <button
+            className={`switch ${settings.hide_unselected_actions ? "on" : ""}`}
+            onClick={() => update("hide_unselected_actions", !settings.hide_unselected_actions)}
           />
         </Row>
         <Row label={t("settings.tagSize")}>
