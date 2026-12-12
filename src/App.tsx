@@ -37,7 +37,7 @@ import { playTick } from "./shared/sound";
 import ContextMenu, { type MenuItem } from "./shared/components/ContextMenu";
 import ConfirmDialog from "./shared/components/ConfirmDialog";
 import type { ClipboardEntry, Settings } from "./shared/types";
-import { I18nProvider, normalizeLang, useT } from "./shared/i18n";
+import { I18nProvider, normalizeLang, useT, type Lang } from "./shared/i18n";
 
 const DOCK_WIDTH = 12;
 const NORMAL_W = 980;
@@ -46,7 +46,7 @@ const RESUME_DELAY = 1200;
 
 const win = getCurrentWindow();
 
-export default function App() {
+function MainApp() {
   const {
     entries,
     loading,
@@ -541,7 +541,6 @@ export default function App() {
     setDrawer((cur) => (cur === p ? null : p));
 
   return (
-    <I18nProvider lang={normalizeLang(settings?.language)}>
     <div
       className={`app-shell${docked ? " docked" : ""}`}
       onMouseEnter={handleDockEnter}
@@ -708,6 +707,20 @@ export default function App() {
 
       {toast && <div className="toast">{toast}</div>}
     </div>
+  );
+}
+
+export default function App() {
+  const [lang, setLang] = useState<Lang>("zh");
+  useEffect(() => {
+    api
+      .getSettings()
+      .then((s) => setLang(normalizeLang(s.language)))
+      .catch(() => setLang("zh"));
+  }, []);
+  return (
+    <I18nProvider lang={lang}>
+      <MainApp />
     </I18nProvider>
   );
 }
