@@ -282,6 +282,15 @@ pub fn delete_entry(conn: &Connection, id: i64) -> Result<()> {
     Ok(())
 }
 
+/// 统计仍引用某图片路径（content 或 thumbnail）的条目数；同指纹图片被多条目共享，
+/// 仅当引用归零才可删除文件，避免删掉其他同图条目仍在使用的图。
+pub fn count_image_refs(conn: &Connection, path: &str) -> Result<i64> {
+    let mut stmt = conn
+        .prepare("SELECT COUNT(*) FROM entries WHERE content = ?1 OR thumbnail = ?1")?;
+    let n: i64 = stmt.query_row(params![path], |r| r.get(0))?;
+    Ok(n)
+}
+
 pub fn clear_history(conn: &Connection, keep_pinned: bool) -> Result<()> {
     if keep_pinned {
         conn.execute("DELETE FROM entries WHERE is_pinned = 0", [])?;

@@ -164,6 +164,7 @@ export interface SyncReport {
   uploaded: number;
   imported: number;
   skipped: number;
+  images: number;
   lastAt: number;
   message: string;
 }

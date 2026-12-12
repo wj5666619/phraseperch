@@ -220,12 +220,17 @@ fn remove_one(state: &Arc<AppState>, id: i64) -> Result<(), String> {
         let conn = lock_db(state);
         db::delete_entry(&conn, id).map_err(|e| e.to_string())?;
     }
-    // 回收图片文件（原图 + 缩略图）
+    // 回收图片文件：同指纹图片可能被多条目共享，引用归零才删，避免误删仍被使用的图。
     if let Some(e) = entry {
         if e.content_type == "image" {
-            let _ = std::fs::remove_file(&e.content);
-            if let Some(thumb) = e.thumbnail {
-                let _ = std::fs::remove_file(thumb);
+            let conn = lock_db(state);
+            if db::count_image_refs(&conn, &e.content).unwrap_or(1) == 0 {
+                let _ = std::fs::remove_file(&e.content);
+            }
+            if let Some(thumb) = e.thumbnail.clone() {
+                if db::count_image_refs(&conn, &thumb).unwrap_or(1) == 0 {
+                    let _ = std::fs::remove_file(thumb);
+                }
             }
         }
     }
@@ -290,7 +295,11 @@ pub fn clear_history(state: AppStateState, keep_pinned: Option<bool>) -> Result<
         *mem = kept;
     }
     for path in images {
-        let _ = std::fs::remove_file(path);
+        // 库已清空，仅删无存活引用的图；置顶条目仍共享的图予以保留。
+        let conn = lock_db(&state);
+        if db::count_image_refs(&conn, &path).unwrap_or(1) == 0 {
+            let _ = std::fs::remove_file(path);
+        }
     }
     // 贴纸几何为临时缓存，随历史清空一并删除
     crate::sticker::clear_geometries(&state.data_dir);

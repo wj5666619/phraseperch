@@ -338,6 +338,7 @@ export const enDict: Record<string, string> = {
   "settings.syncing": "Syncing…",
   "settings.syncUploaded": "Uploaded",
   "settings.syncImported": "Imported",
+  "settings.syncImages": "Images",
 
   "settings.group.mqtt": "MQTT Cross-device",
   "settings.mqttEnabled": "Enable MQTT",

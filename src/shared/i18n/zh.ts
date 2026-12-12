@@ -338,6 +338,7 @@ export const zhDict: Record<string, string> = {
   "settings.syncing": "同步中…",
   "settings.syncUploaded": "上传",
   "settings.syncImported": "并入",
+  "settings.syncImages": "图片",
 
   "settings.group.mqtt": "MQTT 跨端通知",
   "settings.mqttEnabled": "启用 MQTT",

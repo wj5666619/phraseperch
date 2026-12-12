@@ -1658,7 +1658,7 @@ export default function SettingsPanel({
           label={t("settings.syncLast")}
           desc={
             syncReport
-              ? `${t("settings.syncUploaded")}: ${syncReport.uploaded} · ${t("settings.syncImported")}: ${syncReport.imported}`
+              ? `${t("settings.syncUploaded")}: ${syncReport.uploaded} · ${t("settings.syncImported")}: ${syncReport.imported} · ${t("settings.syncImages")}: ${syncReport.images}`
               : undefined
           }
         >
