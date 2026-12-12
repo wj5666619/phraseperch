@@ -2,6 +2,9 @@
 
 跨平台剪贴板管理器 · 基于 Tauri 2 + React + Rust
 
+![Build](https://github.com/wj5666619/phraseperch/actions/workflows/build.yml/badge.svg)
+![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)
+
 > 收集每一段复制，收纳字句与片段。
 
 ## 功能
