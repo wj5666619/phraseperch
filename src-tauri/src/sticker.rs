@@ -68,13 +68,12 @@ pub fn open_sticker(
         return Err("not an image entry".to_string());
     }
 
-    let label = format!("sticker-{}", id);
-    // 同一图片已开贴纸窗时直接聚焦，避免重复开窗
-    if let Some(win) = app.get_webview_window(&label) {
-        let _ = win.unminimize();
-        let _ = win.set_focus();
-        return Ok(());
-    }
+    // label 加纳秒后缀，允许同条目重复开多个贴纸窗；几何仍按条目记忆。
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let label = format!("sticker-{}-{}", id, nanos);
 
     let url = format!("index.html#sticker/{}", id);
     let mut builder = WebviewWindowBuilder::new(&app, &label, WebviewUrl::App(url.into()))
@@ -97,6 +96,27 @@ pub fn open_sticker(
     }
 
     builder.build().map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// 将贴纸条目图片另存到目标路径（前端保存对话框给出）。
+#[tauri::command]
+pub fn save_sticker_image(
+    state: tauri::State<'_, Arc<AppState>>,
+    id: i64,
+    target: String,
+) -> Result<(), String> {
+    let conn = state.db.lock().unwrap();
+    let entry = db::get_entry(&conn, id).map_err(|e| e.to_string())?;
+    let entry = entry.ok_or_else(|| "entry not found".to_string())?;
+    if entry.content_type != "image" {
+        return Err("not an image entry".to_string());
+    }
+    let src = std::path::PathBuf::from(&entry.content);
+    if !src.is_file() {
+        return Err("source image not found".to_string());
+    }
+    std::fs::copy(&src, &target).map_err(|e| e.to_string())?;
     Ok(())
 }
 

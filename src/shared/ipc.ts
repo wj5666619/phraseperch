@@ -109,4 +109,7 @@ export const api = {
   saveStickerGeometry(id: number, x: number, y: number, width: number, height: number): Promise<void> {
     return invoke("save_sticker_geometry", { id, x, y, width, height });
   },
+  saveStickerImage(id: number, target: string): Promise<void> {
+    return invoke("save_sticker_image", { id, target });
+  },
 };

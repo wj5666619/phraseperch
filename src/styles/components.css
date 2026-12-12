@@ -1138,8 +1138,11 @@ body[data-font="2"] .detail-pane__body {
   left: 50%;
   transform: translateX(-50%);
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: center;
   gap: 6px;
+  max-width: 94%;
   padding: 6px 8px;
   border-radius: 12px;
   background: rgba(28, 32, 44, 0.72);
@@ -1178,6 +1181,31 @@ body[data-font="2"] .detail-pane__body {
   width: 72px;
   accent-color: #6b93ff;
   cursor: pointer;
+}
+
+.sticker__divider {
+  width: 1px;
+  height: 16px;
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.sticker__btn.active {
+  background: rgba(107, 147, 255, 0.85);
+}
+
+.sticker__toast {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: rgba(28, 32, 44, 0.82);
+  color: #fff;
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 2;
 }
 
 .sticker--loading,

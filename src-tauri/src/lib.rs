@@ -107,6 +107,7 @@ pub fn run() {
             sticker::open_sticker,
             sticker::close_sticker,
             sticker::save_sticker_geometry,
+            sticker::save_sticker_image,
         ])
         .run(tauri::generate_context!())
         .expect("启动 PhrasePerch 失败");
