@@ -418,6 +418,23 @@ function MainApp() {
     reload(loadParams);
   }, [reload, loadParams]);
 
+  const handleSelect = async (entry: ClipboardEntry) => {
+    if (settings?.click_copy_only) {
+      const plain = settings.click_paste_mode === "left_plain";
+      handleCopy(entry, plain);
+      return;
+    }
+    setSelected(entry);
+    setActiveIndex(filtered.findIndex((x) => x.id === entry.id));
+    // 列表条目未携带富文本快照，选中后按 id 拉全量补全详情展示。
+    try {
+      const full = await api.getEntry(entry.id);
+      if (full) setSelected(full);
+    } catch {
+      /* 保留已选条目 */
+    }
+  };
+
   const handleCopy = async (entry: ClipboardEntry, plain = false) => {
     await api.copyToClipboard(entry.id, plain);
     playTick(settings?.sound_feedback ?? true, settings?.sound_volume ?? 0.12);
@@ -847,6 +864,7 @@ function MainApp() {
             <Virtuoso
               ref={listRef}
               data={groupedRows}
+              overscan={15}
               computeItemKey={(_, row) =>
                 row.kind === "section" ? `sec-${row.key}` : `entry-${row.entry.id}`
               }
@@ -878,15 +896,7 @@ function MainApp() {
                       showSourceIcon={settings?.show_source_app_icon ?? true}
                       actionsSelectedOnly={settings?.hide_unselected_actions ?? false}
                       myDeviceId={settings?.device_id}
-                      onSelect={(e) => {
-                        if (settings?.click_copy_only) {
-                          const plain = settings?.click_paste_mode === "left_plain";
-                          handleCopy(e, plain);
-                          return;
-                        }
-                        setSelected(e);
-                        setActiveIndex(idx);
-                      }}
+                      onSelect={handleSelect}
                       onTogglePin={togglePin}
                       onToggleFavorite={toggleFavorite}
                       onCopy={handleCopy}

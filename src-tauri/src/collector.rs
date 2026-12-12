@@ -21,6 +21,9 @@ pub fn spawn_collector(app: AppHandle, state: Arc<AppState>) {
 
 const MEMORY_MAX: usize = 200;
 
+/// 顺序粘贴队列常驻上限：超出后丢弃最旧条目，避免长期连续入队导致内存堆积。
+pub(crate) const QUEUE_MAX: usize = 200;
+
 pub(crate) fn push_entry(app: &AppHandle, state: &Arc<AppState>, mut entry: ClipboardEntry) {
     let s = state.settings.lock().unwrap().clone();
 
@@ -55,6 +58,9 @@ pub(crate) fn push_entry(app: &AppHandle, state: &Arc<AppState>, mut entry: Clip
                 let mut queue = state.queue.lock().unwrap();
                 if !queue.iter().any(|x| x.id == entry.id) {
                     queue.push(entry.clone());
+                    if queue.len() > QUEUE_MAX {
+                        queue.remove(0);
+                    }
                 }
             }
             let snapshot = state.queue.lock().unwrap().clone();
@@ -104,6 +110,9 @@ pub(crate) fn push_entry(app: &AppHandle, state: &Arc<AppState>, mut entry: Clip
             let mut queue = state.queue.lock().unwrap();
             if !queue.iter().any(|x| x.id == entry.id) {
                 queue.push(entry.clone());
+                if queue.len() > QUEUE_MAX {
+                    queue.remove(0);
+                }
             }
         }
         let snapshot = state.queue.lock().unwrap().clone();

@@ -177,8 +177,12 @@ pub fn list_entries(
     out.sort_by(|a, b| compare_entries(a, b, sort_desc));
     out = out.into_iter().skip(offset).take(want).collect();
 
-    out.iter_mut()
-        .for_each(|e| fill_existence(e, &state.data_dir));
+    out.iter_mut().for_each(|e| {
+        fill_existence(e, &state.data_dir);
+        // 列表项不回传富文本 HTML 快照：该长字符串仅在详情/复制时按 id 取全量，
+        // 避免数百条历史把 HTML 快照常驻前端内存。
+        e.html_content = None;
+    });
     Ok(out)
 }
 
@@ -1173,6 +1177,9 @@ pub fn queue_add(
     let was_empty = q.is_empty();
     if !q.iter().any(|x| x.id == entry.id) {
         q.push(entry);
+        if q.len() > crate::collector::QUEUE_MAX {
+            q.remove(0);
+        }
     }
     let len = q.len();
     drop(q);
