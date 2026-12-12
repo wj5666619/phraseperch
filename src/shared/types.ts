@@ -93,6 +93,9 @@ export interface Settings {
   sync_provider: string;
   ai_enabled: boolean;
   ai_provider: string;
+  ai_base_url: string;
+  ai_api_key: string;
+  ai_model: string;
   encrypt_enabled: boolean;
   sync_webdav_url: string;
   sync_username: string;

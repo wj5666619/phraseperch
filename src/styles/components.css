@@ -345,6 +345,30 @@
   flex: 1;
   min-width: 120px;
 }
+.ai-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ai-result {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--bg-element);
+  font-size: 12.5px;
+  line-height: 1.5;
+  word-break: break-word;
+}
+.ai-result--tags {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ai-result--tags span {
+  flex: 1;
+  min-width: 0;
+}
 .tag-chip button {
   color: inherit;
   margin-left: 2px;

@@ -247,6 +247,15 @@ pub struct Settings {
     /// R3 骨架：AI 提供方标识（none / ollama / openai-compatible）
     #[serde(default = "default_none")]
     pub ai_provider: String,
+    /// OpenAI 兼容接口根地址（如 https://api.openai.com/v1）
+    #[serde(default)]
+    pub ai_base_url: String,
+    /// API 密钥（本地明文存储，后续纳入落库加密）
+    #[serde(default)]
+    pub ai_api_key: String,
+    /// 模型标识（如 gpt-4o-mini）
+    #[serde(default)]
+    pub ai_model: String,
     /// R3 骨架：条目落库加密开关（暂未启用，预留 AES-GCM 对称加密）
     #[serde(default)]
     pub encrypt_enabled: bool,
@@ -394,6 +403,9 @@ impl Default for Settings {
             sync_provider: default_none(),
             ai_enabled: false,
             ai_provider: default_none(),
+            ai_base_url: String::new(),
+            ai_api_key: String::new(),
+            ai_model: String::new(),
             encrypt_enabled: false,
             sync_webdav_url: String::new(),
             sync_username: String::new(),

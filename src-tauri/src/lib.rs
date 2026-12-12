@@ -126,6 +126,7 @@ pub fn run() {
             sticker::toggle_sticker_pin,
             sticker::close_all_stickers,
             sync::sync_now,
+            ai::ai_suggest,
         ])
         .run(tauri::generate_context!())
         .expect("启动 PhrasePerch 失败");

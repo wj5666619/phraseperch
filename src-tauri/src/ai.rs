@@ -1,4 +1,127 @@
-//! R3 AI 助手骨架（预留，暂未启用）。
+//! R3 AI 助手：OpenAI 兼容 `/chat/completions` 接口。
 //!
-//! 候选提供方：本地 Ollama、OpenAI 兼容接口；能力定位（条目摘要 / 自动分类标签 /
-//! 智能检索 / 改写）待定。落地时需补充模型配置、请求客户端与结果回写命令。
+//! 首版能力：对单条文本剪贴板内容生成一句话摘要或候选标签。只读条目内容、
+//! 不回写数据库；配置（地址 / 密钥 / 模型）存于本地设置，后续纳入落库加密。
+
+use crate::db;
+use crate::state::AppState;
+use std::sync::Arc;
+use std::time::Duration;
+use tauri::State;
+
+/// 请求内容截断上限，避免超长文本撑爆上下文与计费。
+const CONTENT_LIMIT: usize = 2000;
+
+#[derive(Debug, Clone, Copy)]
+pub enum AiKind {
+    /// 一句话摘要
+    Summary,
+    /// 候选标签（逗号分隔）
+    Tags,
+}
+
+impl AiKind {
+    fn from_str(kind: &str) -> Self {
+        match kind {
+            "tags" => AiKind::Tags,
+            _ => AiKind::Summary,
+        }
+    }
+
+    fn prompt(&self, content: &str) -> (String, String) {
+        match self {
+            AiKind::Summary => (
+                "你是剪贴板摘要助手，输出简洁、客观。".to_string(),
+                format!("用一句话概括以下剪贴板内容，不超过 60 字：\n{content}"),
+            ),
+            AiKind::Tags => (
+                "你是剪贴板标签助手，只给标签，不解释。".to_string(),
+                format!(
+                    "为以下剪贴板内容提取 1–4 个简短中文标签，用逗号分隔，不要解释：\n{content}"
+                ),
+            ),
+        }
+    }
+}
+
+/// 调用 OpenAI 兼容接口，返回模型输出文本。
+async fn chat(
+    settings: &crate::models::Settings,
+    kind: AiKind,
+    content: &str,
+) -> Result<String, String> {
+    let base = settings.ai_base_url.trim_end_matches('/');
+    if base.is_empty() {
+        return Err("未配置 AI 接口地址".to_string());
+    }
+    let model = if settings.ai_model.trim().is_empty() {
+        "gpt-4o-mini"
+    } else {
+        settings.ai_model.trim()
+    };
+
+    let (system, user) = kind.prompt(content);
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(30))
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    let url = format!("{base}/chat/completions");
+    let mut req = client.post(url).json(&serde_json::json!({
+        "model": model,
+        "messages": [
+            { "role": "system", "content": system },
+            { "role": "user", "content": user }
+        ],
+        "temperature": 0.3
+    }));
+    if !settings.ai_api_key.trim().is_empty() {
+        req = req.bearer_auth(&settings.ai_api_key);
+    }
+
+    let resp: serde_json::Value = req
+        .send()
+        .await
+        .map_err(|e| e.to_string())?
+        .json()
+        .await
+        .map_err(|e| e.to_string())?;
+
+    let text = resp["choices"][0]["message"]["content"]
+        .as_str()
+        .ok_or_else(|| "解析 AI 响应失败".to_string())?
+        .trim()
+        .to_string();
+    if text.is_empty() {
+        Err("AI 返回为空".to_string())
+    } else {
+        Ok(text)
+    }
+}
+
+/// 对指定条目生成摘要或标签建议。
+///
+/// `kind`：`summary`（默认）/ `tags`。
+#[tauri::command]
+pub async fn ai_suggest(
+    state: State<'_, Arc<AppState>>,
+    id: i64,
+    kind: String,
+) -> Result<String, String> {
+    let settings = state.settings.lock().unwrap().clone();
+    if !settings.ai_enabled {
+        return Err("AI 助手未开启".to_string());
+    }
+
+    let content = {
+        let conn = state.db.lock().unwrap();
+        let entry = db::get_entry(&conn, id).map_err(|e| e.to_string())?;
+        entry.ok_or_else(|| "条目不存在".to_string())?.content
+    };
+    let content: String = content.chars().take(CONTENT_LIMIT).collect();
+    if content.trim().is_empty() {
+        return Err("条目内容为空，无法生成建议".to_string());
+    }
+
+    chat(&settings, AiKind::from_str(&kind), &content).await
+}

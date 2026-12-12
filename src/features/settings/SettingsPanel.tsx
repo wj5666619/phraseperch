@@ -1051,6 +1051,39 @@ export default function SettingsPanel({
         {syncError && <div className="hotkey-error">{syncError}</div>}
       </Group>
 
+      <Group title={t("settings.group.ai")}>
+        <Row label={t("settings.aiEnabled")} desc={t("settings.aiEnabled.desc")}>
+          <button
+            className={`switch ${settings.ai_enabled ? "on" : ""}`}
+            onClick={() => update("ai_enabled", !settings.ai_enabled)}
+          />
+        </Row>
+        <Row label={t("settings.aiUrl")} desc={t("settings.aiUrl.desc")}>
+          <input
+            className="ignore-list__input"
+            value={settings.ai_base_url}
+            placeholder="https://api.openai.com/v1"
+            onChange={(e) => update("ai_base_url", e.target.value)}
+          />
+        </Row>
+        <Row label={t("settings.aiKey")}>
+          <input
+            type="password"
+            className="ignore-list__input"
+            value={settings.ai_api_key}
+            onChange={(e) => update("ai_api_key", e.target.value)}
+          />
+        </Row>
+        <Row label={t("settings.aiModel")}>
+          <input
+            className="ignore-list__input"
+            value={settings.ai_model}
+            placeholder="gpt-4o-mini"
+            onChange={(e) => update("ai_model", e.target.value)}
+          />
+        </Row>
+      </Group>
+
       <Group title={t("settings.group.about")}>
         <Row label={t("settings.currentVersion")} desc={updateStatus?.note || undefined}>
           <span className="settings-value">
