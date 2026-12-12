@@ -1,0 +1,169 @@
+import {
+  Pin,
+  Star,
+  Copy,
+  Trash2,
+  FileText,
+  Link as LinkIcon,
+  Image as ImageIcon,
+  File,
+  Code2,
+  Film,
+  PenLine,
+  ListPlus,
+  Check,
+} from "lucide-react";
+import type { ClipboardEntry } from "../../shared/types";
+import { formatRelative, TYPE_META } from "../../shared/format";
+import { tagStyle } from "../../shared/tagColor";
+import { hasSensitiveTag } from "../../shared/sensitive";
+import { convertFileSrc } from "@tauri-apps/api/core";
+
+const ICONS: Record<string, typeof FileText> = {
+  text: FileText,
+  link: LinkIcon,
+  image: ImageIcon,
+  file: File,
+  code: Code2,
+  video: Film,
+  rich_text: PenLine,
+};
+
+interface Props {
+  index: number;
+  entry: ClipboardEntry;
+  active: boolean;
+  selected: boolean;
+  queued: boolean;
+  onSelect: (entry: ClipboardEntry) => void;
+  onTogglePin: (id: number) => void;
+  onToggleFavorite: (id: number) => void;
+  onCopy: (entry: ClipboardEntry, plain: boolean) => void;
+  onDelete: (id: number) => void;
+  onQueue: (entry: ClipboardEntry) => void;
+  onContextMenuEntry: (e: React.MouseEvent, entry: ClipboardEntry) => void;
+}
+
+export default function EntryCard({
+  index,
+  entry,
+  active,
+  selected,
+  queued,
+  onSelect,
+  onTogglePin,
+  onToggleFavorite,
+  onCopy,
+  onDelete,
+  onQueue,
+  onContextMenuEntry,
+}: Props) {
+  const Icon = ICONS[entry.content_type] ?? FileText;
+  const meta = TYPE_META[entry.content_type] ?? TYPE_META.text;
+  const sensitive = hasSensitiveTag(entry.tags);
+  const sourceInitial = entry.source_app.trim().charAt(0).toUpperCase();
+  const imgSrc =
+    entry.content_type === "image"
+      ? convertFileSrc(entry.thumbnail || entry.content)
+      : null;
+  const filePaths =
+    entry.content_type === "file"
+      ? entry.content.split("\n").filter(Boolean)
+      : [];
+
+  return (
+    <div
+      data-index={index}
+      draggable
+      className={`entry-card fade-up ${active ? "active" : ""} ${
+        selected ? "selected" : ""
+      } ${entry.is_pinned ? "pinned" : ""}`}
+      onClick={() => onSelect(entry)}
+      onContextMenu={(e) => onContextMenuEntry(e, entry)}
+      onDragStart={(e) => {
+        e.dataTransfer.effectAllowed = "copy";
+        e.dataTransfer.setData("text/plain", entry.content);
+        if (entry.html_content) {
+          e.dataTransfer.setData("text/html", entry.html_content);
+        }
+        e.dataTransfer.setData("application/x-phraseperch-id", String(entry.id));
+      }}
+    >
+      <div className="entry-card__head">
+        <span className="entry-type" style={{ color: meta.color }}>
+          <Icon size={15} />
+          {meta.label}
+        </span>
+        {entry.source_app && (
+          <span className="entry-source" title={entry.source_app}>
+            <span className="source-avatar">{sourceInitial}</span>
+            {entry.source_app}
+          </span>
+        )}
+        {sensitive && <span className="sensitive-chip">sensitive</span>}
+        <span className="entry-time">{formatRelative(entry.timestamp)}</span>
+        <div className="entry-actions" onClick={(e) => e.stopPropagation()}>
+          <button
+            className={`icon-btn ${entry.is_pinned ? "active" : ""}`}
+            title="置顶"
+            onClick={() => onTogglePin(entry.id)}
+          >
+            <Pin size={16} />
+          </button>
+          <button
+            className={`icon-btn ${entry.is_favorite ? "active" : ""}`}
+            title="收藏"
+            onClick={() => onToggleFavorite(entry.id)}
+          >
+            <Star size={16} />
+          </button>
+          <button
+            className={`icon-btn ${queued ? "active" : ""}`}
+            title={queued ? "已在粘贴队列" : "加入粘贴队列"}
+            onClick={() => onQueue(entry)}
+          >
+            {queued ? <Check size={16} /> : <ListPlus size={16} />}
+          </button>
+          <button
+            className="icon-btn"
+            title="复制（Shift+点击纯文本）"
+            onClick={(e) => onCopy(entry, e.shiftKey)}
+          >
+            <Copy size={16} />
+          </button>
+          <button
+            className="icon-btn"
+            title="删除"
+            onClick={() => onDelete(entry.id)}
+          >
+            <Trash2 size={16} />
+          </button>
+        </div>
+      </div>
+      <div className="entry-card__preview">
+        {imgSrc ? (
+          <img className="entry-thumb" src={imgSrc} alt="剪贴图片" />
+        ) : filePaths.length > 0 ? (
+          <span className="file-preview">
+            {filePaths.map((p, i) => (
+              <span className="file-preview__path" key={i} title={p}>
+                {p}
+              </span>
+            ))}
+          </span>
+        ) : (
+          entry.preview
+        )}
+      </div>
+      {entry.tags.length > 0 && (
+        <div className="entry-card__tags">
+          {entry.tags.map((t) => (
+            <span className="tag-chip" key={t} style={tagStyle(t)}>
+              {t}
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,259 @@
+use crate::models::ClipboardEntry;
+use rusqlite::{params, Connection, Result};
+
+pub fn init_db(conn: &Connection) -> Result<()> {
+    conn.execute_batch(
+        r#"
+        CREATE TABLE IF NOT EXISTS entries (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            content_type TEXT NOT NULL,
+            content TEXT NOT NULL,
+            html_content TEXT,
+            source_app TEXT NOT NULL DEFAULT '',
+            source_app_path TEXT,
+            thumbnail TEXT,
+            timestamp INTEGER NOT NULL,
+            created_at INTEGER NOT NULL,
+            last_used_at INTEGER NOT NULL DEFAULT 0,
+            sort_at INTEGER NOT NULL,
+            preview TEXT NOT NULL,
+            is_pinned INTEGER NOT NULL DEFAULT 0,
+            is_favorite INTEGER NOT NULL DEFAULT 0,
+            tags TEXT NOT NULL DEFAULT '[]',
+            note TEXT NOT NULL DEFAULT '',
+            use_count INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE INDEX IF NOT EXISTS idx_entries_sort ON entries(sort_at DESC);
+        "#,
+    )?;
+    migrate(conn)
+}
+
+/// 轻量迁移：为旧库补齐后期新增的列。
+fn migrate(conn: &Connection) -> Result<()> {
+    let cols: Vec<String> = conn
+        .prepare("PRAGMA table_info(entries)")?
+        .query_map([], |row| row.get::<_, String>(1))?
+        .collect::<Result<Vec<_>, _>>()?;
+    if !cols.contains(&"thumbnail".to_string()) {
+        conn.execute_batch("ALTER TABLE entries ADD COLUMN thumbnail TEXT")?;
+    }
+    Ok(())
+}
+
+fn row_to_entry(row: &rusqlite::Row) -> Result<ClipboardEntry> {
+    let tags_json: String = row.get("tags")?;
+    let tags: Vec<String> = serde_json::from_str(&tags_json).unwrap_or_default();
+    Ok(ClipboardEntry {
+        id: row.get("id")?,
+        content_type: row.get("content_type")?,
+        content: row.get("content")?,
+        html_content: row.get("html_content")?,
+        source_app: row.get("source_app")?,
+        source_app_path: row.get("source_app_path")?,
+        thumbnail: row.get("thumbnail")?,
+        timestamp: row.get("timestamp")?,
+        created_at: row.get("created_at")?,
+        last_used_at: row.get("last_used_at")?,
+        sort_at: row.get("sort_at")?,
+        preview: row.get("preview")?,
+        is_pinned: row.get::<_, i64>("is_pinned")? != 0,
+        is_favorite: row.get::<_, i64>("is_favorite")? != 0,
+        tags,
+        note: row.get("note")?,
+        use_count: row.get("use_count")?,
+    })
+}
+
+pub fn exists(conn: &Connection, ctype: &str, content: &str) -> Result<bool> {
+    let mut stmt = conn
+        .prepare("SELECT 1 FROM entries WHERE content_type = ?1 AND content = ?2 LIMIT 1")?;
+    let mut rows = stmt.query_map(params![ctype, content], |_| Ok(()))?;
+    Ok(rows.next().is_some())
+}
+
+pub fn insert_entry(conn: &Connection, e: &ClipboardEntry) -> Result<i64> {
+    let tags_json = serde_json::to_string(&e.tags).unwrap_or_else(|_| "[]".to_string());
+    conn.execute(
+        r#"INSERT INTO entries
+            (content_type, content, html_content, source_app, source_app_path, thumbnail,
+             timestamp, created_at, last_used_at, sort_at, preview,
+             is_pinned, is_favorite, tags, note, use_count)
+           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)"#,
+        params![
+            e.content_type,
+            e.content,
+            e.html_content,
+            e.source_app,
+            e.source_app_path,
+            e.thumbnail,
+            e.timestamp,
+            e.created_at,
+            e.last_used_at,
+            e.sort_at,
+            e.preview,
+            e.is_pinned as i64,
+            e.is_favorite as i64,
+            tags_json,
+            e.note,
+            e.use_count,
+        ],
+    )?;
+    Ok(conn.last_insert_rowid())
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn list_entries(
+    conn: &Connection,
+    search: Option<&str>,
+    type_filter: Option<&str>,
+    tag: Option<&str>,
+    favorites_only: bool,
+    sort_desc: bool,
+    limit: i64,
+    offset: i64,
+) -> Result<Vec<ClipboardEntry>> {
+    let mut sql = String::from(
+        "SELECT * FROM entries WHERE 1=1",
+    );
+    let mut args: Vec<rusqlite::types::Value> = Vec::new();
+
+    if let Some(q) = search.filter(|s| !s.trim().is_empty()) {
+        sql.push_str(" AND content LIKE ?");
+        args.push(format!("%{q}%").into());
+    }
+    if let Some(t) = type_filter.filter(|s| !s.is_empty()) {
+        sql.push_str(" AND content_type = ?");
+        args.push(t.to_string().into());
+    }
+    if favorites_only {
+        sql.push_str(" AND is_favorite = 1");
+    }
+    if let Some(tg) = tag.filter(|s| !s.is_empty()) {
+        sql.push_str(" AND tags LIKE ?");
+        args.push(format!("%\"{tg}\"%").into());
+    }
+
+    let order = if sort_desc { "DESC" } else { "ASC" };
+    sql.push_str(&format!(
+        " ORDER BY is_pinned DESC, sort_at {order} LIMIT ?1 OFFSET ?2"
+    ));
+    let params: Vec<rusqlite::types::Value> =
+        args.into_iter().chain([limit.into(), offset.into()]).collect();
+
+    let mut stmt = conn.prepare(&sql)?;
+    let rows = stmt.query_map(rusqlite::params_from_iter(params.iter()), row_to_entry)?;
+    let mut out = Vec::new();
+    for r in rows {
+        out.push(r?);
+    }
+    Ok(out)
+}
+
+pub fn get_entry(conn: &Connection, id: i64) -> Result<Option<ClipboardEntry>> {
+    let mut stmt = conn.prepare("SELECT * FROM entries WHERE id = ?1")?;
+    let mut rows = stmt.query_map(params![id], row_to_entry)?;
+    match rows.next() {
+        Some(r) => Ok(Some(r?)),
+        None => Ok(None),
+    }
+}
+
+pub fn delete_entry(conn: &Connection, id: i64) -> Result<()> {
+    conn.execute("DELETE FROM entries WHERE id = ?1", params![id])?;
+    Ok(())
+}
+
+pub fn clear_history(conn: &Connection, keep_pinned: bool) -> Result<()> {
+    if keep_pinned {
+        conn.execute("DELETE FROM entries WHERE is_pinned = 0", [])?;
+    } else {
+        conn.execute("DELETE FROM entries", [])?;
+    }
+    Ok(())
+}
+
+pub fn toggle_pin(conn: &Connection, id: i64) -> Result<bool> {
+    conn.execute(
+        "UPDATE entries SET is_pinned = 1 - is_pinned WHERE id = ?1",
+        params![id],
+    )?;
+    Ok(get_entry(conn, id)?.map(|e| e.is_pinned).unwrap_or(false))
+}
+
+pub fn toggle_favorite(conn: &Connection, id: i64) -> Result<bool> {
+    conn.execute(
+        "UPDATE entries SET is_favorite = 1 - is_favorite WHERE id = ?1",
+        params![id],
+    )?;
+    Ok(get_entry(conn, id)?.map(|e| e.is_favorite).unwrap_or(false))
+}
+
+pub fn update_tags(conn: &Connection, id: i64, tags: &[String]) -> Result<()> {
+    let tags_json = serde_json::to_string(tags).unwrap_or_else(|_| "[]".to_string());
+    conn.execute(
+        "UPDATE entries SET tags = ?1 WHERE id = ?2",
+        params![tags_json, id],
+    )?;
+    Ok(())
+}
+
+pub fn update_note(conn: &Connection, id: i64, note: &str) -> Result<()> {
+    conn.execute(
+        "UPDATE entries SET note = ?1 WHERE id = ?2",
+        params![note, id],
+    )?;
+    Ok(())
+}
+
+/// 外部编辑器回写：更新条目正文与预览（不改动标签/备注/置顶）。
+pub fn update_content(
+    conn: &Connection,
+    id: i64,
+    content: &str,
+    preview: &str,
+) -> Result<()> {
+    conn.execute(
+        "UPDATE entries SET content = ?1, preview = ?2 WHERE id = ?3",
+        params![content, preview, id],
+    )?;
+    Ok(())
+}
+
+pub fn mark_used(conn: &Connection, id: i64, move_to_top: bool, now: i64) -> Result<()> {
+    if move_to_top {
+        conn.execute(
+            "UPDATE entries SET last_used_at = ?1, sort_at = ?1, use_count = use_count + 1 WHERE id = ?2",
+            params![now, id],
+        )?;
+    } else {
+        conn.execute(
+            "UPDATE entries SET last_used_at = ?1, use_count = use_count + 1 WHERE id = ?2",
+            params![now, id],
+        )?;
+    }
+    Ok(())
+}
+
+pub fn prune(conn: &Connection, limit: i64) -> Result<()> {
+    conn.execute(
+        "DELETE FROM entries WHERE is_pinned = 0 AND id NOT IN (
+            SELECT id FROM entries ORDER BY is_pinned DESC, sort_at DESC LIMIT ?1
+        )",
+        params![limit],
+    )?;
+    Ok(())
+}
+
+/// 清理非置顶且超过保留天数的条目（days<=0 不过期）。
+pub fn prune_expired(conn: &Connection, days: i64, now: i64) -> Result<()> {
+    if days <= 0 {
+        return Ok(());
+    }
+    let cutoff = now - days * 24 * 60 * 60 * 1000;
+    conn.execute(
+        "DELETE FROM entries WHERE is_pinned = 0 AND sort_at < ?1",
+        params![cutoff],
+    )?;
+    Ok(())
+}

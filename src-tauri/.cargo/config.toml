@@ -1,0 +1,3 @@
+[target.x86_64-pc-windows-msvc]
+# release 产物不生成 PDB 调试符号（MSVC 链接器）；符号已由 profile.strip 处理
+rustflags = ["-C", "link-arg=/DEBUG:NONE"]

@@ -1,0 +1,367 @@
+:root {
+  /* 配色 · 强调色（皮肤可覆写） */
+  --accent: #5b8cff;
+  --accent-rgb: 91, 140, 255;
+  --accent-2: #9b5bd6;
+  --accent-soft: rgba(var(--accent-rgb), 0.16);
+
+  /* 窗口背景透明度 0.30–1.00，由设置项 data-alpha 覆写 */
+  --bg-alpha: 0.72;
+  /* 自定义背景图（url(...)），缺省 none */
+  --bg-image: none;
+
+  /* 圆角 */
+  --radius-window: 22px;
+  --radius-panel: 16px;
+  --radius-card: 16px;
+  --radius-control: 13px;
+  --radius-pill: 9999px;
+
+  /* 阴影 */
+  --shadow-xs: 0 4px 10px rgba(10, 14, 24, 0.18);
+  --shadow-sm: 0 10px 24px rgba(10, 14, 24, 0.24);
+  --shadow-md: 0 18px 38px rgba(10, 14, 24, 0.3);
+  --shadow-lg: 0 26px 64px rgba(10, 14, 24, 0.38);
+  --shadow-inset: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+
+  /* 间距 */
+  --gap-sm: 8px;
+  --gap-md: 16px;
+
+  /* 字体 */
+  --font-main: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI",
+    "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Inter", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Code", "Consolas", monospace;
+
+  --duration-fast: 120ms;
+  --duration-base: 180ms;
+}
+
+/* ===== 皮肤 · 琉璃蓝紫（默认深色） ===== */
+body[data-skin="glass"],
+:root {
+  color-scheme: dark;
+  --bg-window-rgb: 18, 22, 34;
+  --bg-panel: rgba(30, 36, 52, 0.5);
+  --bg-input: rgba(255, 255, 255, 0.08);
+  --bg-element: rgba(255, 255, 255, 0.06);
+  --bg-button: rgba(255, 255, 255, 0.1);
+  --card-selected: rgba(var(--accent-rgb), 0.18);
+  --text-primary: #eef2fb;
+  --text-secondary: #a9b4cc;
+  --text-muted: #7e889e;
+  --line-soft: rgba(255, 255, 255, 0.1);
+  --line-strong: rgba(255, 255, 255, 0.18);
+  --glass-border: 1px solid rgba(255, 255, 255, 0.12);
+  --popover-bg: rgba(26, 31, 43, 0.92);
+}
+
+/* ===== 皮肤 · 纸张暖白（浅色） ===== */
+body[data-skin="paper"] {
+  color-scheme: light;
+  --accent: #3b6fe0;
+  --accent-rgb: 59, 111, 224;
+  --accent-2: #7c6cd6;
+  --accent-soft: rgba(var(--accent-rgb), 0.14);
+  --bg-window-rgb: 244, 247, 252;
+  --bg-panel: rgba(255, 255, 255, 0.55);
+  --bg-input: rgba(24, 34, 53, 0.06);
+  --bg-element: rgba(255, 255, 255, 0.6);
+  --bg-button: rgba(255, 255, 255, 0.72);
+  --card-selected: rgba(var(--accent-rgb), 0.12);
+  --text-primary: #182235;
+  --text-secondary: #536179;
+  --text-muted: #646d7d;
+  --line-soft: rgba(24, 34, 53, 0.12);
+  --line-strong: rgba(24, 34, 53, 0.22);
+  --glass-border: 1px solid rgba(255, 255, 255, 0.5);
+  --popover-bg: rgba(255, 255, 255, 0.94);
+}
+
+/* ===== 皮肤 · 便签暖黄 ===== */
+body[data-skin="note"] {
+  color-scheme: light;
+  --accent: #d97706;
+  --accent-rgb: 217, 119, 6;
+  --accent-2: #eab308;
+  --accent-soft: rgba(var(--accent-rgb), 0.16);
+  --bg-window-rgb: 250, 240, 214;
+  --bg-panel: rgba(255, 251, 235, 0.6);
+  --bg-input: rgba(120, 72, 10, 0.08);
+  --bg-element: rgba(255, 255, 255, 0.55);
+  --bg-button: rgba(255, 255, 255, 0.7);
+  --card-selected: rgba(var(--accent-rgb), 0.14);
+  --text-primary: #3a2c10;
+  --text-secondary: #6b5730;
+  --text-muted: #8c7a52;
+  --line-soft: rgba(120, 72, 10, 0.14);
+  --line-strong: rgba(120, 72, 10, 0.26);
+  --glass-border: 1px solid rgba(255, 255, 255, 0.5);
+  --popover-bg: rgba(255, 249, 230, 0.95);
+}
+
+/* ===== 皮肤 · 复古暖棕（深色） ===== */
+body[data-skin="retro"] {
+  color-scheme: dark;
+  --accent: #d98a3d;
+  --accent-rgb: 217, 138, 61;
+  --accent-2: #92400e;
+  --accent-soft: rgba(var(--accent-rgb), 0.18);
+  --bg-window-rgb: 44, 32, 24;
+  --bg-panel: rgba(58, 42, 30, 0.55);
+  --bg-input: rgba(255, 235, 205, 0.08);
+  --bg-element: rgba(255, 235, 205, 0.06);
+  --bg-button: rgba(255, 235, 205, 0.1);
+  --card-selected: rgba(var(--accent-rgb), 0.2);
+  --text-primary: #f3e7d7;
+  --text-secondary: #c8ad90;
+  --text-muted: #9a8268;
+  --line-soft: rgba(255, 235, 205, 0.12);
+  --line-strong: rgba(255, 235, 205, 0.22);
+  --glass-border: 1px solid rgba(255, 235, 205, 0.14);
+  --popover-bg: rgba(40, 29, 21, 0.93);
+}
+
+/* ===== 皮肤 · 终端墨绿（深色） ===== */
+body[data-skin="terminal"] {
+  color-scheme: dark;
+  --accent: #22c55e;
+  --accent-rgb: 34, 197, 94;
+  --accent-2: #14b8a6;
+  --accent-soft: rgba(var(--accent-rgb), 0.16);
+  --bg-window-rgb: 10, 22, 17;
+  --bg-panel: rgba(14, 30, 23, 0.6);
+  --bg-input: rgba(34, 197, 94, 0.1);
+  --bg-element: rgba(34, 197, 94, 0.07);
+  --bg-button: rgba(34, 197, 94, 0.12);
+  --card-selected: rgba(var(--accent-rgb), 0.18);
+  --text-primary: #d7f5e3;
+  --text-secondary: #93c9a8;
+  --text-muted: #67977a;
+  --line-soft: rgba(34, 197, 94, 0.14);
+  --line-strong: rgba(34, 197, 94, 0.26);
+  --glass-border: 1px solid rgba(34, 197, 94, 0.16);
+  --popover-bg: rgba(10, 24, 18, 0.94);
+}
+
+/* ===== 皮肤 · 水墨灰黑（深色） ===== */
+body[data-skin="ink"] {
+  color-scheme: dark;
+  --accent: #94a3b8;
+  --accent-rgb: 148, 163, 184;
+  --accent-2: #64748b;
+  --accent-soft: rgba(var(--accent-rgb), 0.16);
+  --bg-window-rgb: 23, 25, 28;
+  --bg-panel: rgba(36, 39, 44, 0.55);
+  --bg-input: rgba(255, 255, 255, 0.07);
+  --bg-element: rgba(255, 255, 255, 0.05);
+  --bg-button: rgba(255, 255, 255, 0.09);
+  --card-selected: rgba(var(--accent-rgb), 0.18);
+  --text-primary: #eceff3;
+  --text-secondary: #a2abb8;
+  --text-muted: #747d8a;
+  --line-soft: rgba(255, 255, 255, 0.09);
+  --line-strong: rgba(255, 255, 255, 0.17);
+  --glass-border: 1px solid rgba(255, 255, 255, 0.11);
+  --popover-bg: rgba(28, 30, 34, 0.93);
+}
+
+/* 背景透明度 --bg-alpha 由内联样式根据设置项写入，范围 0.30–1.00 */
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  font-family: var(--font-main);
+  color: var(--text-primary);
+  background: transparent;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* 窗口背景光晕 */
+.app-shell {
+  position: relative;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-image) center / cover no-repeat,
+    rgba(var(--bg-window-rgb), var(--bg-alpha, 0.72));
+  backdrop-filter: blur(28px) saturate(150%);
+  -webkit-backdrop-filter: blur(28px) saturate(150%);
+  border-radius: var(--radius-window);
+  overflow: hidden;
+}
+
+.app-shell::before {
+  content: "";
+  position: absolute;
+  inset: -20%;
+  background:
+    radial-gradient(42% 38% at 18% 12%, rgba(91, 140, 255, 0.22), transparent 70%),
+    radial-gradient(40% 36% at 86% 18%, rgba(155, 91, 214, 0.2), transparent 70%),
+    radial-gradient(46% 42% at 50% 100%, rgba(64, 180, 190, 0.14), transparent 70%);
+  filter: blur(30px);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.app-shell > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* 滚动条 */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(128, 140, 165, 0.4);
+  border-radius: var(--radius-pill);
+  border: 3px solid transparent;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(var(--accent-rgb), 0.6);
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* 通用控件 */
+button {
+  font-family: inherit;
+  cursor: pointer;
+  border: none;
+  background: none;
+  color: inherit;
+}
+
+.input,
+input[type="text"],
+input[type="search"],
+textarea {
+  font-family: inherit;
+  color: var(--text-primary);
+  background: var(--bg-input);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-control);
+  padding: 10px 12px;
+  outline: none;
+  transition: border-color var(--duration-fast), box-shadow var(--duration-fast);
+}
+
+.input:focus,
+input:focus,
+textarea:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: var(--radius-control);
+  background: var(--bg-button);
+  border: 1px solid var(--line-soft);
+  color: var(--text-primary);
+  transition: transform var(--duration-fast), background var(--duration-fast),
+    border-color var(--duration-fast);
+}
+.btn:hover {
+  background: var(--bg-element);
+  border-color: var(--line-strong);
+  transform: translateY(-1px);
+}
+.btn:active {
+  transform: translateY(0);
+}
+
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  color: var(--text-secondary);
+  transition: background var(--duration-fast), color var(--duration-fast);
+}
+.icon-btn:hover {
+  background: var(--bg-element);
+  color: var(--text-primary);
+}
+.icon-btn.active {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* 开关 */
+.switch {
+  position: relative;
+  width: 38px;
+  height: 22px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--text-muted) 35%, transparent);
+  transition: background var(--duration-fast);
+  flex: none;
+}
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  transition: transform var(--duration-fast);
+}
+.switch.on {
+  background: var(--accent);
+}
+.switch.on::after {
+  transform: translateX(16px);
+}
+
+/* 标签 chip */
+.tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* 动画 */
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.fade-up {
+  animation: fade-up var(--duration-base) ease both;
+}

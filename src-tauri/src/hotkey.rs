@@ -1,0 +1,64 @@
+use crate::commands;
+use crate::state::AppState;
+use std::sync::Arc;
+use std::str::FromStr;
+use tauri::{AppHandle, Emitter, Manager};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
+
+fn toggle_main(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let visible = w.is_visible().unwrap_or(false);
+        if visible {
+            let _ = w.hide();
+        } else {
+            let _ = w.show();
+            let _ = w.set_focus();
+        }
+    }
+}
+
+fn focus_search(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+    let _ = app.emit("focus-search", ());
+}
+
+/// 触发一次队列粘贴，并把最新队列同步给前端。
+fn trigger_paste(app: &AppHandle, plain: bool) {
+    let state = app.state::<Arc<AppState>>().inner().clone();
+    let _ = commands::paste_next_inner(&state, plain);
+    let queue = state.queue.lock().unwrap().clone();
+    let _ = app.emit("queue-changed", queue);
+}
+
+/// 绑定单个快捷键；字符串解析失败则跳过，不影响其他热键。
+fn bind<F: Fn(&AppHandle) + Send + Sync + 'static>(
+    app: &AppHandle,
+    accel: &str,
+    handler: F,
+) -> bool {
+    let shortcut = match Shortcut::from_str(accel.trim()) {
+        Ok(s) => s,
+        Err(_) => return false,
+    };
+    let result = app.global_shortcut().on_shortcut(shortcut, move |app, _, event| {
+        if event.state != ShortcutState::Pressed {
+            return;
+        }
+        handler(app);
+    });
+    result.is_ok()
+}
+
+/// 按当前设置重新注册全部全局热键；先注销旧的，避免重复回调。
+pub fn register_all(app: &AppHandle) {
+    let _ = app.global_shortcut().unregister_all();
+    let settings = app.state::<Arc<AppState>>().inner().settings.lock().unwrap().clone();
+
+    bind(app, &settings.hotkey, |app| toggle_main(app));
+    bind(app, &settings.sequential_hotkey, |app| trigger_paste(app, false));
+    bind(app, &settings.plain_paste_hotkey, |app| trigger_paste(app, true));
+    bind(app, &settings.search_hotkey, |app| focus_search(app));
+}

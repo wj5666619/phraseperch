@@ -1,0 +1,79 @@
+import { invoke } from "@tauri-apps/api/core";
+import type { ClipboardEntry, Settings } from "./types";
+
+export interface ListParams {
+  [key: string]: unknown;
+  search?: string;
+  type_filter?: string;
+  tag?: string;
+  favorites_only?: boolean;
+  sort_desc?: boolean;
+  limit?: number;
+  offset?: number;
+}
+
+export const api = {
+  listEntries(params: ListParams = {}): Promise<ClipboardEntry[]> {
+    return invoke("list_entries", params);
+  },
+  getEntry(id: number): Promise<ClipboardEntry> {
+    return invoke("get_entry", { id });
+  },
+  deleteEntry(id: number): Promise<void> {
+    return invoke("delete_entry", { id });
+  },
+  clearHistory(keepPinned = true): Promise<void> {
+    return invoke("clear_history", { keepPinned });
+  },
+  togglePin(id: number): Promise<boolean> {
+    return invoke("toggle_pin", { id });
+  },
+  toggleFavorite(id: number): Promise<boolean> {
+    return invoke("toggle_favorite", { id });
+  },
+  updateTags(id: number, tags: string[]): Promise<void> {
+    return invoke("update_tags", { id, tags });
+  },
+  updateNote(id: number, note: string): Promise<void> {
+    return invoke("update_note", { id, note });
+  },
+  listTags(): Promise<string[]> {
+    return invoke("list_tags");
+  },
+  removeTag(tag: string): Promise<void> {
+    return invoke("remove_tag", { tag });
+  },
+  getSettings(): Promise<Settings> {
+    return invoke("get_settings");
+  },
+  saveSettings(settings: Settings): Promise<void> {
+    return invoke("save_settings", { settings });
+  },
+  copyToClipboard(id: number, plain = false): Promise<void> {
+    return invoke("copy_to_clipboard", { id, plain });
+  },
+  copyText(text: string): Promise<void> {
+    return invoke("copy_text", { text });
+  },
+  queueList(): Promise<ClipboardEntry[]> {
+    return invoke("queue_list");
+  },
+  queueAdd(id: number): Promise<number> {
+    return invoke("queue_add", { id });
+  },
+  queueRemove(id: number): Promise<number> {
+    return invoke("queue_remove", { id });
+  },
+  queueClear(): Promise<void> {
+    return invoke("queue_clear");
+  },
+  queuePasteNext(plain = false): Promise<ClipboardEntry | null> {
+    return invoke("queue_paste_next", { plain });
+  },
+  openExternal(id: number): Promise<void> {
+    return invoke("open_external", { id });
+  },
+  setBackground(source: string | null): Promise<string> {
+    return invoke("set_background", { source });
+  },
+};

@@ -1,0 +1,415 @@
+use crate::db;
+use crate::models::{self, ClipboardEntry, Settings};
+use crate::state::AppState;
+use arboard::Clipboard;
+use rusqlite::Connection;
+use std::sync::{Arc, MutexGuard};
+use tauri::State;
+
+type AppStateState<'a> = State<'a, Arc<AppState>>;
+
+fn lock_db(state: &Arc<AppState>) -> MutexGuard<'_, Connection> {
+    state.db.lock().unwrap()
+}
+
+#[tauri::command]
+pub fn list_entries(
+    state: AppStateState,
+    search: Option<String>,
+    type_filter: Option<String>,
+    tag: Option<String>,
+    favorites_only: Option<bool>,
+    sort_desc: Option<bool>,
+    limit: Option<i64>,
+    offset: Option<i64>,
+) -> Result<Vec<ClipboardEntry>, String> {
+    let conn = lock_db(&state);
+    db::list_entries(
+        &conn,
+        search.as_deref(),
+        type_filter.as_deref(),
+        tag.as_deref(),
+        favorites_only.unwrap_or(false),
+        sort_desc.unwrap_or(true),
+        limit.unwrap_or(200),
+        offset.unwrap_or(0),
+    )
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn get_entry(state: AppStateState, id: i64) -> Result<Option<ClipboardEntry>, String> {
+    let conn = lock_db(&state);
+    db::get_entry(&conn, id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn delete_entry(state: AppStateState, id: i64) -> Result<(), String> {
+    let entry = {
+        let conn = lock_db(&state);
+        db::get_entry(&conn, id).map_err(|e| e.to_string())?
+    };
+    {
+        let conn = lock_db(&state);
+        db::delete_entry(&conn, id).map_err(|e| e.to_string())?;
+    }
+    // 回收图片文件（原图 + 缩略图）
+    if let Some(e) = entry {
+        if e.content_type == "image" {
+            let _ = std::fs::remove_file(&e.content);
+            if let Some(thumb) = e.thumbnail {
+                let _ = std::fs::remove_file(thumb);
+            }
+        }
+    }
+    crate::external::cancel_watch(state.inner(), id);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn clear_history(state: AppStateState, keep_pinned: Option<bool>) -> Result<(), String> {
+    let keep_pinned = keep_pinned.unwrap_or(true);
+    // 先收集待删图片文件，避免批量清理后图片残留
+    let images = {
+        let conn = lock_db(&state);
+        db::list_entries(&conn, None, None, None, false, true, 100_000, 0)
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .filter(|e| e.content_type == "image")
+            .filter(|e| !keep_pinned || !e.is_pinned)
+            .flat_map(|e| {
+                let mut paths = vec![e.content];
+                if let Some(thumb) = e.thumbnail {
+                    paths.push(thumb);
+                }
+                paths
+            })
+            .collect::<Vec<_>>()
+    };
+    {
+        let conn = lock_db(&state);
+        db::clear_history(&conn, keep_pinned).map_err(|e| e.to_string())?;
+    }
+    for path in images {
+        let _ = std::fs::remove_file(path);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn toggle_pin(state: AppStateState, id: i64) -> Result<bool, String> {
+    let conn = lock_db(&state);
+    db::toggle_pin(&conn, id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn toggle_favorite(state: AppStateState, id: i64) -> Result<bool, String> {
+    let conn = lock_db(&state);
+    db::toggle_favorite(&conn, id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn update_tags(state: AppStateState, id: i64, tags: Vec<String>) -> Result<(), String> {
+    let conn = lock_db(&state);
+    db::update_tags(&conn, id, &tags).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn update_note(state: AppStateState, id: i64, note: String) -> Result<(), String> {
+    let conn = lock_db(&state);
+    db::update_note(&conn, id, &note).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn remove_tag(state: AppStateState, tag: String) -> Result<(), String> {
+    let conn = lock_db(&state);
+    let mut stmt = conn
+        .prepare("SELECT id, tags FROM entries")
+        .map_err(|e| e.to_string())?;
+    let rows: Vec<(i64, String)> = stmt
+        .query_map([], |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?)))
+        .map_err(|e| e.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())?;
+    for (id, tags_json) in rows {
+        let tags: Vec<String> = serde_json::from_str(&tags_json).unwrap_or_default();
+        let next: Vec<String> = tags.into_iter().filter(|t| t != &tag).collect();
+        db::update_tags(&conn, id, &next).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn list_tags(state: AppStateState) -> Result<Vec<String>, String> {
+    let conn = lock_db(&state);
+    let mut stmt = conn
+        .prepare("SELECT tags FROM entries")
+        .map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map([], |row| row.get::<_, String>(0))
+        .map_err(|e| e.to_string())?;
+    let mut set: Vec<String> = Vec::new();
+    for r in rows {
+        let tags_json = r.map_err(|e| e.to_string())?;
+        let tags: Vec<String> = serde_json::from_str(&tags_json).unwrap_or_default();
+        for t in tags {
+            if !set.contains(&t) {
+                set.push(t);
+            }
+        }
+    }
+    Ok(set)
+}
+
+#[tauri::command]
+pub fn get_settings(state: AppStateState) -> Result<Settings, String> {
+    Ok(state.settings.lock().unwrap().clone())
+}
+
+#[tauri::command]
+pub fn save_settings(
+    app: tauri::AppHandle,
+    state: AppStateState,
+    settings: Settings,
+) -> Result<(), String> {
+    crate::settings::save(&state.data_dir, &settings)?;
+    *state.settings.lock().unwrap() = settings.clone();
+    // 同步开机自启注册表项
+    let _ = crate::autostart::set_autostart(settings.autostart);
+    // 托盘图标显隐
+    crate::tray::apply_tray_visibility(&app, settings.hide_tray_icon);
+    // 热键可能变更，重新注册全局快捷键
+    crate::hotkey::register_all(&app);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn copy_text(text: String) -> Result<(), String> {
+    let mut clipboard = Clipboard::new().map_err(|e| e.to_string())?;
+    clipboard.set_text(text).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// 把指定条目写入系统剪贴板（plain=true 仅写纯文本），并标记已用。
+fn write_entry_to_clipboard(
+    state: &Arc<AppState>,
+    id: i64,
+    plain: bool,
+) -> Result<ClipboardEntry, String> {
+    let entry = {
+        let conn = lock_db(state);
+        db::get_entry(&conn, id).map_err(|e| e.to_string())?
+    }
+    .ok_or("条目不存在")?;
+
+    let mut clipboard = Clipboard::new().map_err(|e| e.to_string())?;
+    match entry.content_type.as_str() {
+        "image" => {
+            let img = image::open(&entry.content).map_err(|e| e.to_string())?;
+            let (w, h) = (img.width(), img.height());
+            let rgba = img.to_rgba8();
+            let bytes = rgba.into_raw();
+            let data = arboard::ImageData {
+                width: w as usize,
+                height: h as usize,
+                bytes: bytes.into(),
+            };
+            clipboard.set_image(data).map_err(|e| e.to_string())?;
+        }
+        _ => {
+            let rich_html = entry.html_content.as_deref().filter(|h| !h.is_empty());
+            match (plain, rich_html) {
+                // 带格式：保留 HTML 快照，并附带纯文本作为回退
+                (false, Some(html)) => clipboard
+                    .set_html(html.to_string(), Some(entry.content.clone()))
+                    .map_err(|e| e.to_string())?,
+                // 纯文本：只写入纯文本内容
+                _ => clipboard
+                    .set_text(entry.content.clone())
+                    .map_err(|e| e.to_string())?,
+            }
+        }
+    }
+
+    let now = models::now_millis();
+    let move_top = state.settings.lock().unwrap().move_to_top_after_paste;
+    let delete_after = state.settings.lock().unwrap().delete_after_paste;
+    {
+        let conn = lock_db(state);
+        db::mark_used(&conn, id, move_top, now).map_err(|e| e.to_string())?;
+        if delete_after {
+            db::delete_entry(&conn, id).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(entry)
+}
+
+/// 模拟 Ctrl+V，把当前剪贴板内容粘贴到前台应用。
+fn simulate_paste() -> Result<(), String> {
+    use enigo::{Direction, Enigo, Key, Keyboard, Settings};
+    let mut enigo = Enigo::new(&Settings::default()).map_err(|e| e.to_string())?;
+    let _ = enigo.key(Key::Control, Direction::Press);
+    let _ = enigo.key(Key::Unicode('v'), Direction::Click);
+    let _ = enigo.key(Key::Control, Direction::Release);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn copy_to_clipboard(
+    state: AppStateState,
+    id: i64,
+    plain: Option<bool>,
+) -> Result<(), String> {
+    write_entry_to_clipboard(state.inner(), id, plain.unwrap_or(false))?;
+    Ok(())
+}
+
+// ===== 顺序粘贴队列（后端持有，供全局热键逐条粘贴） =====
+
+#[tauri::command]
+pub fn queue_list(state: AppStateState) -> Result<Vec<ClipboardEntry>, String> {
+    Ok(state.queue.lock().unwrap().clone())
+}
+
+#[tauri::command]
+pub fn queue_add(state: AppStateState, id: i64) -> Result<usize, String> {
+    let entry = {
+        let conn = lock_db(&state);
+        db::get_entry(&conn, id).map_err(|e| e.to_string())?
+    }
+    .ok_or("条目不存在")?;
+    let mut q = state.queue.lock().unwrap();
+    if !q.iter().any(|x| x.id == entry.id) {
+        q.push(entry);
+    }
+    Ok(q.len())
+}
+
+#[tauri::command]
+pub fn queue_remove(state: AppStateState, id: i64) -> Result<usize, String> {
+    let mut q = state.queue.lock().unwrap();
+    q.retain(|x| x.id != id);
+    Ok(q.len())
+}
+
+#[tauri::command]
+pub fn queue_clear(state: AppStateState) -> Result<(), String> {
+    state.queue.lock().unwrap().clear();
+    Ok(())
+}
+
+/// 粘贴队列下一条：写入剪贴板 → 模拟 Ctrl+V → 出队；队列为空则取最近一条。
+pub fn paste_next_inner(
+    state: &Arc<AppState>,
+    plain: bool,
+) -> Result<Option<ClipboardEntry>, String> {
+    let front = state.queue.lock().unwrap().first().cloned();
+    let target = match front {
+        Some(e) => Some(e),
+        None => {
+            let conn = lock_db(state);
+            db::list_entries(&conn, None, None, None, false, true, 1, 0)
+                .map_err(|e| e.to_string())?
+                .into_iter()
+                .next()
+        }
+    };
+    let Some(entry) = target else {
+        return Ok(None);
+    };
+    write_entry_to_clipboard(state, entry.id, plain)?;
+    simulate_paste()?;
+    let mut q = state.queue.lock().unwrap();
+    q.retain(|x| x.id != entry.id);
+    Ok(Some(entry))
+}
+
+#[tauri::command]
+pub fn queue_paste_next(
+    state: AppStateState,
+    plain: Option<bool>,
+) -> Result<Option<ClipboardEntry>, String> {
+    paste_next_inner(state.inner(), plain.unwrap_or(false))
+}
+
+/// 用系统默认应用打开条目：图片直接打开落盘文件，其余内容写入临时 .txt 后打开并监听回写。
+#[tauri::command]
+pub fn open_external(
+    app: tauri::AppHandle,
+    state: AppStateState,
+    id: i64,
+) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+
+    let entry = {
+        let conn = lock_db(&state);
+        db::get_entry(&conn, id).map_err(|e| e.to_string())?
+    }
+    .ok_or("条目不存在")?;
+
+    let is_image = entry.content_type == "image";
+    let is_file = entry.content_type == "file";
+    let path: std::path::PathBuf = if is_image {
+        std::path::PathBuf::from(&entry.content)
+    } else if is_file {
+        // 打开首个文件；文件不存在时退回其父目录
+        let first = entry.content.lines().next().unwrap_or("");
+        let p = std::path::PathBuf::from(first);
+        if p.exists() {
+            p
+        } else {
+            p.parent()
+                .map(|d| d.to_path_buf())
+                .unwrap_or_else(std::env::temp_dir)
+        }
+    } else {
+        let name = format!(
+            "phraseperch-{}-{}.txt",
+            entry.id,
+            uuid::Uuid::new_v4()
+        );
+        let p = std::env::temp_dir().join(name);
+        std::fs::write(&p, entry.content.as_bytes()).map_err(|e| e.to_string())?;
+        p
+    };
+
+    app.opener()
+        .open_path(path.to_string_lossy().as_ref(), None::<&str>)
+        .map_err(|e| format!("打开默认应用失败：{e}"))?;
+
+    // 文本条目：监听临时文件变更，编辑器保存后回写条目
+    if !is_image && !is_file {
+        crate::external::register(app, state.inner().clone(), entry.id, path);
+    }
+    Ok(())
+}
+
+/// 保存自定义背景图：复制所选图片到 data_dir/backgrounds，返回存盘绝对路径；
+/// 传入空值则清除背景并删除旧文件。
+#[tauri::command]
+pub fn set_background(
+    state: AppStateState,
+    source: Option<String>,
+) -> Result<String, String> {
+    let bg_dir = state.data_dir.join("backgrounds");
+    let _ = std::fs::remove_dir_all(&bg_dir);
+    std::fs::create_dir_all(&bg_dir).map_err(|e| e.to_string())?;
+
+    let Some(src) = source.filter(|s| !s.trim().is_empty()) else {
+        return Ok(String::new());
+    };
+
+    let ext = std::path::Path::new(&src)
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("png")
+        .to_lowercase();
+    let ext = if ["png", "jpg", "jpeg", "gif", "webp", "bmp"].contains(&ext.as_str()) {
+        ext
+    } else {
+        "png".to_string()
+    };
+    let dest = bg_dir.join(format!("background.{ext}"));
+    std::fs::copy(&src, &dest).map_err(|e| format!("复制背景图失败：{e}"))?;
+    Ok(dest.to_string_lossy().into_owned())
+}

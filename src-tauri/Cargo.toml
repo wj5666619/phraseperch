@@ -1,0 +1,56 @@
+[package]
+name = "phraseperch"
+version = "0.1.0"
+description = "纳言 PhrasePerch - 跨平台剪贴板管理器"
+authors = ["PhrasePerch"]
+edition = "2021"
+default-run = "phraseperch"
+
+[features]
+portable = []
+devtools = ["tauri/devtools"]
+
+[lib]
+name = "phraseperch_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon", "image-png", "custom-protocol", "protocol-asset"] }
+tauri-plugin-opener = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-single-instance = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rusqlite = { version = "0.31", features = ["bundled"] }
+arboard = "3"
+enigo = "0.6.1"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+regex = "1"
+uuid = { version = "1", features = ["v4"] }
+window-vibrancy = "0.8"
+winreg = "0.52"
+windows-sys = { version = "0.59", features = [
+  "Win32_UI_WindowsAndMessaging",
+  "Win32_UI_Shell",
+  "Win32_Foundation",
+  "Win32_System_Threading",
+  "Win32_Security",
+  "Win32_System_DataExchange",
+  "Win32_System_Memory",
+  "Win32_System_Ole",
+] }
+
+[profile.release]
+lto = true
+codegen-units = 1
+opt-level = "z"
+strip = true
+panic = "abort"
+debug = false
+
+[profile.release.package.image]
+opt-level = 3

@@ -1,0 +1,87 @@
+# 纳言 PhrasePerch
+
+跨平台剪贴板管理器 · 基于 Tauri 2 + React + Rust
+
+> 收集每一段复制，收纳字句与片段。
+
+## 功能
+
+- **历史记录**：自动采集文本、链接、图片、文件列表与 HTML 快照，本地 SQLite 持久化
+- **置顶 / 收藏**：常用条目置顶、星标收藏
+- **全局搜索**：按内容、来源应用、标签与日期范围检索
+- **类型过滤**：文本 / 链接 / 图片 / 文件 / 代码 快速筛选
+- **彩色标签**：多标签组织，哈希自动配色并支持手工覆盖
+- **隐私脱敏**：预览自动隐藏手机号、邮箱、身份证号；敏感标签条目详情默认隐藏，可手动揭示
+- **图片缩略图**：列表加载压缩缩略图，详情查看原图，删除时回收缓存
+- **详情侧栏**：完整内容、标签编辑、备注、文件路径清单
+- **顺序粘贴队列**：多条记录按序逐条粘贴
+- **全局热键**：可配置唤起 / 纯文本 / 队列 / 搜索热键，支持录制与冲突检测
+- **系统行为**：开机自启、托盘显隐、窗口边缘停靠、按应用忽略名单
+- **外部打开**：用系统默认应用打开条目，文本编辑器保存后自动回写
+- **外观定制**：多套皮肤、明暗主题、自定义背景图、紧凑模式与字号档位
+- **隐私与性能**：提示音反馈、列表虚拟滚动、历史保留天数自动清理
+
+## 技术栈
+
+| 层 | 技术 |
+| --- | --- |
+| 桌面框架 | Tauri 2 |
+| 前端 | React 19 + TypeScript + Vite |
+| 后端 | Rust + rusqlite + arboard + windows-sys |
+| 图标 | lucide-react |
+
+## 目录结构
+
+```
+phraseperch/
+├── src/                      # 前端
+│   ├── features/             # header / list / detail / tags / emoji / settings / drawer
+│   ├── shared/               # 类型、IPC 封装、数据 Hook、工具与通用组件
+│   └── styles/               # 设计令牌与组件样式
+└── src-tauri/                # Rust 后端
+    ├── src/
+    │   ├── models.rs         # 数据模型与设置
+    │   ├── db.rs             # SQLite 建表、迁移与 CRUD
+    │   ├── collector.rs      # 剪贴板轮询采集
+    │   ├── win_clipboard.rs  # 原生文件列表 / HTML 快照读取
+    │   ├── commands.rs        # Tauri IPC 命令
+    │   ├── classify.rs        # 类型识别与敏感信息脱敏
+    │   ├── process.rs         # 前台进程名与路径
+    │   ├── external.rs        # 外部编辑器临时文件监听
+    │   ├── settings.rs        # 设置持久化
+    │   ├── tray.rs / hotkey.rs / autostart.rs
+    │   └── lib.rs / main.rs
+    └── tauri.conf.json
+```
+
+## 开发
+
+前置：Rust 工具链、Node.js 18+、Windows 下需 WebView2 运行时。
+
+```bash
+npm install
+npm run tauri:dev      # 启动开发模式（前端 dev server + Rust 后端）
+```
+
+## 构建
+
+```bash
+npm run tauri:build    # 产出安装包（NSIS）
+```
+
+## 路线图
+
+- [ ] 原生写回文件列表到剪贴板（CF_HDROP）
+- [ ] 来源应用原生图标提取
+- [ ] 自动更新检查与系统通知
+- [ ] 贴图钉桌面、按内容类型绑定默认应用
+- [ ] WebDAV / MQTT / 局域网跨设备同步
+- [ ] AI 助手、端到端加密、历史导入迁移、多语言
+
+## 许可
+
+本项目以 **GPL-3.0** 协议开源，详见根目录 [LICENSE](LICENSE)。
+
+Copyright (C) 2026 wj5666619
+
+本项目为独立实现，未复制任何参照项目的源码。

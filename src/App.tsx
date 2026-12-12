@@ -1,0 +1,600 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  ListX,
+  Send,
+  X,
+  Copy,
+  AlignLeft,
+  Pin,
+  Star,
+  ListPlus,
+  ExternalLink,
+  Trash2,
+  ArrowUp,
+} from "lucide-react";
+import { listen } from "@tauri-apps/api/event";
+import { convertFileSrc } from "@tauri-apps/api/core";
+import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
+import {
+  getCurrentWindow,
+  currentMonitor,
+  LogicalSize,
+  LogicalPosition,
+} from "@tauri-apps/api/window";
+import Header, { type ViewMode } from "./features/header/Header";
+import EntryCard from "./features/list/EntryCard";
+import DetailPane from "./features/detail/DetailPane";
+import Drawer, { type DrawerPanel } from "./features/drawer/Drawer";
+import { useEntries } from "./shared/useEntries";
+import { api } from "./shared/ipc";
+import { inDateRange } from "./shared/format";
+import { setTagOverrides } from "./shared/tagColor";
+import { playTick } from "./shared/sound";
+import ContextMenu, { type MenuItem } from "./shared/components/ContextMenu";
+import ConfirmDialog from "./shared/components/ConfirmDialog";
+import type { ClipboardEntry, Settings } from "./shared/types";
+
+const DOCK_WIDTH = 12;
+const NORMAL_W = 980;
+const NORMAL_H = 680;
+const RESUME_DELAY = 1200;
+
+const win = getCurrentWindow();
+
+export default function App() {
+  const {
+    entries,
+    loading,
+    reload,
+    togglePin,
+    toggleFavorite,
+    removeEntry,
+  } = useEntries();
+
+  const [search, setSearch] = useState("");
+  const [view, setView] = useState<ViewMode>("all");
+  const [typeFilter, setTypeFilter] = useState("");
+  const [activeTag, setActiveTag] = useState("");
+  const [dateRange, setDateRange] = useState("");
+  const [sourceApp, setSourceApp] = useState("");
+  const [selected, setSelected] = useState<ClipboardEntry | null>(null);
+  const [drawer, setDrawer] = useState<DrawerPanel>(null);
+  const [toast, setToast] = useState("");
+  const [menu, setMenu] = useState<{
+    entry: ClipboardEntry;
+    x: number;
+    y: number;
+  } | null>(null);
+  const [confirm, setConfirm] = useState<{
+    title: string;
+    message?: string;
+    confirmText: string;
+    danger: boolean;
+    action: () => void;
+  } | null>(null);
+  const [showScrollTop, setShowScrollTop] = useState(false);
+
+  const [activeIndex, setActiveIndex] = useState(-1);
+  const [queue, setQueue] = useState<ClipboardEntry[]>([]);
+  const [detailWidth, setDetailWidth] = useState(320);
+  const [settings, setSettings] = useState<Settings | null>(null);
+  const [docked, setDocked] = useState(false);
+  const dockTimer = useRef<number | null>(null);
+  const listRef = useRef<VirtuosoHandle>(null);
+
+  // 拖动详情栏分隔线调整宽度（260–480）
+  const startResizeDetail = (e: React.MouseEvent) => {
+    e.preventDefault();
+    const startX = e.clientX;
+    const startW = detailWidth;
+    const onMove = (ev: MouseEvent) => {
+      const next = Math.min(480, Math.max(260, startW - (ev.clientX - startX)));
+      setDetailWidth(next);
+    };
+    const onUp = () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+  };
+
+  useEffect(() => {
+    api.getSettings().then((s) => {
+      setSettings(s);
+      setTagOverrides(s.tag_colors);
+      applyAppearance(s);
+    });
+  }, []);
+
+  // 队列：启动拉取 + 监听后端热键触发后的队列变更
+  useEffect(() => {
+    api.queueList().then(setQueue);
+    let unlistenQueue: (() => void) | undefined;
+    let unlistenSearch: (() => void) | undefined;
+    listen<ClipboardEntry[]>("queue-changed", (e) => setQueue(e.payload)).then(
+      (u) => {
+        unlistenQueue = u;
+      }
+    );
+    listen("focus-search", () => {
+      document.querySelector<HTMLInputElement>(".search-box input")?.focus();
+    }).then((u) => {
+      unlistenSearch = u;
+    });
+    return () => {
+      unlistenQueue?.();
+      unlistenSearch?.();
+    };
+  }, []);
+
+  const applyAppearance = (s: Settings) => {
+    const skin = s.theme || "glass";
+    document.body.dataset.skin = skin;
+    const alpha = Math.min(1, Math.max(0.3, s.background_opacity || 0.72));
+    document.body.dataset.alpha = String(alpha);
+    document.body.style.setProperty("--bg-alpha", String(alpha));
+    const mode =
+      s.color_mode === "auto"
+        ? window.matchMedia("(prefers-color-scheme: dark)").matches
+          ? "dark"
+          : "light"
+        : s.color_mode;
+    document.body.dataset.theme = mode;
+    document.body.dataset.compact = s.compact_mode ? "1" : "0";
+    document.body.dataset.font = String(Math.min(2, Math.max(0, s.font_size)));
+    document.body.dataset.split = s.split_view ? "1" : "0";
+    if (s.custom_background && s.custom_background.trim() !== "") {
+      document.body.style.setProperty(
+        "--bg-image",
+        `url("${convertFileSrc(s.custom_background)}")`
+      );
+    } else {
+      document.body.style.removeProperty("--bg-image");
+    }
+  };
+
+  // ===== 边缘停靠：贴右缘收缩为窄条，鼠标靠近呼出，离开延迟收回 =====
+  const dockToEdge = async () => {
+    try {
+      const mon = await currentMonitor();
+      if (!mon) return;
+      const scale = mon.scaleFactor || 1;
+      const mw = mon.size.width / scale;
+      const mh = mon.size.height / scale;
+      const mx = mon.position.x / scale;
+      const my = mon.position.y / scale;
+      await win.setSize(new LogicalSize(DOCK_WIDTH, mh));
+      await win.setPosition(new LogicalPosition(mx + mw - DOCK_WIDTH, my));
+      setDocked(true);
+    } catch {
+      /* 显示器信息不可用时保持现状 */
+    }
+  };
+
+  const undockToCenter = async () => {
+    try {
+      const mon = await currentMonitor();
+      if (!mon) return;
+      const scale = mon.scaleFactor || 1;
+      const mw = mon.size.width / scale;
+      const mh = mon.size.height / scale;
+      const mx = mon.position.x / scale;
+      const my = mon.position.y / scale;
+      await win.setSize(new LogicalSize(NORMAL_W, NORMAL_H));
+      await win.setPosition(
+        new LogicalPosition(
+          mx + Math.max(0, (mw - NORMAL_W) / 2),
+          my + Math.max(0, (mh - NORMAL_H) / 2)
+        )
+      );
+      setDocked(false);
+    } catch {
+      /* ignore */
+    }
+  };
+
+  const edgeDocking = settings?.edge_docking ?? false;
+
+  useEffect(() => {
+    if (edgeDocking) {
+      dockToEdge();
+    } else {
+      undockToCenter();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [edgeDocking]);
+
+  const handleDockEnter = () => {
+    if (dockTimer.current) {
+      window.clearTimeout(dockTimer.current);
+      dockTimer.current = null;
+    }
+    if (edgeDocking && docked) undockToCenter();
+  };
+
+  const handleDockLeave = () => {
+    if (!edgeDocking) return;
+    if (dockTimer.current) window.clearTimeout(dockTimer.current);
+    dockTimer.current = window.setTimeout(() => dockToEdge(), RESUME_DELAY);
+  };
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(""), 1500);
+  };
+
+  const query = search.trim().toLowerCase();
+
+  const sourceApps = useMemo(() => {
+    const set = new Set<string>();
+    entries.forEach((e) => {
+      if (e.source_app) set.add(e.source_app);
+    });
+    return Array.from(set).sort();
+  }, [entries]);
+
+  const filtered = useMemo(
+    () =>
+      entries.filter((e) => {
+        if (view === "favorites" && !e.is_favorite) return false;
+        if (view === "tags" && activeTag && !e.tags.includes(activeTag))
+          return false;
+        if (typeFilter && e.content_type !== typeFilter) return false;
+        if (sourceApp && e.source_app !== sourceApp) return false;
+        if (!inDateRange(e.timestamp, dateRange)) return false;
+        if (query) {
+          const hit =
+            e.content.toLowerCase().includes(query) ||
+            e.source_app.toLowerCase().includes(query) ||
+            e.tags.some((t) => t.toLowerCase().includes(query));
+          if (!hit) return false;
+        }
+        return true;
+      }),
+    [entries, view, activeTag, typeFilter, sourceApp, dateRange, query]
+  );
+
+  const queueIds = useMemo(() => new Set(queue.map((q) => q.id)), [queue]);
+
+  const handleCopy = async (entry: ClipboardEntry, plain = false) => {
+    await api.copyToClipboard(entry.id, plain);
+    playTick(settings?.sound_feedback ?? true);
+    showToast(plain ? "已以纯文本复制" : "已复制到剪贴板");
+    reload();
+  };
+
+  const doDelete = async (id: number) => {
+    await removeEntry(id);
+    setQueue((q) => q.filter((x) => x.id !== id));
+  };
+
+  const requestDelete = (entry: ClipboardEntry) => {
+    setConfirm({
+      title: "删除这条记录？",
+      message: entry.preview,
+      confirmText: "删除",
+      danger: true,
+      action: () => doDelete(entry.id),
+    });
+  };
+
+  const enqueue = async (entry: ClipboardEntry) => {
+    if (queueIds.has(entry.id)) {
+      await api.queueRemove(entry.id);
+    } else {
+      await api.queueAdd(entry.id);
+    }
+    const q = await api.queueList();
+    setQueue(q);
+  };
+
+  const removeFromQueue = async (id: number) => {
+    await api.queueRemove(id);
+    setQueue((q) => q.filter((x) => x.id !== id));
+  };
+
+  const requestClearQueue = () => {
+    setConfirm({
+      title: "清空粘贴队列？",
+      message: `队列中有 ${queue.length} 条记录`,
+      confirmText: "清空",
+      danger: true,
+      action: async () => {
+        await api.queueClear();
+        setQueue([]);
+      },
+    });
+  };
+
+  const copyQueueInOrder = async () => {
+    if (queue.length === 0) return;
+    let count = 0;
+    while (true) {
+      const next = await api.queuePasteNext(false);
+      if (!next) break;
+      count++;
+      await new Promise((r) => setTimeout(r, 220));
+    }
+    showToast(count > 0 ? `已按顺序粘贴 ${count} 条到前台应用` : "队列为空");
+    if (count > 0) playTick(settings?.sound_feedback ?? true);
+    setQueue([]);
+    reload();
+  };
+
+  const buildMenu = (entry: ClipboardEntry): MenuItem[] => [
+    {
+      key: "copy",
+      label: "复制",
+      icon: <Copy size={14} />,
+      onClick: () => handleCopy(entry),
+    },
+    {
+      key: "plain",
+      label: "纯文本复制",
+      icon: <AlignLeft size={14} />,
+      onClick: () => handleCopy(entry, true),
+    },
+    {
+      key: "pin",
+      label: entry.is_pinned ? "取消置顶" : "置顶",
+      icon: <Pin size={14} />,
+      active: entry.is_pinned,
+      onClick: () => togglePin(entry.id),
+    },
+    {
+      key: "fav",
+      label: entry.is_favorite ? "取消收藏" : "收藏",
+      icon: <Star size={14} />,
+      active: entry.is_favorite,
+      onClick: () => toggleFavorite(entry.id),
+    },
+    {
+      key: "queue",
+      label: queueIds.has(entry.id) ? "移出队列" : "加入队列",
+      icon: <ListPlus size={14} />,
+      onClick: () => enqueue(entry),
+    },
+    {
+      key: "external",
+      label: "外部打开",
+      icon: <ExternalLink size={14} />,
+      onClick: () => api.openExternal(entry.id),
+    },
+    { key: "div1", label: "", divider: true, onClick: () => {} },
+    {
+      key: "del",
+      label: "删除",
+      icon: <Trash2 size={14} />,
+      danger: true,
+      onClick: () => requestDelete(entry),
+    },
+  ];
+
+  const scrollTop = () => listRef.current?.scrollToIndex({ index: 0, align: "start" });
+
+  // 过滤结果变化时校正高亮下标
+  useEffect(() => {
+    if (activeIndex >= filtered.length) {
+      setActiveIndex(filtered.length - 1);
+    }
+  }, [filtered.length, activeIndex]);
+
+  // 高亮条目滚动到可视区域（虚拟化列表用 scrollToIndex）
+  useEffect(() => {
+    if (activeIndex < 0) return;
+    listRef.current?.scrollToIndex({ index: activeIndex, align: "center" });
+  }, [activeIndex]);
+
+  // 键盘导航：↑↓ 移动焦点，Enter 复制，Shift+Enter 纯文本复制，Delete 删除
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (drawer) return;
+      const el = e.target as HTMLElement | null;
+      const tag = el?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || el?.isContentEditable) return;
+
+      const len = filtered.length;
+      if (len === 0) return;
+
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        setActiveIndex((i) => Math.min(i + 1, len - 1));
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        setActiveIndex((i) => Math.max(i - 1, 0));
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        const idx = activeIndex >= 0 ? activeIndex : 0;
+        const entry = filtered[idx];
+        if (entry) handleCopy(entry, e.shiftKey);
+      } else if (e.key === "Delete" || e.key === "Backspace") {
+        if (activeIndex < 0) return;
+        const entry = filtered[activeIndex];
+        if (!entry) return;
+        e.preventDefault();
+        doDelete(entry.id);
+        setActiveIndex(Math.min(activeIndex, len - 2));
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  const handleSelectTag = (tag: string) => {
+    setActiveTag(tag);
+    setView("tags");
+    setDrawer(null);
+  };
+
+  const openDrawer = (p: Exclude<DrawerPanel, null>) =>
+    setDrawer((cur) => (cur === p ? null : p));
+
+  return (
+    <div
+      className={`app-shell${docked ? " docked" : ""}`}
+      onMouseEnter={handleDockEnter}
+      onMouseLeave={handleDockLeave}
+    >
+      <Header
+        search={search}
+        onSearch={setSearch}
+        view={view}
+        onViewChange={(v) => {
+          setView(v);
+          if (v !== "tags") setActiveTag("");
+        }}
+        typeFilter={typeFilter}
+        onTypeFilter={setTypeFilter}
+        dateRange={dateRange}
+        onDateRange={setDateRange}
+        sourceApp={sourceApp}
+        onSourceApp={setSourceApp}
+        sourceApps={sourceApps}
+        onOpenEmoji={() => openDrawer("emoji")}
+        onOpenSettings={() => openDrawer("settings")}
+      />
+
+      <div className="app-body">
+        <main className="entry-list">
+          {showScrollTop && (
+            <button className="scroll-top" title="回到顶部" onClick={scrollTop}>
+              <ArrowUp size={16} />
+            </button>
+          )}
+          {loading && entries.length === 0 ? (
+            <div className="panel-empty">加载中…</div>
+          ) : filtered.length === 0 ? (
+            <div className="panel-empty">
+              <div className="panel-empty__icon">🪶</div>
+              <p>暂无匹配的剪贴内容</p>
+            </div>
+          ) : (
+            <Virtuoso
+              ref={listRef}
+              data={filtered}
+              computeItemKey={(_, entry) => entry.id}
+              atTopStateChange={(atTop) => setShowScrollTop(!atTop)}
+              itemContent={(index, entry) => (
+                <div style={{ marginBottom: 10 }}>
+                  <EntryCard
+                    index={index}
+                    entry={entry}
+                    active={activeIndex === index}
+                    selected={selected?.id === entry.id}
+                    queued={queueIds.has(entry.id)}
+                    onSelect={(e) => {
+                      if (settings?.click_copy_only) {
+                        handleCopy(e);
+                        return;
+                      }
+                      setSelected(e);
+                      setActiveIndex(index);
+                    }}
+                    onTogglePin={togglePin}
+                    onToggleFavorite={toggleFavorite}
+                    onCopy={handleCopy}
+                    onDelete={(id) => {
+                      const target = filtered.find((x) => x.id === id);
+                      if (target) requestDelete(target);
+                    }}
+                    onQueue={enqueue}
+                    onContextMenuEntry={(e, entry) => {
+                      e.preventDefault();
+                      setMenu({ entry, x: e.clientX, y: e.clientY });
+                    }}
+                  />
+                </div>
+              )}
+            />
+          )}
+        </main>
+
+        {settings?.split_view !== false && (
+          <aside className="detail-split" style={{ width: detailWidth }}>
+            <div className="detail-resizer" onMouseDown={startResizeDetail} />
+            {selected ? (
+              <DetailPane
+                entry={selected}
+                onClose={() => setSelected(null)}
+                onChanged={reload}
+                onDelete={(id) => {
+                  const target = entries.find((x) => x.id === id);
+                  if (target) requestDelete(target);
+                }}
+              />
+            ) : (
+              <div className="detail-placeholder">
+                <div className="panel-empty__icon">🗂️</div>
+                <p>选择一条记录查看详情</p>
+              </div>
+            )}
+          </aside>
+        )}
+      </div>
+
+      {queue.length > 0 && (
+        <div className="queue-bar">
+          <div className="queue-bar__head">
+            <span className="queue-bar__title">
+              <ListX size={15} /> 粘贴队列
+              <em>{queue.length}</em>
+            </span>
+            <div className="queue-bar__actions">
+              <button className="btn" onClick={copyQueueInOrder}>
+                <Send size={14} /> 按顺序粘贴
+              </button>
+              <button className="btn btn--danger" onClick={requestClearQueue}>
+                <ListX size={14} /> 清空
+              </button>
+            </div>
+          </div>
+          <div className="queue-bar__list">
+            {queue.map((item, i) => (
+              <span className="queue-chip" key={item.id}>
+                <b>{i + 1}</b>
+                <span className="queue-chip__text">{item.preview}</span>
+                <button onClick={() => removeFromQueue(item.id)}>
+                  <X size={12} />
+                </button>
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <Drawer
+        panel={drawer}
+        entries={entries}
+        activeTag={activeTag}
+        onSelectTag={handleSelectTag}
+        onChanged={reload}
+        onClose={() => setDrawer(null)}
+      />
+
+      {menu && (
+        <ContextMenu
+          x={menu.x}
+          y={menu.y}
+          items={buildMenu(menu.entry)}
+          onClose={() => setMenu(null)}
+        />
+      )}
+
+      <ConfirmDialog
+        open={confirm !== null}
+        title={confirm?.title ?? ""}
+        message={confirm?.message}
+        confirmText={confirm?.confirmText ?? "确认"}
+        danger={confirm?.danger ?? false}
+        onConfirm={() => {
+          confirm?.action();
+          setConfirm(null);
+        }}
+        onCancel={() => setConfirm(null)}
+      />
+
+      {toast && <div className="toast">{toast}</div>}
+    </div>
+  );
+}

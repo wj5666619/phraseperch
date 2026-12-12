@@ -1,0 +1,32 @@
+# 依赖与构建产物
+node_modules
+dist
+dist-ssr
+*.local
+
+# Tauri / Rust
+src-tauri/target
+src-tauri/gen
+
+# 数据库与运行时数据
+*.db
+*.db-wal
+*.db-shm
+data/
+images/
+thumbs/
+backgrounds/
+
+# 环境变量与密钥
+.env
+.env.*
+!.env.example
+
+# 日志
+*.log
+
+# 编辑器 / 系统
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,97 @@
+mod autostart;
+mod classify;
+mod collector;
+mod commands;
+mod db;
+mod external;
+mod hotkey;
+mod models;
+mod process;
+mod settings;
+mod state;
+mod tray;
+mod win_clipboard;
+
+use crate::state::AppState;
+use rusqlite::Connection;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+use tauri::Manager;
+use window_vibrancy::apply_mica;
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+            tray::show_main(app);
+        }))
+        .setup(|app| {
+            let data_dir = app.path().app_data_dir().expect("app data dir");
+            std::fs::create_dir_all(&data_dir).ok();
+
+            let db_path = data_dir.join("phraseperch.db");
+            let conn = Connection::open(db_path).expect("open database");
+            db::init_db(&conn).expect("init database");
+
+            let settings = settings::load(&data_dir);
+            // 启动时清理超期的非置顶条目
+            let now = models::now_millis();
+            let _ = db::prune_expired(&conn, settings.cleanup_days, now);
+
+            let autostart_enabled = settings.autostart;
+
+            let state = Arc::new(AppState {
+                db: Mutex::new(conn),
+                data_dir: data_dir.clone(),
+                settings: Mutex::new(settings),
+                recent: Mutex::new(Vec::new()),
+                queue: Mutex::new(Vec::new()),
+                external: Mutex::new(HashMap::new()),
+            });
+            app.manage(state.clone());
+
+            // 窗口毛玻璃（Mica）
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = apply_mica(&window, None);
+            }
+
+            tray::setup(app.handle());
+            hotkey::register_all(app.handle());
+
+            // 启动时按设置同步开机自启项，保证重启后状态一致
+            let _ = autostart::set_autostart(autostart_enabled);
+
+            let handle = app.handle().clone();
+            collector::spawn_collector(handle, state.clone());
+
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::list_entries,
+            commands::get_entry,
+            commands::delete_entry,
+            commands::clear_history,
+            commands::toggle_pin,
+            commands::toggle_favorite,
+            commands::update_tags,
+            commands::update_note,
+            commands::remove_tag,
+            commands::list_tags,
+            commands::get_settings,
+            commands::save_settings,
+            commands::copy_text,
+            commands::copy_to_clipboard,
+            commands::queue_list,
+            commands::queue_add,
+            commands::queue_remove,
+            commands::queue_clear,
+            commands::queue_paste_next,
+            commands::open_external,
+            commands::set_background,
+        ])
+        .run(tauri::generate_context!())
+        .expect("启动 PhrasePerch 失败");
+}
