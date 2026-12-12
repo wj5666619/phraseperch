@@ -34,6 +34,34 @@ function StickerInner() {
     void getCurrentWindow().close();
   };
 
+  // 窗口移动 / 缩放后防抖上报几何，供下次开窗恢复
+  useEffect(() => {
+    const win = getCurrentWindow();
+    let timer: number | undefined;
+    const report = async () => {
+      try {
+        const pos = await win.outerPosition();
+        const size = await win.outerSize();
+        await api.saveStickerGeometry(pos.x, pos.y, size.width, size.height);
+      } catch {
+        /* 忽略几何上报失败 */
+      }
+    };
+    const schedule = () => {
+      if (timer) window.clearTimeout(timer);
+      timer = window.setTimeout(report, 200);
+    };
+    let unlistenResized: (() => void) | undefined;
+    let unlistenMoved: (() => void) | undefined;
+    win.onResized(schedule).then((u) => (unlistenResized = u));
+    win.onMoved(schedule).then((u) => (unlistenMoved = u));
+    return () => {
+      if (timer) window.clearTimeout(timer);
+      unlistenResized?.();
+      unlistenMoved?.();
+    };
+  }, []);
+
   const onWheel = (e: React.WheelEvent) => {
     setScale((s) => Math.min(3, Math.max(0.3, s + (e.deltaY < 0 ? 0.1 : -0.1))));
   };

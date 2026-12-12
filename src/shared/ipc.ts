@@ -106,4 +106,7 @@ export const api = {
   closeSticker(label: string): Promise<void> {
     return invoke("close_sticker", { label });
   },
+  saveStickerGeometry(x: number, y: number, width: number, height: number): Promise<void> {
+    return invoke("save_sticker_geometry", { x, y, width, height });
+  },
 };
