@@ -34,6 +34,10 @@ export const zhDict: Record<string, string> = {
   "filter.source.title": "按来源应用筛选",
 
   "settings.language": "语言",
+  "settings.nav.basic": "基础",
+  "settings.nav.clipboard": "剪贴板",
+  "settings.nav.sync": "同步与传输",
+  "settings.nav.data": "数据与安全",
   "settings.group.general": "常规设置",
   "settings.group.about": "关于与更新",
   "settings.group.sync": "同步与传输",
@@ -66,6 +70,10 @@ export const zhDict: Record<string, string> = {
   "action.rename": "重命名",
   "action.newTag": "新建标签",
   "action.addEntry": "新增条目",
+  "action.pinWindow": "窗口置顶",
+  "action.unpinWindow": "取消置顶",
+  "action.clearHistory": "清空历史",
+  "action.hideWindow": "隐藏窗口",
   "action.reveal": "定位文件",
 
   // 视图状态
@@ -105,6 +113,8 @@ export const zhDict: Record<string, string> = {
   "confirm.clearQueueMsg": "队列中有 {n} 条记录",
   "confirm.batchDeleteTitle": "删除所选记录？",
   "confirm.batchDeleteMsg": "将删除 {n} 条记录，此操作不可恢复",
+  "confirm.clearHistoryTitle": "清空历史记录？",
+  "confirm.clearHistoryMsg": "将删除全部非置顶记录，此操作不可恢复",
 
   // 批量选择
   "batch.selected": "已选 {n} 条",

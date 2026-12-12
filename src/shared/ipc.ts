@@ -103,6 +103,12 @@ export const api = {
   hideMainWindow(): Promise<void> {
     return invoke("hide_main_window");
   },
+  setWindowPinned(pinned: boolean): Promise<void> {
+    return invoke("set_window_pinned", { pinned });
+  },
+  getWindowPinned(): Promise<boolean> {
+    return invoke("get_window_pinned");
+  },
   queueList(): Promise<ClipboardEntry[]> {
     return invoke("queue_list");
   },

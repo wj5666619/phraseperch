@@ -29,7 +29,7 @@ export default function Drawer({ panel, entries, activeTag, onSelectTag, onChang
   const tr = useT();
   if (!panel) return null;
   return (
-    <div className="drawer">
+    <div className={`drawer${panel === "settings" ? " drawer--wide" : ""}`}>
       <div className="drawer__head">
         <strong>{tr(TITLE_KEYS[panel])}</strong>
         <button className="icon-btn" onClick={onClose}>

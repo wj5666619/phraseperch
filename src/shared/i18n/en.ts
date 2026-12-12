@@ -34,6 +34,10 @@ export const enDict: Record<string, string> = {
   "filter.source.title": "Filter by source app",
 
   "settings.language": "Language",
+  "settings.nav.basic": "Basic",
+  "settings.nav.clipboard": "Clipboard",
+  "settings.nav.sync": "Sync & transfer",
+  "settings.nav.data": "Data & security",
   "settings.group.general": "General",
   "settings.group.about": "About & updates",
   "settings.group.sync": "Sync & transfer",
@@ -66,6 +70,10 @@ export const enDict: Record<string, string> = {
   "action.rename": "Rename",
   "action.newTag": "New tag",
   "action.addEntry": "Add entry",
+  "action.pinWindow": "Pin window",
+  "action.unpinWindow": "Unpin window",
+  "action.clearHistory": "Clear history",
+  "action.hideWindow": "Hide window",
   "action.reveal": "Reveal file",
 
   // States
@@ -105,6 +113,8 @@ export const enDict: Record<string, string> = {
   "confirm.clearQueueMsg": "{n} items in the queue",
   "confirm.batchDeleteTitle": "Delete selected items?",
   "confirm.batchDeleteMsg": "{n} items will be deleted. This cannot be undone.",
+  "confirm.clearHistoryTitle": "Clear history?",
+  "confirm.clearHistoryMsg": "All non-pinned items will be deleted. This cannot be undone.",
 
   // Batch selection
   "batch.selected": "{n} selected",

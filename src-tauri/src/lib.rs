@@ -156,6 +156,8 @@ pub fn run() {
             commands::import_settings_from_file,
             commands::copy_text,
             commands::hide_main_window,
+            commands::set_window_pinned,
+            commands::get_window_pinned,
             commands::save_entry_image,
             commands::copy_to_clipboard,
             commands::paste_entry,

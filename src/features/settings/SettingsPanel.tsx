@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { X, ImagePlus, Trash2, Plus } from "lucide-react";
+import { X, ImagePlus, Trash2, Plus, ChevronRight } from "lucide-react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import type { Settings, AppCleanupPolicy, UpdateStatus, ImportResult, SyncReport, EncStatus, MqttStatus, LanStatus, LanMessage, DeviceInfo, InstalledApp, AutostartStatus, ClipboardHistoryStatus, ThemePack } from "../../shared/types";
@@ -44,14 +44,55 @@ function Row({
   );
 }
 
-function Group({ title, children }: { title: string; children: React.ReactNode }) {
+function Group({
+  title,
+  hidden,
+  children,
+}: {
+  title: string;
+  hidden?: boolean;
+  children: React.ReactNode;
+}) {
   return (
-    <div className="settings-group">
+    <div className={`settings-group${hidden ? " settings-group--hidden" : ""}`}>
       <div className="settings-group__title">{title}</div>
       {children}
     </div>
   );
 }
+
+type SectionGroup = "basic" | "clipboard" | "sync" | "data";
+
+interface SectionMeta {
+  key: string;
+  titleKey: string;
+  group: SectionGroup;
+}
+
+const SECTION_GROUPS: { key: SectionGroup; titleKey: string }[] = [
+  { key: "basic", titleKey: "settings.nav.basic" },
+  { key: "clipboard", titleKey: "settings.nav.clipboard" },
+  { key: "sync", titleKey: "settings.nav.sync" },
+  { key: "data", titleKey: "settings.nav.data" },
+];
+
+const SECTIONS: SectionMeta[] = [
+  { key: "general", titleKey: "settings.group.general", group: "basic" },
+  { key: "system", titleKey: "settings.group.system", group: "basic" },
+  { key: "appearance", titleKey: "settings.group.appearance", group: "basic" },
+  { key: "hotkey", titleKey: "settings.group.hotkey", group: "basic" },
+  { key: "clipboard", titleKey: "settings.group.clipboard", group: "clipboard" },
+  { key: "rules", titleKey: "settings.group.rules", group: "clipboard" },
+  { key: "privacy", titleKey: "settings.group.privacy", group: "clipboard" },
+  { key: "openApp", titleKey: "settings.group.openApp", group: "clipboard" },
+  { key: "sync", titleKey: "settings.group.sync", group: "sync" },
+  { key: "mqtt", titleKey: "settings.group.mqtt", group: "sync" },
+  { key: "lan", titleKey: "settings.group.lan", group: "sync" },
+  { key: "security", titleKey: "settings.group.security", group: "data" },
+  { key: "import", titleKey: "import.title", group: "data" },
+  { key: "backup", titleKey: "backup.title", group: "data" },
+  { key: "about", titleKey: "settings.group.about", group: "data" },
+];
 
 const SKINS = [
   { value: "glass", labelKey: "settings.skin.glass" },
@@ -248,6 +289,7 @@ export default function SettingsPanel({
 }) {
   const t = useT();
   const lang = useLang();
+  const [activeSection, setActiveSection] = useState("general");
   const [settings, setSettings] = useState<Settings | null>(null);
   const [recording, setRecording] = useState<HotkeyField | null>(null);
   const [hotkeyError, setHotkeyError] = useState("");
@@ -867,8 +909,26 @@ export default function SettingsPanel({
     p ? p.split(/[\\/]/).pop() ?? p : "";
 
   return (
-    <div className="settings-panel">
-      <Group title={t("settings.group.general")}>
+    <div className="settings-panel settings-panel--split">
+      <nav className="settings-nav">
+        {SECTION_GROUPS.map((g) => (
+          <div key={g.key} className="settings-nav__group">
+            <div className="settings-nav__title">{t(g.titleKey)}</div>
+            {SECTIONS.filter((s) => s.group === g.key).map((s) => (
+              <button
+                key={s.key}
+                className={`settings-nav__item${activeSection === s.key ? " active" : ""}`}
+                onClick={() => setActiveSection(s.key)}
+              >
+                <span>{t(s.titleKey)}</span>
+                <ChevronRight size={14} />
+              </button>
+            ))}
+          </div>
+        ))}
+      </nav>
+      <div className="settings-content">
+      <Group title={t("settings.group.general")} hidden={activeSection !== "general"}>
         <Row label={t("settings.language")}>
           <select
             value={settings.language}
@@ -902,7 +962,7 @@ export default function SettingsPanel({
         </Row>
       </Group>
 
-      <Group title={t("settings.group.system")}>
+      <Group title={t("settings.group.system")} hidden={activeSection !== "system"}>
         <Row label={t("settings.autostart")} desc={t("settings.autostart.desc")}>
           <button
             className={`switch ${settings.autostart ? "on" : ""}`}
@@ -978,7 +1038,7 @@ export default function SettingsPanel({
         </Row>
       </Group>
 
-      <Group title={t("settings.group.clipboard")}>
+      <Group title={t("settings.group.clipboard")} hidden={activeSection !== "clipboard"}>
         <Row label={t("settings.deduplicate")} desc={t("settings.deduplicate.desc")}>
           <button
             className={`switch ${settings.deduplicate ? "on" : ""}`}
@@ -1122,7 +1182,7 @@ export default function SettingsPanel({
         )}
       </Group>
 
-      <Group title={t("settings.group.rules")}>
+      <Group title={t("settings.group.rules")} hidden={activeSection !== "rules"}>
         <Row label={t("settings.ignoredApps")} desc={t("settings.ignoredApps.desc")}>
           <div className="ignore-list">
             <div className="ignore-list__row">
@@ -1176,7 +1236,7 @@ export default function SettingsPanel({
         </Row>
       </Group>
 
-      <Group title={t("settings.group.privacy")}>
+      <Group title={t("settings.group.privacy")} hidden={activeSection !== "privacy"}>
         <Row label={t("settings.privacyMask")} desc={t("settings.privacyMask.desc")}>
           <button
             className={`switch ${settings.privacy_protection ? "on" : ""}`}
@@ -1287,7 +1347,7 @@ export default function SettingsPanel({
         </Row>
       </Group>
 
-      <Group title={t("settings.group.appearance")}>
+      <Group title={t("settings.group.appearance")} hidden={activeSection !== "appearance"}>
         <Row label={t("settings.skin")}>
           <select
             value={SKINS.some((x) => x.value === settings.theme) ? settings.theme : "glass"}
@@ -1507,7 +1567,7 @@ export default function SettingsPanel({
         </Row>
       </Group>
 
-      <Group title={t("settings.group.hotkey")}>
+      <Group title={t("settings.group.hotkey")} hidden={activeSection !== "hotkey"}>
         {HOTKEY_FIELDS.map((f) => (
           <Row key={f.key} label={t(f.labelKey)}>
             <div className="hotkey-row">
@@ -1544,7 +1604,7 @@ export default function SettingsPanel({
         {sysError && <div className="hotkey-error">{sysError}</div>}
       </Group>
 
-      <Group title={t("settings.group.openApp")}>
+      <Group title={t("settings.group.openApp")} hidden={activeSection !== "openApp"}>
         {APP_TARGETS.map((target) => {
           const prog = settings.app_overrides[target.type]?.trim() ?? "";
           return (
@@ -1580,7 +1640,7 @@ export default function SettingsPanel({
         })}
       </Group>
 
-      <Group title={t("settings.group.sync")}>
+      <Group title={t("settings.group.sync")} hidden={activeSection !== "sync"}>
         <Row label={t("settings.syncAuto")} desc={t("settings.syncAuto.desc")}>
           <button
             className={`switch ${settings.sync_auto ? "on" : ""}`}
@@ -1685,7 +1745,7 @@ export default function SettingsPanel({
         {syncError && <div className="hotkey-error">{syncError}</div>}
       </Group>
 
-      <Group title={t("settings.group.mqtt")}>
+      <Group title={t("settings.group.mqtt")} hidden={activeSection !== "mqtt"}>
         <Row label={t("settings.mqttEnabled")} desc={t("settings.mqttEnabled.desc")}>
           <button
             className={`switch ${settings.mqtt_enabled ? "on" : ""}`}
@@ -1773,7 +1833,7 @@ export default function SettingsPanel({
         </Row>
       </Group>
 
-      <Group title={t("settings.group.lan")}>
+      <Group title={t("settings.group.lan")} hidden={activeSection !== "lan"}>
         <Row label={t("settings.lanEnabled")} desc={t("settings.lanEnabled.desc")}>
           <button
             className={`switch ${settings.lan_enabled ? "on" : ""}`}
@@ -1924,7 +1984,7 @@ export default function SettingsPanel({
         {lanError && <div className="hotkey-error">{lanError}</div>}
       </Group>
 
-      <Group title={t("settings.group.security")}>
+      <Group title={t("settings.group.security")} hidden={activeSection !== "security"}>
         <Row
           label={t("settings.encStatus")}
           desc={
@@ -2037,7 +2097,7 @@ export default function SettingsPanel({
         {encError && <div className="hotkey-error">{encError}</div>}
       </Group>
 
-      <Group title={t("settings.group.about")}>
+      <Group title={t("settings.group.about")} hidden={activeSection !== "about"}>
         <Row label={t("settings.currentVersion")} desc={updateStatus?.note || undefined}>
           <span className="settings-value">
             {updateStatus?.currentVersion ?? "—"}
@@ -2076,7 +2136,7 @@ export default function SettingsPanel({
         </Row>
       </Group>
 
-      <Group title={t("import.title")}>
+      <Group title={t("import.title")} hidden={activeSection !== "import"}>
         <Row label={t("import.chooseFile")} desc={t("import.desc")}>
           <div className="override-actions">
             <button
@@ -2131,7 +2191,7 @@ export default function SettingsPanel({
         )}
       </Group>
 
-      <Group title={t("backup.title")}>
+      <Group title={t("backup.title")} hidden={activeSection !== "backup"}>
         <Row label={t("backup.export")} desc={t("backup.export.desc")}>
           <div className="override-actions">
             <button className="btn" disabled={backupBusy} onClick={doExportSettings}>
@@ -2154,6 +2214,7 @@ export default function SettingsPanel({
           </div>
         )}
       </Group>
+      </div>
     </div>
   );
 }

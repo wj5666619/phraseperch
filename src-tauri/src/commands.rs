@@ -936,6 +936,24 @@ pub fn hide_main_window(app: tauri::AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+/// 主窗口置顶切换（始终在前），返回切换后的置顶状态。
+#[tauri::command]
+pub fn set_window_pinned(app: tauri::AppHandle, pinned: bool) -> Result<(), String> {
+    if let Some(w) = app.get_webview_window("main") {
+        w.set_always_on_top(pinned).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+/// 读取主窗口当前是否置顶。
+#[tauri::command]
+pub fn get_window_pinned(app: tauri::AppHandle) -> Result<bool, String> {
+    Ok(app
+        .get_webview_window("main")
+        .and_then(|w| w.is_always_on_top().ok())
+        .unwrap_or(false))
+}
+
 /// 图片条目另存到目标路径：文件图片直接复制原文件保留原格式；采集图片复制落盘 PNG。
 #[tauri::command]
 pub fn save_entry_image(state: AppStateState, id: i64, target: String) -> Result<(), String> {

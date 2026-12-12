@@ -1,5 +1,20 @@
-import { Search, Settings, Star, Clock, Tag, Pin, Plus, Eye } from "lucide-react";
+import { useEffect, useState } from "react";
+import {
+  Search,
+  Settings,
+  Star,
+  Clock,
+  Tag,
+  Pin,
+  PinOff,
+  Plus,
+  Eye,
+  Trash2,
+  X,
+  StickyNote,
+} from "lucide-react";
 import { useT } from "../../shared/i18n";
+import { api } from "../../shared/ipc";
 
 export type ViewMode = "all" | "favorites" | "tags";
 
@@ -20,7 +35,10 @@ interface Props {
   onOpenSticker: () => void;
   onOpenPreview: () => void;
   onOpenSettings: () => void;
+  onOpenTags: () => void;
   onAddEntry: () => void;
+  onClearHistory: () => void;
+  onHideWindow: () => void;
 }
 
 const TYPE_FILTERS = [
@@ -59,9 +77,27 @@ export default function Header({
   onOpenSticker,
   onOpenPreview,
   onOpenSettings,
+  onOpenTags,
   onAddEntry,
+  onClearHistory,
+  onHideWindow,
 }: Props) {
   const t = useT();
+  const [pinned, setPinned] = useState(false);
+
+  useEffect(() => {
+    api.getWindowPinned().then(setPinned).catch(() => {});
+  }, []);
+
+  const togglePinned = async () => {
+    const next = !pinned;
+    setPinned(next);
+    try {
+      await api.setWindowPinned(next);
+    } catch {
+      setPinned(!next);
+    }
+  };
   return (
     <header className="app-header">
       <div className="app-header__row">
@@ -84,17 +120,34 @@ export default function Header({
           </div>
         )}
         <div className="app-header__actions">
+          <button
+            className={`icon-btn${pinned ? " active" : ""}`}
+            title={pinned ? t("action.unpinWindow") : t("action.pinWindow")}
+            aria-pressed={pinned}
+            onClick={togglePinned}
+          >
+            {pinned ? <PinOff size={18} /> : <Pin size={18} />}
+          </button>
+          <button className="icon-btn" title={t("action.clearHistory")} onClick={onClearHistory}>
+            <Trash2 size={18} />
+          </button>
+          <button className="icon-btn" title={t("drawer.tags")} onClick={onOpenTags}>
+            <Tag size={18} />
+          </button>
           <button className="icon-btn" title={t("action.addEntry")} onClick={onAddEntry}>
             <Plus size={18} />
           </button>
           <button className="icon-btn" title={t("drawer.sticker")} onClick={onOpenSticker}>
-            <Pin size={18} />
+            <StickyNote size={18} />
           </button>
           <button className="icon-btn" title={t("preview.title")} onClick={onOpenPreview}>
             <Eye size={18} />
           </button>
           <button className="icon-btn" title={t("common.settings")} onClick={onOpenSettings}>
             <Settings size={18} />
+          </button>
+          <button className="icon-btn" title={t("action.hideWindow")} onClick={onHideWindow}>
+            <X size={18} />
           </button>
         </div>
       </div>

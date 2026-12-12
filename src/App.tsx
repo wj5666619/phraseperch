@@ -493,6 +493,22 @@ function MainApp() {
     });
   };
 
+  const requestClearHistory = () => {
+    setConfirm({
+      title: t("confirm.clearHistoryTitle"),
+      message: t("confirm.clearHistoryMsg"),
+      confirmText: t("action.delete"),
+      danger: true,
+      action: async () => {
+        await api.clearHistory(true);
+        setQueue([]);
+        setSelected(null);
+        setSelectedIds(new Set());
+        reload();
+      },
+    });
+  };
+
   const doBatchSave = async () => {
     const dir = await openDialog({ directory: true });
     if (typeof dir !== "string" || !dir) return;
@@ -786,7 +802,10 @@ function MainApp() {
         onOpenSticker={() => openDrawer("sticker")}
         onOpenPreview={() => void api.openPreview()}
         onOpenSettings={() => openDrawer("settings")}
+        onOpenTags={() => openDrawer("tags")}
         onAddEntry={() => setAddOpen(true)}
+        onClearHistory={requestClearHistory}
+        onHideWindow={() => void api.hideMainWindow()}
       />
 
       <div className="app-body">
