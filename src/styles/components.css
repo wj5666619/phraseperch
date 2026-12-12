@@ -456,6 +456,13 @@
   color: #3ecf8e;
   font-weight: 600;
 }
+.settings-value.mqtt-on {
+  color: #3ecf8e;
+  font-weight: 600;
+}
+.settings-value.mqtt-off {
+  color: var(--text-muted);
+}
 .override-actions {
   display: inline-flex;
   align-items: center;

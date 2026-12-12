@@ -11,6 +11,7 @@ mod external;
 mod hotkey;
 mod import_history;
 mod models;
+mod mqtt;
 mod notify;
 mod process;
 mod settings;
@@ -85,7 +86,8 @@ pub fn run() {
 
             let handle = app.handle().clone();
             collector::spawn_collector(handle, state.clone());
-            sync::spawn_auto_sync(app.handle().clone(), state);
+            sync::spawn_auto_sync(app.handle().clone(), state.clone());
+            mqtt::spawn_mqtt(app.handle().clone(), state);
 
             Ok(())
         })
@@ -127,6 +129,7 @@ pub fn run() {
             sticker::toggle_sticker_pin,
             sticker::close_all_stickers,
             sync::sync_now,
+            mqtt::mqtt_status,
             ai::ai_suggest,
             crypto::encryption_status,
             crypto::setup_encryption,

@@ -32,7 +32,11 @@ arboard = "3"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 regex = "1"
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "json"] }
+rumqttc = { version = "0.25.1", default-features = false, features = ["websocket", "use-rustls-no-provider", "url"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+webpki-roots = "0.26"
 uuid = { version = "1", features = ["v4"] }
+tokio = { version = "1", features = ["time"] }
 aes-gcm = "0.10"
 pbkdf2 = { version = "0.12", features = ["hmac", "sha2"] }
 sha2 = "0.10"

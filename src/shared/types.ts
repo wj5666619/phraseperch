@@ -121,6 +121,15 @@ export interface Settings {
   sync_auto: boolean;
   sync_interval_min: number;
   sync_last_at: number;
+  device_id: string;
+  mqtt_enabled: boolean;
+  mqtt_protocol: string;
+  mqtt_server: string;
+  mqtt_port: number;
+  mqtt_username: string;
+  mqtt_password: string;
+  mqtt_topic: string;
+  mqtt_notify: boolean;
 }
 
 export interface UpdateStatus {
@@ -144,6 +153,11 @@ export interface SyncReport {
 export interface EncStatus {
   enabled: boolean;
   unlocked: boolean;
+}
+
+export interface MqttStatus {
+  connected: boolean;
+  enabled: boolean;
 }
 
 export interface ImportResult {

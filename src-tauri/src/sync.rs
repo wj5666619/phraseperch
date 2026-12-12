@@ -167,6 +167,11 @@ pub async fn sync_now(state: State<'_, Arc<AppState>>) -> Result<SyncReport, Str
     run_sync(&state).await
 }
 
+/// 供 MQTT 等通道触发的远端并入入口（与手动同步同一链路）。
+pub async fn trigger_remote_sync(state: &Arc<AppState>) -> Result<SyncReport, String> {
+    run_sync(state).await
+}
+
 /// 后台自动同步调度：每 30 秒唤醒一次，满足开关与间隔条件即触发同步。
 pub fn spawn_auto_sync(app: AppHandle, state: Arc<AppState>) {
     std::thread::spawn(move || loop {

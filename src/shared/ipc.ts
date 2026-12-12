@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { ClipboardEntry, Settings, UpdateStatus, ImportResult, StickerInfo, SyncReport, EncStatus } from "./types";
+import type { ClipboardEntry, Settings, UpdateStatus, ImportResult, StickerInfo, SyncReport, EncStatus, MqttStatus } from "./types";
 
 export interface ListParams {
   [key: string]: unknown;
@@ -147,5 +147,8 @@ export const api = {
   },
   resetEncryption(): Promise<void> {
     return invoke("reset_encryption");
+  },
+  mqttStatus(): Promise<MqttStatus> {
+    return invoke("mqtt_status");
   },
 };

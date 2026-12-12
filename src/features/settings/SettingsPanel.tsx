@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
 import { X, ImagePlus, Trash2, Plus } from "lucide-react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import type { Settings, AppCleanupPolicy, UpdateStatus, ImportResult, SyncReport, EncStatus } from "../../shared/types";
+import type { Settings, AppCleanupPolicy, UpdateStatus, ImportResult, SyncReport, EncStatus, MqttStatus } from "../../shared/types";
 import { api } from "../../shared/ipc";
 import { useT, useLang } from "../../shared/i18n";
 import { formatRelative } from "../../shared/format";
@@ -244,6 +245,7 @@ export default function SettingsPanel({
   const [syncBusy, setSyncBusy] = useState(false);
   const [syncReport, setSyncReport] = useState<SyncReport | null>(null);
   const [syncError, setSyncError] = useState("");
+  const [mqttConnected, setMqttConnected] = useState(false);
   const [encStatus, setEncStatus] = useState<EncStatus | null>(null);
   const [encBusy, setEncBusy] = useState(false);
   const [encError, setEncError] = useState("");
@@ -255,6 +257,13 @@ export default function SettingsPanel({
     api.getSettings().then(setSettings);
     api.getUpdateStatus().then(setUpdateStatus);
     api.encryptionStatus().then(setEncStatus);
+    api.mqttStatus().then((s) => setMqttConnected(s.connected));
+    const unlisten = listen<MqttStatus>("mqtt-status", (e) =>
+      setMqttConnected(e.payload.connected)
+    );
+    return () => {
+      unlisten.then((fn) => fn());
+    };
   }, []);
 
   if (!settings) return <div className="panel-loading">{t("state.loading")}</div>;
@@ -1287,6 +1296,83 @@ export default function SettingsPanel({
           </button>
         </Row>
         {syncError && <div className="hotkey-error">{syncError}</div>}
+      </Group>
+
+      <Group title={t("settings.group.mqtt")}>
+        <Row label={t("settings.mqttEnabled")} desc={t("settings.mqttEnabled.desc")}>
+          <button
+            className={`switch ${settings.mqtt_enabled ? "on" : ""}`}
+            onClick={() => update("mqtt_enabled", !settings.mqtt_enabled)}
+          />
+        </Row>
+        <Row label={t("settings.mqttStatus")}>
+          <span className={`settings-value ${mqttConnected ? "mqtt-on" : "mqtt-off"}`}>
+            {mqttConnected ? t("settings.mqttConnected") : t("settings.mqttDisconnected")}
+          </span>
+        </Row>
+        <Row label={t("settings.mqttProtocol")} desc={t("settings.mqttProtocol.desc")}>
+          <select
+            value={settings.mqtt_protocol}
+            onChange={(e) => update("mqtt_protocol", e.target.value)}
+          >
+            <option value="mqtts">mqtts://</option>
+            <option value="mqtt">mqtt://</option>
+            <option value="wss">wss://</option>
+          </select>
+        </Row>
+        <Row label={t("settings.mqttServer")}>
+          <input
+            className="ignore-list__input"
+            value={settings.mqtt_server}
+            placeholder="broker-cn.emqx.io"
+            onChange={(e) => update("mqtt_server", e.target.value)}
+          />
+        </Row>
+        <Row label={t("settings.mqttPort")}>
+          <input
+            type="number"
+            min={1}
+            max={65535}
+            className="number-input"
+            value={settings.mqtt_port}
+            onChange={(e) =>
+              update(
+                "mqtt_port",
+                Math.min(65535, Math.max(1, Math.floor(Number(e.target.value) || 8883)))
+              )
+            }
+          />
+        </Row>
+        <Row label={t("settings.mqttUser")}>
+          <input
+            className="ignore-list__input"
+            value={settings.mqtt_username}
+            placeholder={t("settings.mqttUserOptional")}
+            onChange={(e) => update("mqtt_username", e.target.value)}
+          />
+        </Row>
+        <Row label={t("settings.mqttPass")}>
+          <input
+            type="password"
+            className="ignore-list__input"
+            value={settings.mqtt_password}
+            onChange={(e) => update("mqtt_password", e.target.value)}
+          />
+        </Row>
+        <Row label={t("settings.mqttTopic")} desc={t("settings.mqttTopic.desc")}>
+          <input
+            className="ignore-list__input"
+            value={settings.mqtt_topic}
+            placeholder="phraseperch/xxxxxxxx"
+            onChange={(e) => update("mqtt_topic", e.target.value)}
+          />
+        </Row>
+        <Row label={t("settings.mqttNotify")} desc={t("settings.mqttNotify.desc")}>
+          <button
+            className={`switch ${settings.mqtt_notify ? "on" : ""}`}
+            onClick={() => update("mqtt_notify", !settings.mqtt_notify)}
+          />
+        </Row>
       </Group>
 
       <Group title={t("settings.group.ai")}>

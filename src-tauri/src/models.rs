@@ -332,10 +332,47 @@ pub struct Settings {
     /// 上次成功同步的 Unix 毫秒时间戳
     #[serde(default)]
     pub sync_last_at: i64,
+
+    /// 本机设备唯一标识（首次启动生成 uuid v4 并持久化），用于 MQTT client_id 与消息归属
+    #[serde(default)]
+    pub device_id: String,
+    /// MQTT 跨端通知总开关
+    #[serde(default)]
+    pub mqtt_enabled: bool,
+    /// MQTT 协议：mqtt / mqtts / wss
+    #[serde(default = "default_mqtt_protocol")]
+    pub mqtt_protocol: String,
+    /// MQTT 服务器主机名
+    #[serde(default = "default_mqtt_server")]
+    pub mqtt_server: String,
+    /// MQTT 端口（1883 / 8883 / 443）
+    #[serde(default = "default_mqtt_port")]
+    pub mqtt_port: i32,
+    /// MQTT 用户名（可选，空表示匿名）
+    #[serde(default)]
+    pub mqtt_username: String,
+    /// MQTT 密码（可选）
+    #[serde(default)]
+    pub mqtt_password: String,
+    /// 订阅/发布主题（空时首次启动按 device_id 生成默认主题）
+    #[serde(default)]
+    pub mqtt_topic: String,
+    /// 收到远程变更/条目时是否弹出系统通知
+    #[serde(default = "default_true")]
+    pub mqtt_notify: bool,
 }
 
 fn default_true() -> bool {
     true
+}
+fn default_mqtt_protocol() -> String {
+    "mqtts".to_string()
+}
+fn default_mqtt_server() -> String {
+    "broker-cn.emqx.io".to_string()
+}
+fn default_mqtt_port() -> i32 {
+    8883
 }
 fn default_mask_prefix() -> i32 {
     3
@@ -497,6 +534,15 @@ impl Default for Settings {
             sync_auto: false,
             sync_interval_min: default_sync_interval(),
             sync_last_at: 0,
+            device_id: String::new(),
+            mqtt_enabled: false,
+            mqtt_protocol: default_mqtt_protocol(),
+            mqtt_server: default_mqtt_server(),
+            mqtt_port: default_mqtt_port(),
+            mqtt_username: String::new(),
+            mqtt_password: String::new(),
+            mqtt_topic: String::new(),
+            mqtt_notify: default_true(),
         }
     }
 }
