@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>纳言 PhrasePerch · 本地优先的剪贴板管理器</title>
+<meta name="description" content="纳言 PhrasePerch 是一款开源的 Windows 剪贴板管理器，基于 Tauri 2 + Rust + React，自动留存文本、链接、图片与文件，检索、置顶、顺序粘贴，隐私不出本机。" />
+<meta property="og:title" content="纳言 PhrasePerch" />
+<meta property="og:description" content="本地优先的跨平台剪贴板管理器，开源 GPL-3.0。" />
+<style>
+  :root {
+    --accent: #5b8cff;
+    --accent-rgb: 91, 140, 255;
+    --accent-2: #9b5bd6;
+    --bg: #0e1220;
+    --bg-2: #131829;
+    --panel: rgba(255, 255, 255, 0.06);
+    --panel-2: rgba(255, 255, 255, 0.09);
+    --line: rgba(255, 255, 255, 0.1);
+    --line-strong: rgba(255, 255, 255, 0.18);
+    --text: #eef2fb;
+    --text-2: #a9b4cc;
+    --text-3: #7e889e;
+    --radius: 16px;
+    --radius-lg: 22px;
+    --shadow: 0 18px 44px rgba(4, 8, 18, 0.45);
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI",
+      "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Inter", sans-serif;
+    --mono: ui-monospace, "SF Mono", "Cascadia Code", "Consolas", monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    font-family: var(--font);
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+  a { color: inherit; text-decoration: none; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+
+  /* 背景光斑 */
+  .glow { position: fixed; inset: 0; z-index: -1; overflow: hidden; }
+  .glow::before, .glow::after {
+    content: ""; position: absolute; border-radius: 50%; filter: blur(90px); opacity: 0.5;
+  }
+  .glow::before { width: 560px; height: 560px; background: rgba(var(--accent-rgb), 0.28); top: -180px; right: -120px; }
+  .glow::after { width: 480px; height: 480px; background: rgba(155, 91, 214, 0.22); bottom: -160px; left: -140px; }
+
+  /* ===== 导航 ===== */
+  nav {
+    position: sticky; top: 0; z-index: 50;
+    backdrop-filter: blur(14px);
+    background: rgba(14, 18, 32, 0.72);
+    border-bottom: 1px solid var(--line);
+  }
+  .nav-inner { display: flex; align-items: center; justify-content: space-between; height: 64px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: 0.2px; }
+  .brand svg { display: block; }
+  .brand .name { font-size: 17px; }
+  .brand .name small { color: var(--text-3); font-weight: 500; font-size: 12px; margin-left: 6px; }
+  .nav-links { display: flex; align-items: center; gap: 26px; }
+  .nav-links a { color: var(--text-2); font-size: 14px; transition: color 0.15s; }
+  .nav-links a:hover { color: var(--text); }
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px;
+    border-radius: var(--radius-pill, 9999px); padding: 9px 16px;
+    font-size: 14px; font-weight: 600; border: 1px solid transparent;
+    transition: transform 0.15s, background 0.15s, border-color 0.15s;
+    cursor: pointer;
+  }
+  .btn:active { transform: scale(0.98); }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-primary:hover { background: #4a7cf0; }
+  .btn-ghost { background: var(--panel-2); border-color: var(--line-strong); color: var(--text); }
+  .btn-ghost:hover { background: rgba(255,255,255,0.14); }
+  .btn-sm { padding: 7px 13px; font-size: 13px; }
+
+  /* ===== Hero ===== */
+  .hero { padding: 76px 0 60px; }
+  .hero-grid { display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 48px; align-items: center; }
+  .eyebrow {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 6px 13px; border-radius: 9999px; background: var(--panel);
+    border: 1px solid var(--line); color: var(--text-2); font-size: 13px; margin-bottom: 22px;
+  }
+  .eyebrow .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 10px var(--accent); }
+  h1 { font-size: clamp(32px, 4.4vw, 48px); line-height: 1.18; letter-spacing: -0.5px; font-weight: 800; }
+  h1 .grad {
+    background: linear-gradient(100deg, var(--accent), var(--accent-2));
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .hero p.lead { margin: 20px 0 30px; color: var(--text-2); font-size: 17px; max-width: 46ch; }
+  .cta-row { display: flex; flex-wrap: wrap; gap: 12px; }
+  .hero-meta { display: flex; flex-wrap: wrap; gap: 18px; margin-top: 28px; color: var(--text-3); font-size: 13px; }
+  .hero-meta span { display: inline-flex; align-items: center; gap: 7px; }
+  .hero-meta svg { opacity: 0.8; }
+
+  /* mock 窗口 */
+  .mock {
+    background: linear-gradient(160deg, rgba(255,255,255,0.09), rgba(255,255,255,0.04));
+    border: 1px solid var(--line-strong); border-radius: var(--radius-lg);
+    box-shadow: var(--shadow); overflow: hidden; backdrop-filter: blur(8px);
+  }
+  .mock-bar { display: flex; align-items: center; gap: 12px; padding: 13px 16px; border-bottom: 1px solid var(--line); }
+  .dots { display: flex; gap: 6px; }
+  .dots i { width: 10px; height: 10px; border-radius: 50%; background: rgba(255,255,255,0.18); }
+  .dots i:nth-child(1) { background: #ff5f57; }
+  .dots i:nth-child(2) { background: #febc2e; }
+  .dots i:nth-child(3) { background: #28c840; }
+  .mock-search { flex: 1; height: 30px; border-radius: 9px; background: rgba(255,255,255,0.08); border: 1px solid var(--line); display: flex; align-items: center; padding: 0 12px; color: var(--text-3); font-size: 13px; }
+  .mock-body { display: grid; grid-template-columns: 1fr 0.85fr; min-height: 300px; }
+  .mock-list { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+  .mock-item { border: 1px solid var(--line); background: var(--panel); border-radius: 13px; padding: 12px 13px; }
+  .mock-item.sel { border-color: rgba(var(--accent-rgb), 0.45); background: rgba(var(--accent-rgb), 0.14); }
+  .mock-item .row1 { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .chip { font-size: 11px; padding: 2px 8px; border-radius: 9999px; background: rgba(255,255,255,0.1); color: var(--text-2); }
+  .chip.blue { background: rgba(var(--accent-rgb), 0.2); color: #cfe0ff; }
+  .mock-item .time { margin-left: auto; font-size: 11px; color: var(--text-3); }
+  .mock-item .txt { font-size: 13px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mock-detail { border-left: 1px solid var(--line); padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+  .mock-detail .ph { height: 11px; border-radius: 6px; background: rgba(255,255,255,0.1); }
+  .mock-detail .ph.w80 { width: 80%; } .mock-detail .ph.w60 { width: 60%; } .mock-detail .ph.w40 { width: 40%; }
+
+  /* ===== 通用区块 ===== */
+  section { padding: 64px 0; }
+  .sec-head { max-width: 640px; margin-bottom: 38px; }
+  .sec-head h2 { font-size: clamp(24px, 3vw, 32px); letter-spacing: -0.3px; }
+  .sec-head p { color: var(--text-2); margin-top: 12px; }
+  .tag { color: var(--accent); font-size: 13px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; }
+
+  /* 亮点 */
+  .feat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; }
+  .feat {
+    background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 22px; transition: border-color 0.15s, transform 0.15s;
+  }
+  .feat:hover { border-color: var(--line-strong); transform: translateY(-3px); }
+  .feat .ico { width: 42px; height: 42px; border-radius: 12px; background: rgba(var(--accent-rgb), 0.16); display: flex; align-items: center; justify-content: center; margin-bottom: 16px; }
+  .feat h3 { font-size: 16px; margin-bottom: 8px; }
+  .feat p { color: var(--text-2); font-size: 14px; }
+
+  /* 功能矩阵 */
+  .matrix { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  .group { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; }
+  .group h3 { font-size: 15px; margin-bottom: 14px; display: flex; align-items: center; gap: 9px; }
+  .group h3 .gico { color: var(--accent); }
+  .group ul { list-style: none; display: flex; flex-direction: column; gap: 10px; }
+  .group li { display: flex; gap: 9px; color: var(--text-2); font-size: 13.5px; }
+  .group li::before { content: ""; flex: none; width: 5px; height: 5px; border-radius: 50%; background: var(--accent-2); margin-top: 9px; }
+
+  /* 下载 */
+  .dl-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  .dl-card {
+    background: linear-gradient(160deg, rgba(255,255,255,0.09), rgba(255,255,255,0.04));
+    border: 1px solid var(--line-strong); border-radius: var(--radius-lg); padding: 26px;
+    display: flex; flex-direction: column; gap: 14px;
+  }
+  .dl-card .ico { width: 46px; height: 46px; border-radius: 13px; background: rgba(var(--accent-rgb), 0.18); display: flex; align-items: center; justify-content: center; }
+  .dl-card h3 { font-size: 17px; }
+  .dl-card p { color: var(--text-2); font-size: 14px; flex: 1; }
+  .dl-card .meta { display: flex; gap: 14px; color: var(--text-3); font-size: 12.5px; }
+  .stack-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
+  .stack-chip { font-family: var(--mono); font-size: 12.5px; color: var(--text-2); background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 6px 11px; }
+
+  footer { border-top: 1px solid var(--line); padding: 28px 0; color: var(--text-3); font-size: 13px; }
+  .foot-inner { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; align-items: center; }
+  footer a { color: var(--text-2); }
+
+  /* 响应式 */
+  @media (max-width: 960px) {
+    .hero-grid { grid-template-columns: 1fr; gap: 36px; }
+    .feat-grid { grid-template-columns: repeat(2, 1fr); }
+    .matrix, .dl-grid { grid-template-columns: repeat(2, 1fr); }
+  }
+  @media (max-width: 600px) {
+    .nav-links a.link { display: none; }
+    .feat-grid, .matrix, .dl-grid { grid-template-columns: 1fr; }
+    .mock-detail { display: none; }
+    .hero { padding: 48px 0; }
+    section { padding: 44px 0; }
+  }
+</style>
+</head>
+<body>
+<div class="glow" aria-hidden="true"></div>
+
+<!-- ===== 导航 ===== -->
+<nav>
+  <div class="wrap nav-inner">
+    <a class="brand" href="#top">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#5b8cff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="8" y="2" width="8" height="4" rx="1.5"/>
+        <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>
+        <path d="M9 12h6M9 16h4"/>
+      </svg>
+      <span class="name">纳言 PhrasePerch<small>v0.1.36</small></span>
+    </a>
+    <div class="nav-links">
+      <a class="link" href="#features">亮点</a>
+      <a class="link" href="#matrix">功能</a>
+      <a class="link" href="#download">下载</a>
+      <a class="btn btn-ghost btn-sm" href="https://github.com/wj5666619/phraseperch" target="_blank" rel="noopener">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5A11.5 11.5 0 0 0 .5 12c0 11.5 11.9 11.5 11.5 11.5 11.5 0 0 0 0-23A11.5 11.5 0 0 0 12 .5zm-6.6 16.9a1.1 1.1 0 0 1-.4-.1c-1.1-.4-1.9-1.4-2.1-2.6a1.1 1.1 0 0 1 2.2-.3c.2.7.7 1.3 1.4 1.5a1.1 1.1 0 0 1-.1 1.5zM12 21.3c-2.4 0-4.3-.7-5.7-1.9a1.1 1.1 0 1 1 1.5-1.6c1 .9 2.5 1.4 4.2 1.4s3.2-.5 4.2-1.4a1.1 1.1 0 1 1 1.5 1.6c-1.4 1.2-3.3 1.9-5.7 1.9zm5.5-5.5c-.2 1.2-1 2.2-2.1 2.6a1.1 1.1 0 0 1-1.3-1.8c.7-.2 1.2-.8 1.4-1.5a1.1 1.1 0 0 1 2 .7zM18 8.1c-.5.5-1.3.8-2.3.9a8.6 8.6 0 0 1-5.4 0c-1-.1-1.8-.4-2.3-.9a1.1 1.1 0 1 1 1.5-1.6c.1.1.5.3.8.3 1.3.3 2.9.3 4.5 0 .3 0 .7-.2.8-.3a1.1 1.1 0 1 1 1.6 1.6z"/></svg>
+        源码
+      </a>
+    </div>
+  </div>
+</nav>
+
+<!-- ===== Hero ===== -->
+<header class="hero" id="top">
+  <div class="wrap hero-grid">
+    <div>
+      <span class="eyebrow"><span class="dot"></span>开源 · Tauri 2 + Rust + React 19</span>
+      <h1>收集每一段复制，<br /><span class="grad">收纳字句与片段</span></h1>
+      <p class="lead">
+        纳言 PhrasePerch 是一款本地优先的 Windows 剪贴板管理器：自动留存文本、链接、图片与文件，
+        随时检索、置顶、顺序粘贴，隐私不出本机。
+      </p>
+      <div class="cta-row">
+        <a class="btn btn-primary" href="#download">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 21h16"/></svg>
+          立即下载
+        </a>
+        <a class="btn btn-ghost" href="https://github.com/wj5666619/phraseperch" target="_blank" rel="noopener">查看源码</a>
+      </div>
+      <div class="hero-meta">
+        <span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2 4 6v6c0 5 3.4 8.5 8 10 4.6-1.5 8-5 8-10V6z"/></svg>GPL-3.0 开源</span>
+        <span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v6c0 1.7 4 3 9 3s9-1.3 9-3V5"/><path d="M3 11v6c0 1.7 4 3 9 3s9-1.3 9-3v-6"/></svg>本地 SQLite 存储</span>
+        <span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.7 3.8 9S14.5 18.4 12 21c-2.5-2.6-3.8-5.7-3.8-9S9.5 5.6 12 3z"/></svg>中 / 英文双语</span>
+      </div>
+    </div>
+
+    <div class="mock" aria-hidden="true">
+      <div class="mock-bar">
+        <div class="dots"><i></i><i></i><i></i></div>
+        <div class="mock-search">搜索历史内容…</div>
+      </div>
+      <div class="mock-body">
+        <div class="mock-list">
+          <div class="mock-item sel">
+            <div class="row1"><span class="chip blue">文字</span><span class="chip">doubaowork.exe</span><span class="time">刚刚</span></div>
+            <div class="txt">复制内容会自动留存到历史列表，点击条目即可粘贴。</div>
+          </div>
+          <div class="mock-item">
+            <div class="row1"><span class="chip">链接</span><span class="chip">浏览器</span><span class="time">12 分钟前</span></div>
+            <div class="txt">https://github.com/wj5666619/phraseperch</div>
+          </div>
+          <div class="mock-item">
+            <div class="row1"><span class="chip">图片</span><span class="chip">liulimusic.exe</span><span class="time">48 分钟前</span></div>
+            <div class="txt">剪贴图片缩略图预览</div>
+          </div>
+          <div class="mock-item">
+            <div class="row1"><span class="chip">代码</span><span class="chip">编辑器</span><span class="time">1 小时前</span></div>
+            <div class="txt">const entry = await collect(clipboard);</div>
+          </div>
+        </div>
+        <div class="mock-detail">
+          <div class="ph w80"></div>
+          <div class="ph w60"></div>
+          <div class="ph w40"></div>
+          <div class="ph w60"></div>
+          <div class="ph w80"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<!-- ===== 亮点 ===== -->
+<section id="features">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="tag">Why PhrasePerch</span>
+      <h2>为日常复制而设计的四个核心</h2>
+      <p>不堆功能，把剪贴板最常用的留存、找回、粘贴与隐私做扎实。</p>
+    </div>
+    <div class="feat-grid">
+      <div class="feat">
+        <div class="ico">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5b8cff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 4 6v6c0 5 3.4 8.5 8 10 4.6-1.5 8-5 8-10V6z"/><path d="M9 12l2 2 4-4"/></svg>
+        </div>
+        <h3>本地优先 · 隐私脱敏</h3>
+        <p>历史存于本机 SQLite；预览自动遮蔽手机号、邮箱、身份证号等敏感信息，可选 AES-256-GCM 条目加密。</p>
+      </div>
+      <div class="feat">
+        <div class="ico">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5b8cff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/><path d="M5 6h6M5 18h6"/></svg>
+        </div>
+        <h3>局域网互传</h3>
+        <p>同网设备条目直传，配对令牌鉴权、二维码分享，图片文件随行同步，不依赖任何云服务器。</p>
+      </div>
+      <div class="feat">
+        <div class="ico">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5b8cff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="7" cy="6" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="17" cy="18" r="1.6"/></svg>
+        </div>
+        <h3>顺序粘贴队列</h3>
+        <p>多条记录按序逐条粘贴，队列就绪推送系统通知；支持纯文本 / 富文本两种点击模式。</p>
+      </div>
+      <div class="feat">
+        <div class="ico">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5b8cff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18M3 12h18"/></svg>
+        </div>
+        <h3>外观随心定制</h3>
+        <p>多套皮肤、明暗主题、自定义背景图、紧凑模式与字号档位，强调色支持自定义取色。</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== 功能矩阵 ===== -->
+<section id="matrix">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="tag">Features</span>
+      <h2>功能一览</h2>
+      <p>从采集、检索到粘贴与隐私保护，覆盖剪贴板管理的完整链路。</p>
+    </div>
+    <div class="matrix">
+      <div class="group">
+        <h3><span class="gico">●</span>采集与留存</h3>
+        <ul>
+          <li>自动采集文本、链接、图片、文件列表与 HTML 快照</li>
+          <li>图片缩略图与视频首帧封面抽帧缓存</li>
+          <li>按应用忽略名单，不收录指定程序</li>
+          <li>历史保留天数自动清理，超容缓存回收</li>
+        </ul>
+      </div>
+      <div class="group">
+        <h3><span class="gico">●</span>检索与组织</h3>
+        <ul>
+          <li>全局搜索内容、来源应用、标签与日期范围</li>
+          <li>文本 / 链接 / 图片 / 文件 / 代码 / 视频类型筛选</li>
+          <li>常用条目置顶、星标收藏</li>
+          <li>彩色标签组织，自动配色并支持手工覆盖与重命名</li>
+        </ul>
+      </div>
+      <div class="group">
+        <h3><span class="gico">●</span>粘贴效率</h3>
+        <ul>
+          <li>全局热键唤起 / 纯文本 / 队列 / 搜索，录制与冲突检测</li>
+          <li>点击即复制或即粘贴，纯文本 / 富文本模式可选</li>
+          <li>顺序粘贴队列，多条按序逐条粘贴</li>
+          <li>只读导入 Ditto（Windows）/ Maccy（macOS）历史库并去重</li>
+        </ul>
+      </div>
+      <div class="group">
+        <h3><span class="gico">●</span>隐私与安全</h3>
+        <ul>
+          <li>手机号、邮箱、身份证、URL、密钥、口令分类掩码</li>
+          <li>前后缀可见位数与邮箱域名保留可配，自定义正则脱敏</li>
+          <li>条目内容 AES-256-GCM 本地加密，历史可批量迁移</li>
+          <li>备份包导出 / 导入，条目与图片原图离线交换</li>
+        </ul>
+      </div>
+      <div class="group">
+        <h3><span class="gico">●</span>系统行为</h3>
+        <ul>
+          <li>开机自启与提权任务计划自启</li>
+          <li>托盘显隐、窗口边缘停靠、跟随鼠标呼出</li>
+          <li>队列就绪等事件系统通知</li>
+          <li>复制 / 粘贴提示音反馈，音量可调</li>
+        </ul>
+      </div>
+      <div class="group">
+        <h3><span class="gico">●</span>外部打开</h3>
+        <ul>
+          <li>用系统默认应用打开条目，按类型绑定自定义程序</li>
+          <li>外部编辑器保存文本后自动回写条目</li>
+          <li>批量另存所选条目</li>
+          <li>右键在资源管理器中定位文件</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== 下载 ===== -->
+<section id="download">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="tag">Download</span>
+      <h2>下载与开源</h2>
+      <p>提供 NSIS 安装包与免安装便携版；源码以 GPL-3.0 协议独立实现。</p>
+    </div>
+    <div class="dl-grid">
+      <div class="dl-card">
+        <div class="ico">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5b8cff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 21h16"/></svg>
+        </div>
+        <h3>NSIS 安装包</h3>
+        <p>标准安装到系统，开始菜单与快捷方式随装随用。</p>
+        <div class="meta"><span>x64</span><span>约 3.44 MiB</span></div>
+        <a class="btn btn-primary" href="https://github.com/wj5666619/phraseperch/releases/latest/download/PhrasePerch_0.1.36_x64-setup.exe" rel="noopener">下载安装包</a>
+      </div>
+      <div class="dl-card">
+        <div class="ico">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5b8cff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8 12 3 3 8v8l9 5 9-5V8z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg>
+        </div>
+        <h3>免安装便携版</h3>
+        <p>单个 exe 解压即用，不写注册表，适合 U 盘与临时环境。</p>
+        <div class="meta"><span>x64</span><span>约 8.75 MiB</span></div>
+        <a class="btn btn-ghost" href="https://github.com/wj5666619/phraseperch/releases/latest/download/PhrasePerch_0.1.36_x64-portable.exe" rel="noopener">下载便携版</a>
+      </div>
+      <div class="dl-card">
+        <div class="ico">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5b8cff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 4 6v6c0 5 3.4 8.5 8 10 4.6-1.5 8-5 8-10V6z"/><path d="M9 12l2 2 4-4"/></svg>
+        </div>
+        <h3>源码仓库</h3>
+        <p>完整源码、Issue 反馈与路线图均在 GitHub；协议 GPL-3.0。</p>
+        <div class="meta"><span>Rust</span><span>React 19</span><span>Tauri 2</span></div>
+        <a class="btn btn-ghost" href="https://github.com/wj5666619/phraseperch" target="_blank" rel="noopener">访问 GitHub</a>
+      </div>
+    </div>
+    <div class="stack-row">
+      <span class="stack-chip">Tauri 2</span>
+      <span class="stack-chip">React 19 + TypeScript</span>
+      <span class="stack-chip">Vite</span>
+      <span class="stack-chip">Rust</span>
+      <span class="stack-chip">rusqlite</span>
+      <span class="stack-chip">windows-sys</span>
+      <span class="stack-chip">arboard</span>
+      <span class="stack-chip">lucide-react</span>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap foot-inner">
+    <div>纳言 PhrasePerch · 本地优先的剪贴板管理器</div>
+    <div>独立实现，未复制任何参照项目源码 · © 2026 <a href="https://github.com/wj5666619" target="_blank" rel="noopener">wj5666619</a></div>
+  </div>
+</footer>
+
+<script>
+  // 平滑锚点已由 CSS scroll-behavior 处理；此处补齐导航当前区块高亮
+  (function () {
+    var links = Array.prototype.slice.call(document.querySelectorAll(".nav-links a.link"));
+    var sections = links
+      .map(function (a) { return document.querySelector(a.getAttribute("href")); })
+      .filter(Boolean);
+    function onScroll() {
+      var y = window.scrollY + 120;
+      var current = sections[0];
+      sections.forEach(function (s) { if (s.offsetTop <= y) current = s; });
+      links.forEach(function (a) {
+        a.style.color = current && a.getAttribute("href") === "#" + current.id ? "#eef2fb" : "";
+      });
+    }
+    window.addEventListener("scroll", onScroll, { passive: true });
+    onScroll();
+  })();
+</script>
+</body>
+</html>
