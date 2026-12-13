@@ -101,7 +101,7 @@ export default function Header({
   return (
     <header className="app-header">
       <div className="app-header__row">
-        <div className="brand">
+        <div className="brand" data-tauri-drag-region>
           <span className="brand__mark">纳</span>
           <div className="brand__text">
             <strong>{t("app.name")}</strong>
