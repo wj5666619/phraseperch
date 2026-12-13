@@ -1671,6 +1671,9 @@ export default function SettingsPanel({
                       {a.name}
                     </option>
                   ))}
+                  {prog && !installedApps.some((a) => a.path === prog) && (
+                    <option value={prog}>{appNameOf(prog)}</option>
+                  )}
                 </select>
                 <button className="btn" onClick={() => pickApp(target.type)}>
                   {t("settings.chooseProgram")}
