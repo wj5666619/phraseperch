@@ -329,8 +329,13 @@ export default function SettingsPanel({
   const [cacheMsg, setCacheMsg] = useState("");
 
   useEffect(() => {
-    api.getSettings().then(setSettings);
-    api.getUpdateStatus().then(setUpdateStatus);
+    api.getSettings().then((s) => {
+      setSettings(s);
+      // 仅当开启「启动时自动检查更新」才拉取更新状态；关闭时由手动按钮触发
+      if (s.auto_update_check) {
+        api.getUpdateStatus().then(setUpdateStatus);
+      }
+    });
     api.encryptionStatus().then(setEncStatus);
     api.lanStatus().then(setLanStatus);
     api.lanMessages().then(setLanMsgList);

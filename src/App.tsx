@@ -445,7 +445,7 @@ function MainApp() {
 
   const handlePaste = async (entry: ClipboardEntry, plain = false) => {
     await api.pasteEntry(entry.id, plain);
-    playTick(settings?.sound_feedback ?? true, settings?.sound_volume ?? 0.12);
+    playTick(settings?.sound_paste ?? true, settings?.sound_volume ?? 0.12);
     showToast(t("toast.pasted"));
     reload();
     await maybeHidePanel();

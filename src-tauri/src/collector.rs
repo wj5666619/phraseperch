@@ -295,6 +295,10 @@ fn collect_once(app: &AppHandle, state: &Arc<AppState>) {
     // 文件列表优先入库
     if let Some(c) = cap.as_ref() {
         if !c.files.is_empty() {
+            // 采集文件开关关闭：忽略文件路径条目，不入库
+            if !settings.capture_files {
+                return;
+            }
             let files = c.files.clone();
             let ctype_file = if files.len() == 1 && image_extension(&files[0]) {
                 "image"
@@ -327,7 +331,7 @@ fn collect_once(app: &AppHandle, state: &Arc<AppState>) {
                 id: 0,
                 content_type: ctype_file.to_string(),
                 content: files.join("\n"),
-                html_content: c.html.clone(),
+                html_content: if settings.capture_rich_text { c.html.clone() } else { None },
                 source_app: source,
                 source_app_path: proc_path,
                 thumbnail: None,
@@ -445,7 +449,7 @@ fn collect_once(app: &AppHandle, state: &Arc<AppState>) {
             id: 0,
             content_type: ctype,
             content: trimmed,
-            html_content: cap.as_ref().and_then(|c| c.html.clone()),
+            html_content: if settings.capture_rich_text { cap.as_ref().and_then(|c| c.html.clone()) } else { None },
             source_app: source,
             source_app_path: proc_path,
             thumbnail: None,
