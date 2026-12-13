@@ -87,16 +87,6 @@ export default function Header({
   const t = useT();
   const [pinned, setPinned] = useState(false);
 
-  const win = getCurrentWindow();
-
-  // 标题栏手动拖拽：落在按钮/输入框等可交互控件上时不触发，避免拦截点击
-  const onDragStart = (e: React.MouseEvent) => {
-    const target = e.target as HTMLElement;
-    if (target.closest("button,input,select,textarea,a,[role='button']")) return;
-    e.preventDefault();
-    void win.startDragging();
-  };
-
   useEffect(() => {
     api.getWindowPinned().then(setPinned).catch(() => {});
   }, []);
@@ -116,7 +106,7 @@ export default function Header({
   };
   return (
     <header className="app-header">
-      <div className="app-header__row" onMouseDown={onDragStart}>
+      <div className="app-header__row">
         <div className="brand" onDoubleClick={toggleMaximize}>
           <span className="brand__mark"><Clipboard size={20} /></span>
           <div className="brand__text">

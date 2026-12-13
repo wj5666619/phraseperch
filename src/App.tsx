@@ -370,6 +370,21 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
     dockTimer.current = window.setTimeout(() => dockToEdge(), RESUME_DELAY);
   };
 
+  // 全窗拖拽：除交互控件与条目/详情/抽屉等内容区外，空白处按住即可移动窗口
+  const DRAG_EXCLUDE =
+    "button,input,select,textarea,a,[role='button']," +
+    ".entry-card,.detail-pane,.detail-placeholder,.detail-resizer," +
+    ".queue-bar,.batch-bar,.segmented,.type-filters,.search-box,.header-select," +
+    ".context-menu,.confirm-dialog,.text-input-dialog,.drawer,.announcement-ticker," +
+    ".resize-handle,.scroll-top,.section-title";
+  const onShellMouseDown = (e: React.MouseEvent) => {
+    if (e.button !== 0) return;
+    const target = e.target as HTMLElement;
+    if (target.closest(DRAG_EXCLUDE)) return;
+    e.preventDefault();
+    void win.startDragging();
+  };
+
   const showToast = (msg: string) => {
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
     setToast(msg);
@@ -866,6 +881,7 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
       className={`app-shell${docked ? " docked" : ""}`}
       onMouseEnter={handleDockEnter}
       onMouseLeave={handleDockLeave}
+      onMouseDown={onShellMouseDown}
     >
       {RESIZE_HANDLES.map((h) => (
         <div

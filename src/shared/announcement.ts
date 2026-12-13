@@ -1,5 +1,4 @@
-import { useEffect, useState, useCallback, useRef } from "react";
-import { getVersion } from "@tauri-apps/api/app";
+import { useEffect, useState, useCallback } from "react";
 import { api } from "./ipc";
 
 export interface Announcement {
@@ -21,55 +20,26 @@ export interface Announcement {
   createdAt?: string;
 }
 
-/// 公告源地址。当前指向参照方后端（实测可达）；后续可替换为自有公告源。
-const PING_URL = "https://tiez.name666.top/api/v1/ping";
-const CHECK_INTERVAL = 6 * 60 * 60 * 1000;
-const FETCH_TIMEOUT = 5000;
-
-/** 简化 SemVer 比较：a < b 返回 -1，相等 0，a > b 返回 1；非数字段按 0 处理。 */
-function compareVersion(a: string, b: string): number {
-  const pa = a.split(".").map((s) => parseInt(s, 10) || 0);
-  const pb = b.split(".").map((s) => parseInt(s, 10) || 0);
-  const len = Math.max(pa.length, pb.length);
-  for (let i = 0; i < len; i += 1) {
-    const x = pa[i] ?? 0;
-    const y = pb[i] ?? 0;
-    if (x !== y) return x < y ? -1 : 1;
-  }
-  return 0;
-}
-
-function matchesVersion(item: Announcement, version: string): boolean {
-  if (item.versionTarget && item.versionTarget !== version) return false;
-  if (item.minVersion && compareVersion(version, item.minVersion) < 0) return false;
-  if (item.maxVersion && compareVersion(version, item.maxVersion) > 0) return false;
-  return true;
-}
-
-/** 拉取公告并按已读 id、版本区间过滤；任何失败都返回空列表，不打断主流程。 */
-async function fetchAnnouncements(dismissed: string[]): Promise<Announcement[]> {
-  const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), FETCH_TIMEOUT);
-  try {
-    const res = await fetch(PING_URL, { signal: controller.signal });
-    if (!res.ok) throw new Error(`ping failed: ${res.status}`);
-    const data = await res.json();
-    const broadcasts: Announcement[] = Array.isArray(data?.broadcasts)
-      ? data.broadcasts
-      : [];
-    let version = "";
-    try {
-      version = await getVersion();
-    } catch {
-      version = "";
-    }
-    return broadcasts.filter(
-      (a) => !dismissed.includes(a.id) && (!version || matchesVersion(a, version))
-    );
-  } finally {
-    window.clearTimeout(timer);
-  }
-}
+/**
+ * 自有内置公告清单。内容完全由本应用维护，不依赖任何远程后端；
+ * 后续如需新增公告，在此数组追加即可。
+ */
+const BUILTIN_ANNOUNCEMENTS: Announcement[] = [
+  {
+    id: "ph-welcome",
+    type: "info",
+    title: "欢迎使用纳言 PhrasePerch",
+    message: "复制内容会自动留存到历史列表，点击条目即可粘贴；在设置中可调整去重、快捷键与外观。",
+    link: "https://github.com/wj5666619/phraseperch",
+    linkText: "项目主页",
+  },
+  {
+    id: "ph-tips-entry",
+    type: "info",
+    title: "使用小贴士",
+    message: "在条目上右键可固定、收藏、加入队列；用快捷键唤起窗口即可快速定位历史内容。",
+  },
+];
 
 /** 读取已读公告 id；设置不可用时回退空数组。 */
 async function loadDismissed(): Promise<string[]> {
@@ -98,7 +68,6 @@ async function persistDismissed(id: string): Promise<void> {
 
 export function useAnnouncements(enabled: boolean) {
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const refresh = useCallback(async () => {
     if (!enabled) {
@@ -107,8 +76,9 @@ export function useAnnouncements(enabled: boolean) {
     }
     try {
       const dismissed = await loadDismissed();
-      const list = await fetchAnnouncements(dismissed);
-      setAnnouncements(list);
+      setAnnouncements(
+        BUILTIN_ANNOUNCEMENTS.filter((a) => !dismissed.includes(a.id))
+      );
     } catch {
       setAnnouncements([]);
     }
@@ -120,11 +90,6 @@ export function useAnnouncements(enabled: boolean) {
       return;
     }
     void refresh();
-    timerRef.current = setInterval(() => void refresh(), CHECK_INTERVAL);
-    return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
-      timerRef.current = null;
-    };
   }, [enabled, refresh]);
 
   const dismiss = useCallback((id: string) => {
