@@ -30,11 +30,14 @@ jobs:
         run: npm ci
 
       - name: Build Tauri application
-        uses: tauri-apps/tauri-action@v0
+        uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # 由仓库 Secret 提供 minisign 私钥，构建时自动为安装包生成 .sig 签名，供 updater 校验
+          # 由仓库 Secret 提供 minisign 私钥；构建时为安装包生成 .sig 签名，供 updater 校验。
+          # 私钥须与 src-tauri/tauri.conf.json 中 plugins.updater.pubkey 配对。
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          # 若私钥设置了口令，在此 Secret 提供；未设口令可留空。
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           # 仅在 v* 标签触发时创建草稿 Release；普通推送只上传构建产物
           tagName: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
@@ -42,6 +45,12 @@ jobs:
           releaseBody: "Windows 安装包（NSIS）与便携产物，由 GitHub Actions 自动构建。"
           releaseDraft: true
           prerelease: false
+          # 生成 updater 清单 latest.json 并随 Release 上传
+          uploadUpdaterJson: true
+          # 上传安装包对应的 .sig 签名文件
+          uploadUpdaterSignatures: true
+          # 本端仅打包 NSIS，updater 清单优先选用 NSIS 安装包
+          updaterJsonPreferNsis: true
           args: --ci
 
       - name: Upload Windows artifacts

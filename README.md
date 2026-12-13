@@ -1,6 +1,6 @@
 # 纳言 PhrasePerch
 
-跨平台剪贴板管理器 · 基于 Tauri 2 + React + Rust
+Windows 剪贴板管理器 · 基于 Tauri 2 + React + Rust
 
 ![Build](https://github.com/wj5666619/phraseperch/actions/workflows/build.yml/badge.svg)
 ![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)
@@ -33,6 +33,17 @@
 - **多语言**：内置中 / 英文，设置面板标签与相对时间随语言切换
 - **系统通知**：队列就绪等事件推送系统通知
 - **历史导入**：只读导入 Ditto（Windows）/ Maccy（macOS）SQLite 历史库，自动去重
+
+## 默认快捷键
+
+| 快捷键 | 作用 |
+| --- | --- |
+| `Alt + Space` | 唤起 / 隐藏主窗口 |
+| `Alt + S` | 顺序粘贴（队列逐条粘贴） |
+| `Alt + V` | 纯文本粘贴 |
+| `Alt + F` | 聚焦搜索框 |
+
+所有热键均可在设置面板自定义；绑定冲突时会提示已被占用。
 
 ## 技术栈
 
@@ -96,7 +107,7 @@ npm run tauri:build    # 产出 NSIS 安装包与免安装便携 exe
 - [x] 局域网跨设备互传（条目设备标记、局域网分片直传、配对令牌鉴权、空闲无设备自动关闭、收到自动复制/打开；图片二进制随行同步 images/ 指纹命名去重、本地缺失回补落盘；文件/视频本体随行 files/ 指纹命名去重（单文件 ≤20MB、单次快照随传 ≤50 个且累计 ≤200MB，超限仅保留路径），跨端缺失时回补落盘为本地副本、可主动从对端拉取；启动清扫 files/ 无引用孤儿副本与残留临时文件；跨端文件/视频条目对端缺失路径降级为缺失态，保留文件名与来源设备）
 - [x] 本地条目备份包：全部条目与图片原图导出为 JSON 备份文件，跨设备选文件导入合并去重，不依赖任何云服务器
 - [x] 局域网配对二维码分享（主机与令牌扫码导入）
-- [x] 更新渠道与启动检查（stable / beta、自动检查开关，updater 插件与公钥已配置）；[ ] Release 最新清单 `latest.json` 托管与签名校验闭环
+- [x] 更新渠道与启动检查（stable / beta、自动检查开关，updater 插件与公钥已配置）；[ ] Release 最新清单 `latest.json` 托管与签名校验闭环（待配置签名私钥 Secret，流程见 [RELEASING.md](RELEASING.md)）
 - [x] 条目内容本地加密（AES-256-GCM，历史条目可批量迁移；密文检索 / 去重已适配）
 - [x] 本地主题包导入（ZIP / JSON 兼容，解压落盘并注入样式）
 - [ ] 条目内容端到端加密（公钥体系、跨端密文同步）、在线主题商店市场、扫码回写配置

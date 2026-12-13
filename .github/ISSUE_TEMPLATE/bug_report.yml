@@ -1,0 +1,65 @@
+name: Bug 报告
+description: 报告一个可复现的问题
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈！请尽量填写完整，附上版本与复现步骤能帮助更快定位问题。
+  - type: input
+    id: version
+    attributes:
+      label: 应用版本
+      description: 在「设置 → 关于」或 Release 页面查看，例如 v0.1.36
+      placeholder: v0.1.36
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: 操作系统
+      options:
+        - Windows 11
+        - Windows 10
+        - 其他 Windows 版本
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 按顺序写出操作路径
+      placeholder: |
+        1. 打开应用
+        2. 复制一段文本
+        3. …
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 预期行为
+      placeholder: 应该发生什么
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际行为
+      placeholder: 实际发生了什么
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 截图 / 日志
+      description: 可粘贴界面截图；如有报错日志请一并附上
+    validations:
+      required: false
+  - type: textarea
+    id: extra
+    attributes:
+      label: 补充信息
+      placeholder: 其他有助于排查的上下文
+    validations:
+      required: false

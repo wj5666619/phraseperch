@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 使用问题求助
+    url: https://github.com/wj5666619/phraseperch/issues
+    about: 若不确定是否为 Bug，可直接在 Issue 区描述使用场景。
