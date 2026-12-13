@@ -45,8 +45,9 @@ import type { ClipboardEntry, Settings } from "./shared/types";
 import { I18nProvider, normalizeLang, useT, type Lang } from "./shared/i18n";
 
 const DOCK_WIDTH = 12;
-const NORMAL_W = 980;
-const NORMAL_H = 680;
+const NORMAL_W = 920;
+const NORMAL_H = 640;
+const RESIZE_GAP = 6;
 const RESUME_DELAY = 1200;
 
 type GroupRow =
@@ -54,6 +55,27 @@ type GroupRow =
   | { kind: "entry"; filteredIndex: number; entry: ClipboardEntry };
 
 const win = getCurrentWindow();
+
+type ResizeDir =
+  | "East"
+  | "North"
+  | "NorthEast"
+  | "NorthWest"
+  | "South"
+  | "SouthEast"
+  | "SouthWest"
+  | "West";
+
+const RESIZE_HANDLES: { dir: ResizeDir; cls: string }[] = [
+  { dir: "NorthWest", cls: "rs-nw" },
+  { dir: "North", cls: "rs-n" },
+  { dir: "NorthEast", cls: "rs-ne" },
+  { dir: "West", cls: "rs-w" },
+  { dir: "East", cls: "rs-e" },
+  { dir: "SouthWest", cls: "rs-sw" },
+  { dir: "South", cls: "rs-s" },
+  { dir: "SouthEast", cls: "rs-se" },
+];
 
 function MainApp() {
   const {
@@ -799,6 +821,16 @@ function MainApp() {
       onMouseEnter={handleDockEnter}
       onMouseLeave={handleDockLeave}
     >
+      {RESIZE_HANDLES.map((h) => (
+        <div
+          key={h.dir}
+          className={`resize-handle ${h.cls}`}
+          onMouseDown={(e) => {
+            e.preventDefault();
+            void win.startResizeDragging(h.dir);
+          }}
+        />
+      ))}
       <Header
         search={search}
         onSearch={setSearch}
