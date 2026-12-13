@@ -1,6 +1,6 @@
 [package]
 name = "phraseperch"
-version = "0.1.32"
+version = "0.1.33"
 description = "纳言 PhrasePerch - 跨平台剪贴板管理器"
 authors = ["PhrasePerch"]
 edition = "2021"
@@ -42,6 +42,7 @@ sha2 = "0.10"
 base64 = "0.22"
 window-vibrancy = "0.8"
 winreg = "0.52"
+zip = { version = "9.9", default-features = false, features = ["deflate-flate2"] }
 windows-sys = { version = "0.59", features = [
   "Win32_UI_WindowsAndMessaging",
   "Win32_UI_Shell",

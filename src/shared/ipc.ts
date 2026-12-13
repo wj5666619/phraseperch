@@ -259,6 +259,9 @@ export const api = {
   uninstallTheme(id: string): Promise<void> {
     return invoke("uninstall_theme", { id });
   },
+  getInstalledThemeCss(themeId: string): Promise<string> {
+    return invoke("get_installed_theme_css", { themeId });
+  },
   openPreview(): Promise<void> {
     return invoke("open_preview");
   },
@@ -270,6 +273,9 @@ export const api = {
   },
   startNativeDrag(request: NativeDragRequest): Promise<void> {
     return invoke("start_native_drag", { request });
+  },
+  openExternalUrl(url: string): Promise<void> {
+    return invoke("open_external_url", { url });
   },
 };
 

@@ -326,15 +326,12 @@ pub struct Settings {
     #[serde(default)]
     pub enc_verifier: String,
 
-    // ── ④档骨架（高风险后置：仅预留字段与选型注释，暂不落地实质实现）──
-    // E2E 云同步方向：条目经端到端加密后再上云，云端/服务端仅见密文；
-    // 密钥由本机口令/设备密钥派生，公钥加密会话密钥，私钥永不离机。
-    /// E2E 端到端加密云同步开关（预留）
+    /// 是否在主窗口展示公告推送；关闭后不拉取、不展示
+    #[serde(default = "default_true")]
+    pub announcements_enabled: bool,
+    /// 已读公告 id 列表：关闭后不再在主窗口底部轮播
     #[serde(default)]
-    pub e2e_enabled: bool,
-    /// 本机公钥（base64，预留；用于对端公钥加密会话密钥）
-    #[serde(default)]
-    pub e2e_public_key: String,
+    pub dismissed_announcements: Vec<String>,
 
     /// 本机设备唯一标识（首次启动生成 uuid v4 并持久化），用于消息归属
     #[serde(default)]
@@ -526,8 +523,8 @@ impl Default for Settings {
             enc_enabled: false,
             enc_salt: String::new(),
             enc_verifier: String::new(),
-            e2e_enabled: false,
-            e2e_public_key: String::new(),
+            announcements_enabled: default_true(),
+            dismissed_announcements: Vec::new(),
             device_id: String::new(),
             device_name: String::new(),
             lan_enabled: false,

@@ -120,8 +120,8 @@ export interface Settings {
   enc_enabled: boolean;
   enc_salt: string;
   enc_verifier: string;
-  e2e_enabled: boolean;
-  e2e_public_key: string;
+  announcements_enabled: boolean;
+  dismissed_announcements: string[];
   device_id: string;
   device_name: string;
   lan_enabled: boolean;
@@ -194,10 +194,24 @@ export interface ClipboardHistoryStatus {
   cloudEnabled: boolean;
 }
 
+export interface ThemeLocalized {
+  zh?: string | null;
+  en?: string | null;
+}
+
 export interface ThemePack {
   id: string;
-  name: string;
+  packageId: string;
+  name: ThemeLocalized;
+  description: ThemeLocalized | null;
+  category: string;
+  version: string;
+  supportsCustomBackground: boolean;
+  supportsSurfaceOpacity: boolean;
+  windowMaterial: string;
+  /** 旧 JSON 包映射的内置皮肤；新 ZIP 包为空 */
   skin: string;
+  /** 旧 JSON 包强调色；新 ZIP 包为空 */
   accent: string;
 }
 

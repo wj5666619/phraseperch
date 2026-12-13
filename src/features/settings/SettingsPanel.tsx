@@ -548,7 +548,7 @@ export default function SettingsPanel({
   const doImportTheme = async () => {
     setThemeError("");
     const selected = await open({
-      filters: [{ name: "Theme", extensions: ["json"] }],
+      filters: [{ name: "Theme", extensions: ["zip", "json"] }],
       multiple: false,
     });
     if (typeof selected !== "string" || !selected) return;
@@ -564,21 +564,83 @@ export default function SettingsPanel({
     setThemeError("");
     try {
       await api.uninstallTheme(id);
+      document.getElementById(`installed-theme-${id}`)?.remove();
+      if (settings?.theme === id) {
+        update("theme", "glass");
+      }
       setThemePacks(await api.listThemes());
     } catch (e) {
       setThemeError(String(e));
     }
   };
 
+  const packName = (p: ThemePack) => p.name.zh || p.name.en || p.packageId;
+
   const applyThemePack = (p: ThemePack) => {
-    if (p.skin) update("theme", p.skin);
+    if (p.skin) {
+      update("theme", p.skin);
+    }
     if (p.accent) {
       update(
         "accent_palette",
         p.accent.startsWith("#") ? `custom:${p.accent}` : p.accent
       );
     }
+    if (!p.skin && !p.accent) {
+      // 新 ZIP 包：持久化 store-id，CSS 注入由主题样式 effect 处理
+      update("theme", p.id);
+    }
   };
+
+  // 已安装主题（store-*）：拉取包内 CSS 注入 <style>，并在 body 挂作用域类。
+  const activeTheme = settings?.theme;
+  useEffect(() => {
+    if (!activeTheme || !activeTheme.startsWith("store-")) return;
+    const styleId = `installed-theme-${activeTheme}`;
+    const bodyClass = `theme-${activeTheme}`;
+    // 清理其他已安装主题样式与作用域类，避免多包 CSS 叠加
+    document
+      .querySelectorAll('style[id^="installed-theme-store-"]')
+      .forEach((el) => {
+        if (el.id !== styleId) el.remove();
+      });
+    document.body.classList.remove(
+      ...[...document.body.classList].filter(
+        (c) => c.startsWith("theme-store-") && c !== bodyClass
+      )
+    );
+    let cancelled = false;
+    api
+      .getInstalledThemeCss(activeTheme)
+      .then((css) => {
+        if (cancelled) return;
+        let style = document.getElementById(styleId) as HTMLStyleElement | null;
+        if (!style) {
+          style = document.createElement("style");
+          style.id = styleId;
+          document.head.appendChild(style);
+        }
+        style.textContent = css;
+        document.body.classList.add(bodyClass);
+      })
+      .catch(() => {
+        document.getElementById(styleId)?.remove();
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTheme]);
+
+  // 非 store 主题时清理残留的已安装主题样式与作用域类。
+  useEffect(() => {
+    if (activeTheme && activeTheme.startsWith("store-")) return;
+    document
+      .querySelectorAll('style[id^="installed-theme-store-"]')
+      .forEach((el) => el.remove());
+    document.body.classList.remove(
+      ...[...document.body.classList].filter((c) => c.startsWith("theme-store-"))
+    );
+  }, [activeTheme]);
 
   const refreshEnc = async () => {
     const st = await api.encryptionStatus();
@@ -1030,6 +1092,14 @@ export default function SettingsPanel({
             }
           />
         </Row>
+        <Row label={t("settings.announcements")} desc={t("settings.announcements.desc")}>
+          <button
+            className={`switch ${settings.announcements_enabled ? "on" : ""}`}
+            onClick={() =>
+              update("announcements_enabled", !settings.announcements_enabled)
+            }
+          />
+        </Row>
       </Group>
 
       <Group title={t("settings.group.system")} hidden={activeSection !== "system"}>
@@ -1443,20 +1513,27 @@ export default function SettingsPanel({
         <Row label={t("settings.themePacks")} desc={t("settings.themePacks.desc")}>
           <div className="theme-pack-list">
             {themePacks.length === 0 && <span className="settings-value">—</span>}
-            {themePacks.map((p) => (
-              <div key={p.id} className="theme-pack-list__item">
-                <button
-                  type="button"
-                  className="theme-pack-list__name"
-                  onClick={() => applyThemePack(p)}
-                >
-                  {p.name}
-                </button>
-                <button className="btn" onClick={() => doUninstallTheme(p.id)}>
-                  {t("action.delete")}
-                </button>
-              </div>
-            ))}
+            {themePacks.map((p) => {
+              const desc = p.description?.zh || p.description?.en || "";
+              return (
+                <div key={p.id} className="theme-pack-list__item">
+                  <button
+                    type="button"
+                    className="theme-pack-list__name"
+                    onClick={() => applyThemePack(p)}
+                  >
+                    <span className="theme-pack-list__title">{packName(p)}</span>
+                    <span className="theme-pack-list__meta">
+                      v{p.version}
+                      {desc ? ` · ${desc}` : ""}
+                    </span>
+                  </button>
+                  <button className="btn" onClick={() => doUninstallTheme(p.id)}>
+                    {t("action.delete")}
+                  </button>
+                </div>
+              );
+            })}
             <button className="btn" onClick={doImportTheme}>
               {t("settings.themeImport")}
             </button>

@@ -265,7 +265,7 @@ export const zhDict: Record<string, string> = {
   "settings.customMask.desc": "正则表达式，命中的片段整体掩码",
   "settings.skin": "皮肤",
   "settings.themePacks": "自定义主题包",
-  "settings.themePacks.desc": "导入 JSON 主题包，点击即可应用其皮肤与强调色",
+  "settings.themePacks.desc": "导入 ZIP 主题包（含样式与元数据），点击即可应用",
   "settings.themeImport": "导入主题包",
   "settings.colorMode": "颜色模式",
   "settings.appBorder": "应用边框",
@@ -497,4 +497,8 @@ export const zhDict: Record<string, string> = {
   "sticker.saved": "图片已保存",
   "sticker.saveFailed": "保存失败",
   "sticker.loadFailed": "图片加载失败",
+  // ===== 公告推送 =====
+  "announcement.close": "关闭公告",
+  "settings.announcements": "推送公告",
+  "settings.announcements.desc": "在主窗口底部展示版本提示与更新公告",
 };

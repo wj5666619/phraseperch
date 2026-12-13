@@ -41,6 +41,8 @@ import { accentVars } from "./shared/utils/palette";
 import ContextMenu, { type MenuItem } from "./shared/components/ContextMenu";
 import ConfirmDialog from "./shared/components/ConfirmDialog";
 import TextInputDialog from "./shared/components/TextInputDialog";
+import AnnouncementTicker from "./shared/components/AnnouncementTicker";
+import { useAnnouncements } from "./shared/announcement";
 import type { ClipboardEntry, Settings } from "./shared/types";
 import { I18nProvider, normalizeLang, useT, type Lang } from "./shared/i18n";
 
@@ -122,6 +124,8 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
   const [detailWidth, setDetailWidth] = useState(320);
   const [settings, setSettings] = useState<Settings | null>(null);
   const settingsRef = useRef<Settings | null>(null);
+  const announcementsEnabled = settings?.announcements_enabled ?? true;
+  const { announcements, dismiss: dismissAnnouncement } = useAnnouncements(announcementsEnabled);
   const t = useT();
   const [docked, setDocked] = useState(false);
   const dockTimer = useRef<number | null>(null);
@@ -1020,6 +1024,11 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
           </aside>
         )}
       </div>
+
+      <AnnouncementTicker
+        announcements={announcements}
+        onDismiss={dismissAnnouncement}
+      />
 
       {queue.length > 0 && (
         <div className="queue-bar">

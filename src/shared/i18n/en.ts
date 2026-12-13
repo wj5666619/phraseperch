@@ -265,7 +265,7 @@ export const enDict: Record<string, string> = {
   "settings.customMask.desc": "Regex; matched segments are masked",
   "settings.skin": "Skin",
   "settings.themePacks": "Custom theme packs",
-  "settings.themePacks.desc": "Import JSON theme packs; click one to apply its skin and accent",
+  "settings.themePacks.desc": "Import ZIP theme packs (style + metadata); click one to apply",
   "settings.themeImport": "Import theme pack",
   "settings.colorMode": "Color mode",
   "settings.appBorder": "App border",
@@ -497,4 +497,8 @@ export const enDict: Record<string, string> = {
   "sticker.saved": "Image saved",
   "sticker.saveFailed": "Save failed",
   "sticker.loadFailed": "Failed to load image",
+  // ===== Announcements =====
+  "announcement.close": "Dismiss announcement",
+  "settings.announcements": "Announcements",
+  "settings.announcements.desc": "Show version tips and update notices at the bottom of the main window",
 };

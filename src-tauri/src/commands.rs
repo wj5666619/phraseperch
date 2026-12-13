@@ -1431,6 +1431,26 @@ pub fn open_external(
     Ok(())
 }
 
+/// 用系统默认浏览器打开外链（公告链接等）；仅允许 http/https 协议。
+#[tauri::command]
+pub fn open_external_url(app: tauri::AppHandle, url: String) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+
+    let u = url.trim().to_string();
+    let scheme = u
+        .split("://")
+        .next()
+        .map(|s| s.to_ascii_lowercase())
+        .unwrap_or_default();
+    if scheme != "http" && scheme != "https" {
+        return Err("仅支持 http/https 链接".to_string());
+    }
+    app.opener()
+        .open_url(u, None::<&str>)
+        .map_err(|e| format!("打开链接失败：{e}"))?;
+    Ok(())
+}
+
 /// 保存自定义背景图：复制所选图片到 data_dir/backgrounds，返回存盘绝对路径；
 /// 传入空值则清除背景并删除旧文件。
 #[tauri::command]

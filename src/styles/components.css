@@ -984,9 +984,23 @@
   cursor: pointer;
   text-align: left;
   word-break: break-word;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 .theme-pack-list__name:hover {
   color: var(--accent);
+}
+.theme-pack-list__title {
+  font-weight: 600;
+}
+.theme-pack-list__meta {
+  font-size: 11px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .ignore-list__chips {
   display: flex;
@@ -1898,5 +1912,94 @@ body[data-font="2"] .detail-pane__body {
   width: 14px;
   height: 14px;
   cursor: se-resize;
+}
+
+/* ===== 公告 ticker ===== */
+.announcement-ticker {
+  flex: none;
+  margin: 0 var(--gap-md) var(--gap-md);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--bg-panel);
+  border: var(--glass-border);
+  border-radius: var(--radius-panel);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  padding: 8px 12px;
+  font-size: 12.5px;
+  color: var(--text-primary);
+}
+.ticker-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--accent);
+  flex: none;
+}
+.ticker-content {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+.ticker-tag {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  font-size: 10.5px;
+  font-weight: 700;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.ticker-tag.warning {
+  background: rgba(217, 83, 79, 0.16);
+  color: #d9534f;
+}
+.ticker-tag.update {
+  background: rgba(76, 175, 80, 0.16);
+  color: #43a047;
+}
+.ticker-tag.promotion {
+  background: rgba(142, 68, 173, 0.16);
+  color: #8e44ad;
+}
+.ticker-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.ticker-link {
+  flex: none;
+  border: none;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+  color: var(--accent);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.ticker-count {
+  flex: none;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.ticker-close {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: var(--bg-element);
+  color: var(--text-secondary);
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+}
+.ticker-close:hover {
+  color: var(--text-primary);
 }
 
