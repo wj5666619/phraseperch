@@ -165,6 +165,7 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
       setSettings(s);
       settingsRef.current = s;
       setTagOverrides(s.tag_colors);
+      applyAppearance(s);
       onLangChange?.(normalizeLang(s.language));
     } catch {
       /* 设置不可用时保持现状 */
