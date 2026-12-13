@@ -355,6 +355,58 @@ export default function SettingsPanel({
     };
   }, []);
 
+  // 已安装主题（store-*）：拉取包内 CSS 注入 <style>，并在 body 挂作用域类。
+  // 注意：hooks 必须在任何 early return 之前无条件调用，否则首屏 settings=null 与
+  // 加载后渲染的 hook 数量不一致会触发 React #310。
+  const activeTheme = settings?.theme;
+  useEffect(() => {
+    if (!activeTheme || !activeTheme.startsWith("store-")) return;
+    const styleId = `installed-theme-${activeTheme}`;
+    const bodyClass = `theme-${activeTheme}`;
+    // 清理其他已安装主题样式与作用域类，避免多包 CSS 叠加
+    document
+      .querySelectorAll('style[id^="installed-theme-store-"]')
+      .forEach((el) => {
+        if (el.id !== styleId) el.remove();
+      });
+    document.body.classList.remove(
+      ...[...document.body.classList].filter(
+        (c) => c.startsWith("theme-store-") && c !== bodyClass
+      )
+    );
+    let cancelled = false;
+    api
+      .getInstalledThemeCss(activeTheme)
+      .then((css) => {
+        if (cancelled) return;
+        let style = document.getElementById(styleId) as HTMLStyleElement | null;
+        if (!style) {
+          style = document.createElement("style");
+          style.id = styleId;
+          document.head.appendChild(style);
+        }
+        style.textContent = css;
+        document.body.classList.add(bodyClass);
+      })
+      .catch(() => {
+        document.getElementById(styleId)?.remove();
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTheme]);
+
+  // 非 store 主题时清理残留的已安装主题样式与作用域类。
+  useEffect(() => {
+    if (activeTheme && activeTheme.startsWith("store-")) return;
+    document
+      .querySelectorAll('style[id^="installed-theme-store-"]')
+      .forEach((el) => el.remove());
+    document.body.classList.remove(
+      ...[...document.body.classList].filter((c) => c.startsWith("theme-store-"))
+    );
+  }, [activeTheme]);
+
   if (!settings) return <div className="panel-loading">{t("state.loading")}</div>;
 
   const applyTheme = (s: Settings) => {
@@ -592,55 +644,6 @@ export default function SettingsPanel({
     }
   };
 
-  // 已安装主题（store-*）：拉取包内 CSS 注入 <style>，并在 body 挂作用域类。
-  const activeTheme = settings?.theme;
-  useEffect(() => {
-    if (!activeTheme || !activeTheme.startsWith("store-")) return;
-    const styleId = `installed-theme-${activeTheme}`;
-    const bodyClass = `theme-${activeTheme}`;
-    // 清理其他已安装主题样式与作用域类，避免多包 CSS 叠加
-    document
-      .querySelectorAll('style[id^="installed-theme-store-"]')
-      .forEach((el) => {
-        if (el.id !== styleId) el.remove();
-      });
-    document.body.classList.remove(
-      ...[...document.body.classList].filter(
-        (c) => c.startsWith("theme-store-") && c !== bodyClass
-      )
-    );
-    let cancelled = false;
-    api
-      .getInstalledThemeCss(activeTheme)
-      .then((css) => {
-        if (cancelled) return;
-        let style = document.getElementById(styleId) as HTMLStyleElement | null;
-        if (!style) {
-          style = document.createElement("style");
-          style.id = styleId;
-          document.head.appendChild(style);
-        }
-        style.textContent = css;
-        document.body.classList.add(bodyClass);
-      })
-      .catch(() => {
-        document.getElementById(styleId)?.remove();
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [activeTheme]);
-
-  // 非 store 主题时清理残留的已安装主题样式与作用域类。
-  useEffect(() => {
-    if (activeTheme && activeTheme.startsWith("store-")) return;
-    document
-      .querySelectorAll('style[id^="installed-theme-store-"]')
-      .forEach((el) => el.remove());
-    document.body.classList.remove(
-      ...[...document.body.classList].filter((c) => c.startsWith("theme-store-"))
-    );
-  }, [activeTheme]);
 
   const refreshEnc = async () => {
     const st = await api.encryptionStatus();
