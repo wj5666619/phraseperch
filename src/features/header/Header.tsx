@@ -13,6 +13,7 @@ import {
   Trash2,
   X,
   StickyNote,
+  Clipboard,
 } from "lucide-react";
 import { useT } from "../../shared/i18n";
 import { api } from "../../shared/ipc";
@@ -117,7 +118,7 @@ export default function Header({
     <header className="app-header">
       <div className="app-header__row" onMouseDown={onDragStart}>
         <div className="brand" onDoubleClick={toggleMaximize}>
-          <span className="brand__mark">纳</span>
+          <span className="brand__mark"><Clipboard size={20} /></span>
           <div className="brand__text">
             <strong>{t("app.name")}</strong>
             <span>{t("app.subtitle")}</span>
