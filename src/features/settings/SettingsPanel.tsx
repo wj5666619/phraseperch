@@ -24,14 +24,16 @@ import {
 function Row({
   label,
   desc,
+  disabled,
   children,
 }: {
   label: string;
   desc?: string;
+  disabled?: boolean;
   children: React.ReactNode;
 }) {
   return (
-    <div className="settings-row">
+    <div className={`settings-row${disabled ? " settings-row--disabled" : ""}`}>
       <div className="settings-row__text">
         <div className="settings-row__label">{label}</div>
         {desc && <div className="settings-row__desc">{desc}</div>}
@@ -304,6 +306,7 @@ export default function SettingsPanel({
   const [backupBusy, setBackupBusy] = useState(false);
   const [backupMsg, setBackupMsg] = useState("");
   const [backupError, setBackupError] = useState("");
+  const [settingsError, setSettingsError] = useState("");
   const [mergeBusy, setMergeBusy] = useState(false);
   const [mergeMsg, setMergeMsg] = useState("");
   const [lanStatus, setLanStatus] = useState<LanStatus | null>(null);
@@ -464,13 +467,22 @@ export default function SettingsPanel({
   ];
 
   const update = <K extends keyof Settings>(key: K, value: Settings[K]) => {
-    const next = { ...settings, [key]: value };
+    const prev = settings;
+    const next = { ...prev, [key]: value };
     setSettings(next);
+    setSettingsError("");
     if (APPEARANCE_KEYS.includes(key as string)) {
       applyTheme(next);
     }
     api
       .saveSettings(next)
+      .catch((e) => {
+        setSettingsError(String(e));
+        setSettings(prev);
+        if (APPEARANCE_KEYS.includes(key as string)) {
+          applyTheme(prev);
+        }
+      })
       .finally(() => onChanged?.());
   };
 
@@ -1063,6 +1075,7 @@ export default function SettingsPanel({
         ))}
       </nav>
       <div className="settings-content">
+      {settingsError && <div className="hotkey-error">{settingsError}</div>}
       <Group title={t("settings.group.general")} hidden={activeSection !== "general"}>
         <Row label={t("settings.language")}>
           <select
@@ -1396,47 +1409,54 @@ export default function SettingsPanel({
             onClick={() => update("privacy_protection", !settings.privacy_protection)}
           />
         </Row>
-        <Row label={t("settings.maskPhone")}>
+        <Row label={t("settings.maskPhone")} disabled={!settings.privacy_protection}>
           <button
             className={`switch ${settings.mask_phone ? "on" : ""}`}
+            disabled={!settings.privacy_protection}
             onClick={() => update("mask_phone", !settings.mask_phone)}
           />
         </Row>
-        <Row label={t("settings.maskEmail")}>
+        <Row label={t("settings.maskEmail")} disabled={!settings.privacy_protection}>
           <button
             className={`switch ${settings.mask_email ? "on" : ""}`}
+            disabled={!settings.privacy_protection}
             onClick={() => update("mask_email", !settings.mask_email)}
           />
         </Row>
-        <Row label={t("settings.maskIdCard")}>
+        <Row label={t("settings.maskIdCard")} disabled={!settings.privacy_protection}>
           <button
             className={`switch ${settings.mask_id_card ? "on" : ""}`}
+            disabled={!settings.privacy_protection}
             onClick={() => update("mask_id_card", !settings.mask_id_card)}
           />
         </Row>
-        <Row label={t("settings.maskUrl")}>
+        <Row label={t("settings.maskUrl")} disabled={!settings.privacy_protection}>
           <button
             className={`switch ${settings.mask_url ? "on" : ""}`}
+            disabled={!settings.privacy_protection}
             onClick={() => update("mask_url", !settings.mask_url)}
           />
         </Row>
-        <Row label={t("settings.maskSecret")}>
+        <Row label={t("settings.maskSecret")} disabled={!settings.privacy_protection}>
           <button
             className={`switch ${settings.mask_secret ? "on" : ""}`}
+            disabled={!settings.privacy_protection}
             onClick={() => update("mask_secret", !settings.mask_secret)}
           />
         </Row>
-        <Row label={t("settings.maskPassword")}>
+        <Row label={t("settings.maskPassword")} disabled={!settings.privacy_protection}>
           <button
             className={`switch ${settings.mask_password ? "on" : ""}`}
+            disabled={!settings.privacy_protection}
             onClick={() => update("mask_password", !settings.mask_password)}
           />
         </Row>
-        <Row label={t("settings.maskPrefix")} desc={t("settings.maskPrefix.desc")}>
+        <Row label={t("settings.maskPrefix")} desc={t("settings.maskPrefix.desc")} disabled={!settings.privacy_protection}>
           <input
             type="number"
             min={0}
             max={20}
+            disabled={!settings.privacy_protection}
             className="number-input"
             value={settings.mask_prefix_visible}
             onChange={(e) =>
@@ -1447,11 +1467,12 @@ export default function SettingsPanel({
             }
           />
         </Row>
-        <Row label={t("settings.maskSuffix")} desc={t("settings.maskSuffix.desc")}>
+        <Row label={t("settings.maskSuffix")} desc={t("settings.maskSuffix.desc")} disabled={!settings.privacy_protection}>
           <input
             type="number"
             min={0}
             max={20}
+            disabled={!settings.privacy_protection}
             className="number-input"
             value={settings.mask_suffix_visible}
             onChange={(e) =>
@@ -1462,13 +1483,14 @@ export default function SettingsPanel({
             }
           />
         </Row>
-        <Row label={t("settings.maskEmailDomain")} desc={t("settings.maskEmailDomain.desc")}>
+        <Row label={t("settings.maskEmailDomain")} desc={t("settings.maskEmailDomain.desc")} disabled={!settings.privacy_protection}>
           <button
             className={`switch ${settings.mask_email_domain ? "on" : ""}`}
+            disabled={!settings.privacy_protection}
             onClick={() => update("mask_email_domain", !settings.mask_email_domain)}
           />
         </Row>
-        <Row label={t("settings.customMask")} desc={t("settings.customMask.desc")}>
+        <Row label={t("settings.customMask")} desc={t("settings.customMask.desc")} disabled={!settings.privacy_protection}>
           <div className="ignore-list">
             <div className="ignore-list__row">
               <input
@@ -1709,6 +1731,12 @@ export default function SettingsPanel({
             onClick={() => update("hide_unselected_actions", !settings.hide_unselected_actions)}
           />
         </Row>
+        <Row label={t("settings.showScrollTop")} desc={t("settings.showScrollTop.desc")}>
+          <button
+            className={`switch ${settings.show_scroll_top_button ? "on" : ""}`}
+            onClick={() => update("show_scroll_top_button", !settings.show_scroll_top_button)}
+          />
+        </Row>
         <Row label={t("settings.keepPanelOpen")} desc={t("settings.keepPanelOpen.desc")}>
           <button
             className={`switch ${settings.keep_panel_open ? "on" : ""}`}
@@ -1870,6 +1898,12 @@ export default function SettingsPanel({
           <button
             className={`switch ${settings.lan_notify ? "on" : ""}`}
             onClick={() => update("lan_notify", !settings.lan_notify)}
+          />
+        </Row>
+        <Row label={t("settings.lanAutoClose")} desc={t("settings.lanAutoClose.desc")}>
+          <button
+            className={`switch ${settings.lan_auto_close ? "on" : ""}`}
+            onClick={() => update("lan_auto_close", !settings.lan_auto_close)}
           />
         </Row>
         <Row label={t("settings.lanTarget")} desc={t("settings.lanTarget.desc")}>

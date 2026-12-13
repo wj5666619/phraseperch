@@ -300,6 +300,8 @@ export const zhDict: Record<string, string> = {
   "settings.sourceIcon.desc": "在卡片上显示来源应用图标与名称",
   "settings.actionsSelectedOnly": "仅选中条目显示按钮",
   "settings.actionsSelectedOnly.desc": "未选中卡片隐藏操作按钮，仅悬停或选中时显示",
+  "settings.showScrollTop": "回到顶部按钮",
+  "settings.showScrollTop.desc": "列表向下滚动后显示一键返回顶部的按钮",
   "settings.keepPanelOpen": "钉住面板",
   "settings.keepPanelOpen.desc": "复制/粘贴后保持面板驻留，不自动收起；关闭则操作后收起主窗口",
   "settings.tagSize": "标签字号",
@@ -376,6 +378,8 @@ export const zhDict: Record<string, string> = {
   "settings.lanAutoCopy.desc": "收到远端文本后自动复制到本机剪贴板",
   "settings.lanAutoOpen": "收到自动打开",
   "settings.lanAutoOpen.desc": "收到远端文件后用默认程序自动打开",
+  "settings.lanAutoClose": "空闲自动关闭",
+  "settings.lanAutoClose.desc": "无在线设备且空闲一段时间后自动关闭局域网传输服务，避免后台常驻",
 
   "settings.group.security": "数据安全",
   "settings.encStatus": "凭据加密",

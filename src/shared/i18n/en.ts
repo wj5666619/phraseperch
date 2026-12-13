@@ -300,6 +300,8 @@ export const enDict: Record<string, string> = {
   "settings.sourceIcon.desc": "Show the source app icon and name on cards",
   "settings.actionsSelectedOnly": "Show buttons on selected only",
   "settings.actionsSelectedOnly.desc": "Hide action buttons on unselected cards; show on hover or selection",
+  "settings.showScrollTop": "Scroll-to-top button",
+  "settings.showScrollTop.desc": "Show a button to jump back to the top after scrolling down",
   "settings.keepPanelOpen": "Pin panel open",
   "settings.keepPanelOpen.desc": "Keep the panel open after copy/paste; turn off to hide the main window after actions",
   "settings.tagSize": "Tag font size",
@@ -376,6 +378,8 @@ export const enDict: Record<string, string> = {
   "settings.lanAutoCopy.desc": "Copy incoming remote text to the local clipboard",
   "settings.lanAutoOpen": "Auto-open on receive",
   "settings.lanAutoOpen.desc": "Open incoming remote files with the default app",
+  "settings.lanAutoClose": "Auto-close when idle",
+  "settings.lanAutoClose.desc": "Stop the LAN service after idle time with no online devices to avoid background residency",
 
   "settings.group.security": "Security",
   "settings.encStatus": "Credential encryption",

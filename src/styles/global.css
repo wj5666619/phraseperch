@@ -419,6 +419,17 @@ textarea:focus {
 .switch.on::after {
   transform: translateX(16px);
 }
+.switch:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.settings-row--disabled {
+  opacity: 0.45;
+}
+.settings-row--disabled :is(input, select, .ignore-list, .ignore-chip) {
+  opacity: 0.55;
+  pointer-events: none;
+}
 
 /* 标签 chip */
 .tag-chip {
