@@ -89,7 +89,6 @@ pub(crate) fn push_entry(app: &AppHandle, state: &Arc<AppState>, mut entry: Clip
             let _ = app.emit("queue-changed", &snapshot);
         }
         let _ = app.emit("entry-added", &entry);
-        crate::mqtt::publish_notice(state);
         return;
     }
 
@@ -142,9 +141,6 @@ pub(crate) fn push_entry(app: &AppHandle, state: &Arc<AppState>, mut entry: Clip
     }
 
     let _ = app.emit("entry-added", &entry);
-
-    // 跨端通知：向 MQTT 共享主题广播变更（未启用时为空操作）。
-    crate::mqtt::publish_notice(state);
 }
 
 const THUMBNAIL_LONG_EDGE: u32 = 256;

@@ -484,48 +484,6 @@ pub fn update_note(conn: &Connection, id: i64, note: &str) -> Result<()> {
     Ok(())
 }
 
-/// 远端条目冲突并入：无同 id 直接插入；同 id 冲突时比较时间戳，远端更新则覆盖
-/// 本地内容字段（保留本地置顶/收藏/标签/备注），否则保留本地。返回 true 表示已采纳远端。
-pub fn merge_remote_entry(conn: &Connection, remote: &ClipboardEntry) -> Result<bool> {
-    let local = match get_entry(conn, remote.id)? {
-        Some(e) => e,
-        None => {
-            insert_entry(conn, remote)?;
-            return Ok(true);
-        }
-    };
-    let remote_newer = remote.sort_at > local.sort_at || remote.last_used_at > local.last_used_at;
-    if !remote_newer {
-        return Ok(false);
-    }
-    let content = encrypt_entry(&remote.content, &remote.content_type);
-    let html_content = remote
-        .html_content
-        .as_deref()
-        .map(|h| encrypt_entry(h, &remote.content_type));
-    conn.execute(
-        "UPDATE entries SET content_type = ?1, content = ?2, html_content = ?3, source_app = ?4, \
-         source_app_path = ?5, thumbnail = ?6, timestamp = ?7, last_used_at = ?8, sort_at = ?9, \
-         preview = ?10, device_id = ?11, device_name = ?12 WHERE id = ?13",
-        params![
-            remote.content_type,
-            content,
-            html_content,
-            remote.source_app,
-            remote.source_app_path,
-            remote.thumbnail,
-            remote.timestamp,
-            remote.last_used_at,
-            remote.sort_at,
-            remote.preview,
-            remote.device_id,
-            remote.device_name,
-            remote.id
-        ],
-    )?;
-    Ok(true)
-}
-
 /// 外部编辑器回写：更新条目正文与预览（不改动标签/备注/置顶）。
 pub fn update_content(
     conn: &Connection,

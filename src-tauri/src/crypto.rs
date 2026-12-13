@@ -97,30 +97,10 @@ fn open(key: &[u8; 32], blob: &str) -> Result<String, String> {
 }
 
 /// 把内存中的明文凭据加密为密文副本（用于落盘）。
-pub(crate) fn seal_secrets(s: &mut Settings, key: &[u8; 32]) {
-    s.sync_username = seal(key, &s.sync_username);
-    s.sync_password = seal(key, &s.sync_password);
-}
+pub(crate) fn seal_secrets(_s: &mut Settings, _key: &[u8; 32]) {}
 
 /// 把落盘密文凭据解密回内存明文；空字段保持空。
-pub(crate) fn open_secrets(s: &mut Settings, key: &[u8; 32]) {
-    if !s.sync_username.is_empty() {
-        if let Ok(v) = open(key, &s.sync_username) {
-            s.sync_username = v;
-        }
-    }
-    if !s.sync_password.is_empty() {
-        if let Ok(v) = open(key, &s.sync_password) {
-            s.sync_password = v;
-        }
-    }
-}
-
-/// 凭据加密已启用但当前处于锁定状态（密钥未载入内存）。
-pub(crate) fn is_locked(state: &AppState) -> bool {
-    let s = state.settings.lock().unwrap();
-    s.enc_enabled && state.secret.lock().unwrap().is_none()
-}
+pub(crate) fn open_secrets(_s: &mut Settings, _key: &[u8; 32]) {}
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -200,9 +180,6 @@ pub fn unlock(state: State<'_, Arc<AppState>>, password: String) -> Result<bool,
 #[tauri::command]
 pub fn lock(state: State<'_, Arc<AppState>>) {
     *state.secret.lock().unwrap() = None;
-    let mut mem = state.settings.lock().unwrap();
-    mem.sync_username = String::new();
-    mem.sync_password = String::new();
     sync_runtime(None, false);
 }
 
@@ -249,8 +226,6 @@ pub fn reset_encryption(state: State<'_, Arc<AppState>>) -> Result<(), String> {
     s.enc_enabled = false;
     s.enc_salt = String::new();
     s.enc_verifier = String::new();
-    s.sync_username = String::new();
-    s.sync_password = String::new();
     drop(s);
 
     let disk = state.settings.lock().unwrap().clone();

@@ -116,34 +116,14 @@ export interface Settings {
   hide_unselected_actions: boolean;
   keep_panel_open: boolean;
   background_image_opacity: number;
-  // R3 骨架（预留，暂未启用）
-  sync_enabled: boolean;
-  sync_provider: string;
   encrypt_enabled: boolean;
   enc_enabled: boolean;
   enc_salt: string;
   enc_verifier: string;
   e2e_enabled: boolean;
   e2e_public_key: string;
-  sync_webdav_url: string;
-  sync_username: string;
-  sync_password: string;
-  sync_dir: string;
-  sync_auto: boolean;
-  sync_interval_min: number;
-  sync_snapshot_interval_min: number;
-  sync_last_at: number;
-  sync_last_push_at: number;
   device_id: string;
   device_name: string;
-  mqtt_enabled: boolean;
-  mqtt_protocol: string;
-  mqtt_server: string;
-  mqtt_port: number;
-  mqtt_username: string;
-  mqtt_password: string;
-  mqtt_topic: string;
-  mqtt_notify: boolean;
   lan_enabled: boolean;
   lan_port: number;
   lan_save_dir: string;
@@ -166,23 +146,9 @@ export interface UpdateStatus {
   note: string;
 }
 
-export interface SyncReport {
-  uploaded: number;
-  imported: number;
-  skipped: number;
-  images: number;
-  lastAt: number;
-  message: string;
-}
-
 export interface EncStatus {
   enabled: boolean;
   unlocked: boolean;
-}
-
-export interface MqttStatus {
-  connected: boolean;
-  enabled: boolean;
 }
 
 export interface LanStatus {
@@ -240,6 +206,14 @@ export interface ImportResult {
   imported: number;
   skipped: number;
   skippedEmpty: number;
+  skippedDup: number;
+  skippedFailed: number;
+}
+
+export interface BackupResult {
+  total: number;
+  imported: number;
+  skipped: number;
   skippedDup: number;
   skippedFailed: number;
 }

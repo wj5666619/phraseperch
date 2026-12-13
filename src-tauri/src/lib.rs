@@ -2,6 +2,7 @@ mod admin;
 mod app_icon;
 mod apps;
 mod autostart;
+mod backup;
 mod classify;
 mod clipboard;
 mod cleanup_policy;
@@ -13,7 +14,6 @@ mod external;
 mod hotkey;
 mod import_history;
 mod models;
-mod mqtt;
 mod lan;
 mod light;
 mod notify;
@@ -22,7 +22,6 @@ mod process;
 mod settings;
 mod state;
 mod sticker;
-mod sync;
 mod themes;
 mod tray;
 mod win_clipboard;
@@ -119,8 +118,6 @@ pub fn run() {
 
             let handle = app.handle().clone();
             collector::spawn_collector(handle, state.clone());
-            sync::spawn_auto_sync(app.handle().clone(), state.clone());
-            mqtt::spawn_mqtt(app.handle().clone(), state.clone());
             light::spawn_light_watcher(app.handle().clone(), state.clone());
             if state.settings.lock().unwrap().lan_enabled {
                 let _ = tauri::async_runtime::block_on(lan::lan_start(
@@ -178,6 +175,8 @@ pub fn run() {
             commands::open_data_folder,
             commands::reset_settings,
             commands::cleanup_image_cache,
+            backup::export_backup_to_file,
+            backup::import_backup_from_file,
             sticker::open_sticker,
             sticker::close_sticker,
             sticker::save_sticker_geometry,
@@ -186,9 +185,6 @@ pub fn run() {
             sticker::focus_sticker,
             sticker::toggle_sticker_pin,
             sticker::close_all_stickers,
-            sync::sync_now,
-            mqtt::mqtt_status,
-            mqtt::mqtt_reconnect,
             lan::lan_status,
             lan::lan_start_command,
             lan::lan_stop_command,

@@ -576,11 +576,11 @@
   color: #3ecf8e;
   font-weight: 600;
 }
-.settings-value.mqtt-on {
+.settings-value.lan-on {
   color: #3ecf8e;
   font-weight: 600;
 }
-.settings-value.mqtt-off {
+.settings-value.lan-off {
   color: var(--text-muted);
 }
 .override-actions {

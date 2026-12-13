@@ -313,12 +313,6 @@ pub struct Settings {
     #[serde(default = "default_bg_image_opacity")]
     pub background_image_opacity: f64,
 
-    /// R3 骨架：多端同步总开关（暂未启用，预留 WebDAV / LAN / MQTT 选型）
-    #[serde(default)]
-    pub sync_enabled: bool,
-    /// R3 骨架：同步后端标识（none / webdav / lan / mqtt）
-    #[serde(default = "default_none")]
-    pub sync_provider: String,
     /// R3 骨架：条目落库加密开关（暂未启用，预留 AES-GCM 对称加密）
     #[serde(default)]
     pub encrypt_enabled: bool,
@@ -341,64 +335,13 @@ pub struct Settings {
     /// 本机公钥（base64，预留；用于对端公钥加密会话密钥）
     #[serde(default)]
     pub e2e_public_key: String,
-    /// WebDAV 根地址（如 https://dav.example.com/remote.php/dav/files/name）
-    #[serde(default)]
-    pub sync_webdav_url: String,
-    /// WebDAV 用户名
-    #[serde(default)]
-    pub sync_username: String,
-    /// WebDAV 密码（本地明文存储，后续纳入落库加密）
-    #[serde(default)]
-    pub sync_password: String,
-    /// 远端目录名（相对根地址，默认 phraseperch）
-    #[serde(default = "default_sync_dir")]
-    pub sync_dir: String,
-    /// 是否开启自动同步
-    #[serde(default)]
-    pub sync_auto: bool,
-    /// 自动同步间隔（分钟）：每个周期拉取远端增量并入本地
-    #[serde(default = "default_sync_interval")]
-    pub sync_interval_min: i64,
-    /// 全量快照上传间隔（分钟）：距上次全量上传超过该间隔才把本地完整记录覆盖上传
-    #[serde(default = "default_snapshot_interval")]
-    pub sync_snapshot_interval_min: i64,
-    /// 上次成功并入远端的 Unix 毫秒时间戳
-    #[serde(default)]
-    pub sync_last_at: i64,
-    /// 上次全量快照上传的 Unix 毫秒时间戳
-    #[serde(default)]
-    pub sync_last_push_at: i64,
 
-    /// 本机设备唯一标识（首次启动生成 uuid v4 并持久化），用于 MQTT client_id 与消息归属
+    /// 本机设备唯一标识（首次启动生成 uuid v4 并持久化），用于消息归属
     #[serde(default)]
     pub device_id: String,
     /// 本机设备名称（计算机名，启动时取 hostname 并持久化）
     #[serde(default)]
     pub device_name: String,
-    /// MQTT 跨端通知总开关
-    #[serde(default)]
-    pub mqtt_enabled: bool,
-    /// MQTT 协议：mqtt / mqtts / wss
-    #[serde(default = "default_mqtt_protocol")]
-    pub mqtt_protocol: String,
-    /// MQTT 服务器主机名
-    #[serde(default = "default_mqtt_server")]
-    pub mqtt_server: String,
-    /// MQTT 端口（1883 / 8883 / 443）
-    #[serde(default = "default_mqtt_port")]
-    pub mqtt_port: i32,
-    /// MQTT 用户名（可选，空表示匿名）
-    #[serde(default)]
-    pub mqtt_username: String,
-    /// MQTT 密码（可选）
-    #[serde(default)]
-    pub mqtt_password: String,
-    /// 订阅/发布主题（空时首次启动按 device_id 生成默认主题）
-    #[serde(default)]
-    pub mqtt_topic: String,
-    /// 收到远程变更/条目时是否弹出系统通知
-    #[serde(default = "default_true")]
-    pub mqtt_notify: bool,
 
     /// 局域网互传服务总开关
     #[serde(default)]
@@ -434,15 +377,6 @@ pub struct Settings {
 
 fn default_true() -> bool {
     true
-}
-fn default_mqtt_protocol() -> String {
-    "mqtts".to_string()
-}
-fn default_mqtt_server() -> String {
-    "broker-cn.emqx.io".to_string()
-}
-fn default_mqtt_port() -> i32 {
-    8883
 }
 fn default_lan_port() -> i32 {
     12345
@@ -490,9 +424,6 @@ fn default_language() -> String {
 fn default_update_channel() -> String {
     "stable".to_string()
 }
-fn default_none() -> String {
-    "none".to_string()
-}
 fn default_quick_paste() -> String {
     "alt".to_string()
 }
@@ -510,17 +441,6 @@ fn default_tag_size() -> i32 {
     1
 }
 
-fn default_sync_dir() -> String {
-    "phraseperch".to_string()
-}
-
-fn default_sync_interval() -> i64 {
-    120
-}
-
-fn default_snapshot_interval() -> i64 {
-    720
-}
 fn default_sound_volume() -> f64 {
     0.12
 }
@@ -602,33 +522,14 @@ impl Default for Settings {
             hide_unselected_actions: false,
             keep_panel_open: false,
             background_image_opacity: default_bg_image_opacity(),
-            sync_enabled: false,
-            sync_provider: default_none(),
             encrypt_enabled: false,
             enc_enabled: false,
             enc_salt: String::new(),
             enc_verifier: String::new(),
             e2e_enabled: false,
             e2e_public_key: String::new(),
-            sync_webdav_url: String::new(),
-            sync_username: String::new(),
-            sync_password: String::new(),
-            sync_dir: default_sync_dir(),
-            sync_auto: false,
-            sync_interval_min: default_sync_interval(),
-            sync_snapshot_interval_min: default_snapshot_interval(),
-            sync_last_at: 0,
-            sync_last_push_at: 0,
             device_id: String::new(),
             device_name: String::new(),
-            mqtt_enabled: false,
-            mqtt_protocol: default_mqtt_protocol(),
-            mqtt_server: default_mqtt_server(),
-            mqtt_port: default_mqtt_port(),
-            mqtt_username: String::new(),
-            mqtt_password: String::new(),
-            mqtt_topic: String::new(),
-            mqtt_notify: default_true(),
             lan_enabled: false,
             lan_port: default_lan_port(),
             lan_save_dir: String::new(),

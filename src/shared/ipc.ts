@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { ClipboardEntry, Settings, UpdateStatus, ImportResult, StickerInfo, SyncReport, EncStatus, MqttStatus, LanStatus, LanMessage, DeviceInfo, InstalledApp, AutostartStatus, ClipboardHistoryStatus, ThemePack, TextFilePreview } from "./types";
+import type { ClipboardEntry, Settings, UpdateStatus, ImportResult, BackupResult, StickerInfo, EncStatus, LanStatus, LanMessage, DeviceInfo, InstalledApp, AutostartStatus, ClipboardHistoryStatus, ThemePack, TextFilePreview } from "./types";
 
 export interface ListParams {
   [key: string]: unknown;
@@ -151,6 +151,12 @@ export const api = {
   cleanupImageCache(): Promise<number> {
     return invoke("cleanup_image_cache");
   },
+  exportBackupToFile(path: string): Promise<void> {
+    return invoke("export_backup_to_file", { path });
+  },
+  importBackupFromFile(path: string): Promise<BackupResult> {
+    return invoke("import_backup_from_file", { path });
+  },
   saveEntryImage(id: number, target: string): Promise<void> {
     return invoke("save_entry_image", { id, target });
   },
@@ -178,9 +184,6 @@ export const api = {
   closeAllStickers(): Promise<void> {
     return invoke("close_all_stickers");
   },
-  syncNow(): Promise<SyncReport> {
-    return invoke("sync_now");
-  },
   encryptionStatus(): Promise<EncStatus> {
     return invoke("encryption_status");
   },
@@ -198,12 +201,6 @@ export const api = {
   },
   resetEncryption(): Promise<void> {
     return invoke("reset_encryption");
-  },
-  mqttStatus(): Promise<MqttStatus> {
-    return invoke("mqtt_status");
-  },
-  mqttReconnect(): Promise<void> {
-    return invoke("mqtt_reconnect");
   },
   lanStatus(): Promise<LanStatus> {
     return invoke("lan_status");

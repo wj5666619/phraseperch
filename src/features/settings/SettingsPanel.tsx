@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { X, ImagePlus, Trash2, Plus, ChevronRight } from "lucide-react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import type { Settings, AppCleanupPolicy, UpdateStatus, ImportResult, SyncReport, EncStatus, MqttStatus, LanStatus, LanMessage, DeviceInfo, InstalledApp, AutostartStatus, ClipboardHistoryStatus, ThemePack } from "../../shared/types";
+import type { Settings, AppCleanupPolicy, UpdateStatus, ImportResult, BackupResult, EncStatus, LanStatus, LanMessage, DeviceInfo, InstalledApp, AutostartStatus, ClipboardHistoryStatus, ThemePack } from "../../shared/types";
 import { api } from "../../shared/ipc";
 import { useT, useLang } from "../../shared/i18n";
 import { formatRelative } from "../../shared/format";
@@ -16,11 +16,7 @@ import {
   foregroundOn,
 } from "../../shared/utils/palette";
 import {
-  buildWebdavQr,
-  buildMqttQr,
   buildLanQr,
-  webdavQrReady,
-  mqttQrReady,
   lanQrReady,
   qrText,
 } from "../../shared/utils/configQr";
@@ -86,8 +82,6 @@ const SECTIONS: SectionMeta[] = [
   { key: "rules", titleKey: "settings.group.rules", group: "clipboard" },
   { key: "privacy", titleKey: "settings.group.privacy", group: "data" },
   { key: "openApp", titleKey: "settings.group.openApp", group: "clipboard" },
-  { key: "sync", titleKey: "settings.group.sync", group: "sync" },
-  { key: "mqtt", titleKey: "settings.group.mqtt", group: "sync" },
   { key: "lan", titleKey: "settings.group.lan", group: "sync" },
   { key: "security", titleKey: "settings.group.security", group: "data" },
   { key: "import", titleKey: "import.title", group: "data" },
@@ -301,6 +295,9 @@ export default function SettingsPanel({
   const [updateChecking, setUpdateChecking] = useState(false);
   const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState<ImportResult | null>(null);
+  const [backupDataBusy, setBackupDataBusy] = useState(false);
+  const [backupDataResult, setBackupDataResult] = useState<BackupResult | null>(null);
+  const [backupDataError, setBackupDataError] = useState("");
   const [importError, setImportError] = useState("");
   const [installedApps, setInstalledApps] = useState<InstalledApp[]>([]);
   const [backupBusy, setBackupBusy] = useState(false);
@@ -308,10 +305,6 @@ export default function SettingsPanel({
   const [backupError, setBackupError] = useState("");
   const [mergeBusy, setMergeBusy] = useState(false);
   const [mergeMsg, setMergeMsg] = useState("");
-  const [syncBusy, setSyncBusy] = useState(false);
-  const [syncReport, setSyncReport] = useState<SyncReport | null>(null);
-  const [syncError, setSyncError] = useState("");
-  const [mqttConnected, setMqttConnected] = useState(false);
   const [lanStatus, setLanStatus] = useState<LanStatus | null>(null);
   const [lanMsgList, setLanMsgList] = useState<LanMessage[]>([]);
   const [lanDevices, setLanDevices] = useState<DeviceInfo[]>([]);
@@ -339,7 +332,6 @@ export default function SettingsPanel({
     api.getSettings().then(setSettings);
     api.getUpdateStatus().then(setUpdateStatus);
     api.encryptionStatus().then(setEncStatus);
-    api.mqttStatus().then((s) => setMqttConnected(s.connected));
     api.lanStatus().then(setLanStatus);
     api.lanMessages().then(setLanMsgList);
     api.lanDevices().then(setLanDevices);
@@ -348,14 +340,10 @@ export default function SettingsPanel({
     api.adminStatus().then(setAutoStatus);
     api.clipboardHistory().then(setClipHistory);
     api.listThemes().then(setThemePacks);
-    const unlisten = listen<MqttStatus>("mqtt-status", (e) =>
-      setMqttConnected(e.payload.connected)
-    );
     const unlistenHotkey = listen<string[]>("hotkey-failed", (e) =>
       setFailedFields(new Set(e.payload))
     );
     return () => {
-      unlisten.then((fn) => fn());
       unlistenHotkey.then((fn) => fn());
     };
   }, []);
@@ -433,21 +421,6 @@ export default function SettingsPanel({
       setUpdateStatus(status);
     } finally {
       setUpdateChecking(false);
-    }
-  };
-
-  const doSync = async () => {
-    setSyncBusy(true);
-    setSyncError("");
-    try {
-      const report = await api.syncNow();
-      setSyncReport(report);
-      const s = await api.getSettings();
-      setSettings(s);
-    } catch (e) {
-      setSyncError(String(e));
-    } finally {
-      setSyncBusy(false);
     }
   };
 
@@ -792,6 +765,44 @@ export default function SettingsPanel({
     }
   };
 
+  const doExportBackup = async () => {
+    const path = await save({
+      filters: [{ name: "JSON", extensions: ["json"] }],
+      defaultPath: "phraseperch-backup.json",
+    });
+    if (typeof path !== "string" || !path) return;
+    setBackupDataBusy(true);
+    setBackupDataError("");
+    setBackupDataResult(null);
+    try {
+      await api.exportBackupToFile(path);
+    } catch (e) {
+      setBackupDataError(String(e));
+    } finally {
+      setBackupDataBusy(false);
+    }
+  };
+
+  const doImportBackup = async () => {
+    const selected = await open({
+      filters: [{ name: "JSON", extensions: ["json"] }],
+      multiple: false,
+    });
+    if (typeof selected !== "string" || !selected) return;
+    setBackupDataBusy(true);
+    setBackupDataError("");
+    setBackupDataResult(null);
+    try {
+      const res = await api.importBackupFromFile(selected);
+      setBackupDataResult(res);
+      onChanged?.();
+    } catch (e) {
+      setBackupDataError(String(e));
+    } finally {
+      setBackupDataBusy(false);
+    }
+  };
+
   const labelOf = (field: HotkeyField) =>
     t(HOTKEY_FIELDS.find((f) => f.key === field)?.labelKey ?? "");
 
@@ -865,20 +876,6 @@ export default function SettingsPanel({
     );
   };
 
-  const webdavQr = buildWebdavQr({
-    url: settings.sync_webdav_url,
-    username: settings.sync_username,
-    password: settings.sync_password,
-    dir: settings.sync_dir,
-  });
-  const mqttQr = buildMqttQr({
-    server: settings.mqtt_server,
-    port: settings.mqtt_port,
-    protocol: settings.mqtt_protocol,
-    username: settings.mqtt_username,
-    password: settings.mqtt_password,
-    topic: settings.mqtt_topic,
-  });
   const lanQr = buildLanQr({
     host: lanStatus?.ip ?? "",
     port: lanStatus?.port ?? 0,
@@ -1682,199 +1679,6 @@ export default function SettingsPanel({
         })}
       </Group>
 
-      <Group title={t("settings.group.sync")} hidden={activeSection !== "sync"}>
-        <Row label={t("settings.syncAuto")} desc={t("settings.syncAuto.desc")}>
-          <button
-            className={`switch ${settings.sync_auto ? "on" : ""}`}
-            onClick={() => update("sync_auto", !settings.sync_auto)}
-          />
-        </Row>
-        <Row label={t("settings.syncUrl")} desc={t("settings.syncUrl.desc")}>
-          <input
-            className="ignore-list__input"
-            value={settings.sync_webdav_url}
-            placeholder="https://dav.example.com/remote.php/dav/files/name"
-            onChange={(e) => update("sync_webdav_url", e.target.value)}
-          />
-        </Row>
-        <Row label={t("settings.syncUser")}>
-          <input
-            className="ignore-list__input"
-            value={settings.sync_username}
-            onChange={(e) => update("sync_username", e.target.value)}
-          />
-        </Row>
-        <Row label={t("settings.syncPass")}>
-          <input
-            type="password"
-            className="ignore-list__input"
-            value={settings.sync_password}
-            onChange={(e) => update("sync_password", e.target.value)}
-          />
-        </Row>
-        <Row label={t("settings.syncDir")}>
-          <input
-            className="ignore-list__input"
-            value={settings.sync_dir}
-            onChange={(e) => update("sync_dir", e.target.value)}
-          />
-        </Row>
-        <Row label={t("settings.syncInterval")} desc={t("settings.syncInterval.desc")}>
-          <input
-            type="number"
-            min={1}
-            step={1}
-            className="number-input"
-            value={settings.sync_interval_min}
-            onChange={(e) =>
-              update(
-                "sync_interval_min",
-                Math.max(1, Math.floor(Number(e.target.value) || 120))
-              )
-            }
-          />
-        </Row>
-        <Row
-          label={t("settings.snapshotInterval")}
-          desc={t("settings.snapshotInterval.desc")}
-        >
-          <input
-            type="number"
-            min={5}
-            max={1440}
-            step={5}
-            className="number-input"
-            value={settings.sync_snapshot_interval_min}
-            onChange={(e) =>
-              update(
-                "sync_snapshot_interval_min",
-                Math.min(
-                  1440,
-                  Math.max(5, Math.floor(Number(e.target.value) || 720))
-                )
-              )
-            }
-          />
-        </Row>
-        <Row
-          label={t("settings.syncLast")}
-          desc={
-            syncReport
-              ? `${t("settings.syncUploaded")}: ${syncReport.uploaded} · ${t("settings.syncImported")}: ${syncReport.imported} · ${t("settings.syncImages")}: ${syncReport.images}`
-              : undefined
-          }
-        >
-          <span className="settings-value">
-            {settings.sync_last_at ? formatRelative(settings.sync_last_at, lang) : "—"}
-          </span>
-        </Row>
-        <Row label={t("settings.syncNow")}>
-          <button className="btn" disabled={syncBusy} onClick={doSync}>
-            {syncBusy ? t("settings.syncing") : t("settings.syncNow")}
-          </button>
-        </Row>
-        <Row label="">
-          <ConfigQrBlock
-            value={qrText(webdavQr)}
-            ready={webdavQrReady(webdavQr)}
-            title={t("settings.qr.webdavTitle")}
-            hint={t("settings.qr.webdavHint")}
-            emptyHint={t("settings.qr.webdavEmpty")}
-            revealLabel={t("settings.qr.reveal")}
-            revealHint={t("settings.qr.revealHint")}
-          />
-        </Row>
-        {syncError && <div className="hotkey-error">{syncError}</div>}
-      </Group>
-
-      <Group title={t("settings.group.mqtt")} hidden={activeSection !== "mqtt"}>
-        <Row label={t("settings.mqttEnabled")} desc={t("settings.mqttEnabled.desc")}>
-          <button
-            className={`switch ${settings.mqtt_enabled ? "on" : ""}`}
-            onClick={() => update("mqtt_enabled", !settings.mqtt_enabled)}
-          />
-        </Row>
-        <Row label={t("settings.mqttStatus")}>
-          <span className={`settings-value ${mqttConnected ? "mqtt-on" : "mqtt-off"}`}>
-            {mqttConnected ? t("settings.mqttConnected") : t("settings.mqttDisconnected")}
-          </span>
-        </Row>
-        <Row label={t("settings.mqttProtocol")} desc={t("settings.mqttProtocol.desc")}>
-          <select
-            value={settings.mqtt_protocol}
-            onChange={(e) => update("mqtt_protocol", e.target.value)}
-          >
-            <option value="mqtts">mqtts://</option>
-            <option value="mqtt">mqtt://</option>
-            <option value="wss">wss://</option>
-          </select>
-        </Row>
-        <Row label={t("settings.mqttServer")}>
-          <input
-            className="ignore-list__input"
-            value={settings.mqtt_server}
-            placeholder="broker-cn.emqx.io"
-            onChange={(e) => update("mqtt_server", e.target.value)}
-          />
-        </Row>
-        <Row label={t("settings.mqttPort")}>
-          <input
-            type="number"
-            min={1}
-            max={65535}
-            className="number-input"
-            value={settings.mqtt_port}
-            onChange={(e) =>
-              update(
-                "mqtt_port",
-                Math.min(65535, Math.max(1, Math.floor(Number(e.target.value) || 8883)))
-              )
-            }
-          />
-        </Row>
-        <Row label={t("settings.mqttUser")}>
-          <input
-            className="ignore-list__input"
-            value={settings.mqtt_username}
-            placeholder={t("settings.mqttUserOptional")}
-            onChange={(e) => update("mqtt_username", e.target.value)}
-          />
-        </Row>
-        <Row label={t("settings.mqttPass")}>
-          <input
-            type="password"
-            className="ignore-list__input"
-            value={settings.mqtt_password}
-            onChange={(e) => update("mqtt_password", e.target.value)}
-          />
-        </Row>
-        <Row label={t("settings.mqttTopic")} desc={t("settings.mqttTopic.desc")}>
-          <input
-            className="ignore-list__input"
-            value={settings.mqtt_topic}
-            placeholder="phraseperch/xxxxxxxx"
-            onChange={(e) => update("mqtt_topic", e.target.value)}
-          />
-        </Row>
-        <Row label={t("settings.mqttNotify")} desc={t("settings.mqttNotify.desc")}>
-          <button
-            className={`switch ${settings.mqtt_notify ? "on" : ""}`}
-            onClick={() => update("mqtt_notify", !settings.mqtt_notify)}
-          />
-        </Row>
-        <Row label="">
-          <ConfigQrBlock
-            value={qrText(mqttQr)}
-            ready={mqttQrReady(mqttQr)}
-            title={t("settings.qr.mqttTitle")}
-            hint={t("settings.qr.mqttHint")}
-            emptyHint={t("settings.qr.mqttEmpty")}
-            revealLabel={t("settings.qr.reveal")}
-            revealHint={t("settings.qr.revealHint")}
-          />
-        </Row>
-      </Group>
-
       <Group title={t("settings.group.lan")} hidden={activeSection !== "lan"}>
         <Row label={t("settings.lanEnabled")} desc={t("settings.lanEnabled.desc")}>
           <button
@@ -1883,7 +1687,7 @@ export default function SettingsPanel({
           />
         </Row>
         <Row label={t("settings.lanStatus")}>
-          <span className={`settings-value ${lanStatus?.enabled ? "mqtt-on" : "mqtt-off"}`}>
+          <span className={`settings-value ${lanStatus?.enabled ? "lan-on" : "lan-off"}`}>
             {lanStatus?.enabled
               ? `${lanStatus.ip || "—"} :${lanStatus.port} · ${t("settings.lanOnline")} ${lanStatus.online}`
               : t("settings.lanOff")}
@@ -2249,6 +2053,38 @@ export default function SettingsPanel({
             {t("backup.fromFile")}
           </button>
         </Row>
+        <Row label={t("backup.dataBackup")} desc={t("backup.dataBackup.desc")}>
+          <div className="override-actions">
+            <button className="btn" disabled={backupDataBusy} onClick={doExportBackup}>
+              {t("backup.dataExport")}
+            </button>
+            <button className="btn" disabled={backupDataBusy} onClick={doImportBackup}>
+              {t("backup.dataImport")}
+            </button>
+          </div>
+        </Row>
+        {backupDataResult && (
+          <div className="import-report">
+            <div className="import-report__stats">
+              <span className="import-stat import-stat--ok">
+                {t("backup.dataImported").replace("{n}", String(backupDataResult.imported))}
+              </span>
+              <span className="import-stat">
+                {t("backup.dataDup").replace("{n}", String(backupDataResult.skippedDup))}
+              </span>
+              {backupDataResult.skippedFailed > 0 && (
+                <span className="import-stat import-stat--fail">
+                  {t("backup.dataFailed").replace("{n}", String(backupDataResult.skippedFailed))}
+                </span>
+              )}
+            </div>
+          </div>
+        )}
+        {backupDataError && (
+          <div className="hotkey-error">
+            {t("backup.dataFailedMsg").replace("{e}", backupDataError)}
+          </div>
+        )}
         <Row label={t("backup.openDataDir")} desc={t("backup.openDataDir.desc")}>
           <button className="btn" onClick={doOpenDataFolder}>
             {t("backup.openDataDirBtn")}
