@@ -7,7 +7,7 @@ use rusqlite::Connection;
 use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::{Arc, MutexGuard};
-use tauri::{Manager, State};
+use tauri::{Emitter, Manager, State};
 use tauri_plugin_updater::UpdaterExt;
 
 type AppStateState<'a> = State<'a, Arc<AppState>>;
@@ -294,22 +294,25 @@ fn remove_one(state: &Arc<AppState>, id: i64) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn delete_entry(state: AppStateState, id: i64) -> Result<(), String> {
-    remove_one(state.inner(), id)
+pub fn delete_entry(app: tauri::AppHandle, state: AppStateState, id: i64) -> Result<(), String> {
+    remove_one(state.inner(), id)?;
+    let _ = app.emit("entry-removed", id);
+    Ok(())
 }
 
 #[tauri::command]
-pub fn delete_entries(state: AppStateState, ids: Vec<i64>) -> Result<usize, String> {
+pub fn delete_entries(app: tauri::AppHandle, state: AppStateState, ids: Vec<i64>) -> Result<usize, String> {
     let mut removed = 0usize;
     for id in ids {
         remove_one(state.inner(), id)?;
+        let _ = app.emit("entry-removed", id);
         removed += 1;
     }
     Ok(removed)
 }
 
 #[tauri::command]
-pub fn clear_history(state: AppStateState, keep_pinned: Option<bool>) -> Result<(), String> {
+pub fn clear_history(app: tauri::AppHandle, state: AppStateState, keep_pinned: Option<bool>) -> Result<(), String> {
     let keep_pinned = keep_pinned.unwrap_or(true);
     // 先收集待删图片与 files/ 回补副本，避免批量清理后文件残留
     let images = {
@@ -378,6 +381,7 @@ pub fn clear_history(state: AppStateState, keep_pinned: Option<bool>) -> Result<
     }
     // 贴纸几何为临时缓存，随历史清空一并删除
     crate::sticker::clear_geometries(&state.data_dir);
+    let _ = app.emit("history-cleared", ());
     Ok(())
 }
 

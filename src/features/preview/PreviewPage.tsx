@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { X, Pin, PinOff, Copy, Check, ClipboardPaste } from "lucide-react";
@@ -16,6 +17,7 @@ function PreviewInner() {
   const [lang, setLang] = useState<Lang>("zh");
   const [alwaysOnTop, setAlwaysOnTop] = useState(true);
   const [copiedId, setCopiedId] = useState<number | null>(null);
+  const activeRef = useRef(true);
 
   const reload = useCallback(async () => {
     try {
@@ -26,10 +28,51 @@ function PreviewInner() {
     }
   }, []);
 
+  // 条目增删改事件增量同步，避免常驻小窗高频全量轮询。
+  useEffect(() => {
+    let unAdded: (() => void) | undefined;
+    let unUpdated: (() => void) | undefined;
+    let unRemoved: (() => void) | undefined;
+    let unCleared: (() => void) | undefined;
+    listen<ClipboardEntry>("entry-added", (e) =>
+      setEntries((prev) =>
+        prev.some((p) => p.id === e.payload.id)
+          ? prev
+          : [e.payload, ...prev].slice(0, PREVIEW_LIMIT)
+      )
+    ).then((u) => (unAdded = u));
+    listen<ClipboardEntry>("entry-updated", (e) =>
+      setEntries((prev) => prev.map((p) => (p.id === e.payload.id ? e.payload : p)))
+    ).then((u) => (unUpdated = u));
+    listen<number>("entry-removed", (e) =>
+      setEntries((prev) => prev.filter((p) => p.id !== e.payload))
+    ).then((u) => (unRemoved = u));
+    listen("history-cleared", () => setEntries([])).then((u) => (unCleared = u));
+    return () => {
+      unAdded?.();
+      unUpdated?.();
+      unRemoved?.();
+      unCleared?.();
+    };
+  }, []);
+
+  // 窗口焦点跟踪：失焦暂停轮询，聚焦时立即拉取一次，减少后台 IPC 与内存占用。
+  useEffect(() => {
+    const un = win.onFocusChanged((focused) => {
+      activeRef.current = focused.payload;
+      if (focused.payload) void reload();
+    });
+    return () => {
+      void un;
+    };
+  }, [win, reload]);
+
   useEffect(() => {
     api.getSettings().then((s) => setLang(normalizeLang(s.language)));
     void reload();
-    const timer = window.setInterval(reload, 2000);
+    const timer = window.setInterval(() => {
+      if (activeRef.current) void reload();
+    }, 5000);
     return () => window.clearInterval(timer);
   }, [reload]);
 

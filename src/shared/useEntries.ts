@@ -21,6 +21,8 @@ export function useEntries() {
     reload();
     let unlisten: (() => void) | undefined;
     let unlistenUpdated: (() => void) | undefined;
+    let unlistenRemoved: (() => void) | undefined;
+    let unlistenCleared: (() => void) | undefined;
     listen<ClipboardEntry>("entry-added", (e) => {
       setEntries((prev) => {
         // 同一条事件重复投递时按 id 兜底去重，避免列表重复堆积
@@ -41,9 +43,19 @@ export function useEntries() {
     }).then((u) => {
       unlistenUpdated = u;
     });
+    listen<number>("entry-removed", (e) => {
+      setEntries((prev) => prev.filter((p) => p.id !== e.payload));
+    }).then((u) => {
+      unlistenRemoved = u;
+    });
+    listen("history-cleared", () => setEntries([])).then((u) => {
+      unlistenCleared = u;
+    });
     return () => {
       unlisten?.();
       unlistenUpdated?.();
+      unlistenRemoved?.();
+      unlistenCleared?.();
     };
   }, [reload]);
 
