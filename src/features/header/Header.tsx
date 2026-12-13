@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   Search,
   Settings,
@@ -98,12 +99,16 @@ export default function Header({
       setPinned(!next);
     }
   };
+
+  const toggleMaximize = () => {
+    getCurrentWindow().toggleMaximize().catch(() => {});
+  };
   return (
     <header className="app-header">
-      <div className="app-header__row">
-        <div className="brand" data-tauri-drag-region>
-          <span className="brand__mark">纳</span>
-          <div className="brand__text">
+      <div className="app-header__row" data-tauri-drag-region>
+        <div className="brand" data-tauri-drag-region onDoubleClick={toggleMaximize}>
+          <span className="brand__mark" data-tauri-drag-region>纳</span>
+          <div className="brand__text" data-tauri-drag-region>
             <strong>{t("app.name")}</strong>
             <span>{t("app.subtitle")}</span>
           </div>

@@ -101,6 +101,8 @@ pub fn run() {
             // 窗口毛玻璃（Mica）
             if let Some(window) = app.get_webview_window("main") {
                 let _ = apply_mica(&window, None);
+                // 无边框样式下显式保留可调整大小，确保边缘/四角可自由拖拽缩放
+                let _ = window.set_resizable(true);
             }
 
             // 后台启动：默认隐藏主窗口，由托盘图标或全局热键唤起

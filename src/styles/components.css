@@ -45,6 +45,7 @@
 .app-header__row {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 12px;
 }
 .app-header__row--sub {
@@ -84,7 +85,8 @@
   letter-spacing: 0.04em;
 }
 .search-box {
-  flex: 1;
+  flex: 1 1 auto;
+  min-width: 140px;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -104,6 +106,7 @@
 }
 .app-header__actions {
   display: flex;
+  flex: none;
   gap: 4px;
 }
 
@@ -188,6 +191,7 @@
 }
 .entry-card__head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   margin-bottom: 6px;
@@ -1102,6 +1106,7 @@
 /* ===== 头部时间/来源筛选 ===== */
 .header-filters {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: center;
   margin-left: auto;
