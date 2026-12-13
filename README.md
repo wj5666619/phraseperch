@@ -4,6 +4,7 @@
 
 ![Build](https://github.com/wj5666619/phraseperch/actions/workflows/build.yml/badge.svg)
 ![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)
+[![Website](https://img.shields.io/badge/Website-在线预览-5b8cff)](https://wj5666619.github.io/phraseperch/)
 
 > 收集每一段复制，收纳字句与片段。
 
