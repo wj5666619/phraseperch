@@ -410,10 +410,12 @@ export default function SettingsPanel({
   const update = <K extends keyof Settings>(key: K, value: Settings[K]) => {
     const next = { ...settings, [key]: value };
     setSettings(next);
-    api.saveSettings(next);
     if (APPEARANCE_KEYS.includes(key as string)) {
       applyTheme(next);
     }
+    api
+      .saveSettings(next)
+      .finally(() => onChanged?.());
   };
 
   const conflictWith = (field: HotkeyField, accel: string) =>

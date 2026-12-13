@@ -119,6 +119,7 @@ function MainApp() {
   const [queue, setQueue] = useState<ClipboardEntry[]>([]);
   const [detailWidth, setDetailWidth] = useState(320);
   const [settings, setSettings] = useState<Settings | null>(null);
+  const settingsRef = useRef<Settings | null>(null);
   const t = useT();
   const [docked, setDocked] = useState(false);
   const dockTimer = useRef<number | null>(null);
@@ -148,10 +149,23 @@ function MainApp() {
   useEffect(() => {
     api.getSettings().then((s) => {
       setSettings(s);
+      settingsRef.current = s;
       setTagOverrides(s.tag_colors);
       applyAppearance(s);
     });
   }, []);
+
+  // 设置面板改动后回刷顶层 settings，保证提示音、边缘停靠、跟随鼠标等即时生效。
+  const refreshSettings = async () => {
+    try {
+      const s = await api.getSettings();
+      setSettings(s);
+      settingsRef.current = s;
+      setTagOverrides(s.tag_colors);
+    } catch {
+      /* 设置不可用时保持现状 */
+    }
+  };
 
   // 队列：启动拉取 + 监听后端热键触发后的队列变更
   useEffect(() => {
@@ -310,6 +324,24 @@ function MainApp() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [edgeDocking, followMouseEnabled]);
+
+  // 每次窗口聚焦唤起时，按最新设置重新定位：跟随鼠标则定位到光标下方，否则居中。
+  useEffect(() => {
+    const unlisten = win.onFocusChanged((focused) => {
+      if (!focused) return;
+      const s = settingsRef.current;
+      if (!s || s.edge_docking) return;
+      if (s.follow_mouse) {
+        void followMouse();
+      } else {
+        void undockToCenter();
+      }
+    });
+    return () => {
+      void unlisten;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleDockEnter = () => {
     if (dockTimer.current) {
@@ -1014,7 +1046,10 @@ function MainApp() {
         entries={entries}
         activeTag={activeTag}
         onSelectTag={handleSelectTag}
-        onChanged={reload}
+        onChanged={() => {
+          reload();
+          void refreshSettings();
+        }}
         onClose={() => setDrawer(null)}
       />
 
