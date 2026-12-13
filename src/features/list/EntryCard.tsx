@@ -19,7 +19,14 @@ import { formatRelative, TYPE_META } from "../../shared/format";
 import { tagStyle } from "../../shared/tagColor";
 import { hasSensitiveTag } from "../../shared/sensitive";
 import { convertFileSrc } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { api } from "../../shared/ipc";
 import { getVideoThumb } from "../../shared/videoThumb";
+import {
+  setupDragDataTransfer,
+  nativeDragPayload,
+  createDragGhostBadge,
+} from "../../shared/dragDrop";
 import { useT, useLang } from "../../shared/i18n";
 
 const I18N_TYPE_KEYS: Record<string, string> = {
@@ -57,6 +64,7 @@ interface Props {
   showSourceIcon: boolean;
   actionsSelectedOnly: boolean;
   myDeviceId?: string;
+  keepPanelOpen: boolean;
   onSelect: (entry: ClipboardEntry) => void;
   onToggleSelect: (id: number) => void;
   onTogglePin: (id: number) => void;
@@ -82,6 +90,7 @@ export default function EntryCard({
   showSourceIcon,
   actionsSelectedOnly,
   myDeviceId,
+  keepPanelOpen,
   onSelect,
   onToggleSelect,
   onTogglePin,
@@ -148,11 +157,48 @@ export default function EntryCard({
       onClick={() => onSelect(entry)}
       onContextMenu={(e) => onContextMenuEntry(e, entry)}
       onDragStart={(e) => {
-        e.dataTransfer.effectAllowed = "copy";
-        e.dataTransfer.setData("text/plain", entry.content);
-        if (entry.html_content) {
-          e.dataTransfer.setData("text/html", entry.html_content);
+        const payload = nativeDragPayload(entry, filePaths);
+        if (payload) {
+          // 中止 WebView2 自带拖拽，改由后端起系统 OLE 拖拽源。
+          e.preventDefault();
+          const scale = window.devicePixelRatio || 1;
+          let badge: HTMLCanvasElement;
+          try {
+            badge = createDragGhostBadge(entry, filePaths, "", scale);
+          } catch {
+            badge = createDragGhostBadge(entry, filePaths, "", 1);
+          }
+          const request = {
+            files: payload.files,
+            text: payload.text,
+            html: payload.html,
+            url: payload.url,
+            preview: badge.toDataURL("image/png").split(",")[1] ?? "",
+            previewWidth: parseFloat(badge.style.width),
+            previewHeight: parseFloat(badge.style.height),
+            grabX: 24,
+            grabY: 20,
+            scale,
+          };
+          void (async () => {
+            const unlisten = await listen<{ accepted: boolean; inside: boolean }>(
+              "native-drag-ended",
+              (event) => {
+                unlisten();
+                const { accepted, inside } = event.payload;
+                if (accepted && !inside && !keepPanelOpen) void api.hideMainWindow();
+              }
+            );
+            try {
+              await api.startNativeDrag(request);
+            } catch (err) {
+              unlisten();
+              console.error(err);
+            }
+          })();
+          return;
         }
+        setupDragDataTransfer(e.dataTransfer, entry, filePaths);
         e.dataTransfer.setData("application/x-phraseperch-id", String(entry.id));
       }}
     >

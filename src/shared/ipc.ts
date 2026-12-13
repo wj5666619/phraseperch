@@ -268,4 +268,20 @@ export const api = {
   getVideoThumbnail(path: string): Promise<string> {
     return invoke("get_video_thumbnail", { path });
   },
+  startNativeDrag(request: NativeDragRequest): Promise<void> {
+    return invoke("start_native_drag", { request });
+  },
 };
+
+export interface NativeDragRequest {
+  files: string[];
+  text: string | null;
+  html: string | null;
+  url: string | null;
+  preview: string;
+  previewWidth: number;
+  previewHeight: number;
+  grabX: number;
+  grabY: number;
+  scale: number;
+}

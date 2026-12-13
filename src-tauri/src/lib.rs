@@ -27,6 +27,7 @@ mod sticker;
 mod themes;
 mod tray;
 mod video_thumb;
+mod native_drag;
 mod win_clipboard;
 
 use crate::state::AppState;
@@ -222,6 +223,7 @@ pub fn run() {
             preview::open_preview,
             preview::close_preview,
             video_thumb::get_video_thumbnail,
+            native_drag::start_native_drag,
             admin::admin_status,
             admin::restart_as_admin_command,
             admin::elevated_autostart_set,

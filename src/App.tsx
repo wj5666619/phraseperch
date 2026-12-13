@@ -970,6 +970,7 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
                       showSourceIcon={settings?.show_source_app_icon ?? true}
                       actionsSelectedOnly={settings?.hide_unselected_actions ?? false}
                       myDeviceId={settings?.device_id}
+                      keepPanelOpen={settings?.keep_panel_open ?? false}
                       onSelect={handleSelect}
                       onTogglePin={togglePin}
                       onToggleFavorite={toggleFavorite}
