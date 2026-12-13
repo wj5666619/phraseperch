@@ -231,6 +231,7 @@ pub fn run() {
             clipboard::clipboard_history_command,
             clipboard::set_clipboard_history_command,
             clipboard::restart_explorer_command,
+            commands::play_beep,
             themes::list_themes,
             themes::install_theme,
             themes::uninstall_theme,

@@ -36,7 +36,7 @@ import { api } from "./shared/ipc";
 import { inDateRange, dateRangeBounds } from "./shared/format";
 import type { ListParams } from "./shared/ipc";
 import { setTagOverrides } from "./shared/tagColor";
-import { playTick } from "./shared/sound";
+import { playTick, bindAudioWarmup } from "./shared/sound";
 import { accentVars } from "./shared/utils/palette";
 import ContextMenu, { type MenuItem } from "./shared/components/ContextMenu";
 import ConfirmDialog from "./shared/components/ConfirmDialog";
@@ -151,6 +151,10 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
 
   // 双击边缘恢复默认详情栏宽度（主列表随之回到默认占比）
   const DEFAULT_DETAIL_WIDTH = 320;
+
+  useEffect(() => {
+    bindAudioWarmup();
+  }, []);
 
   useEffect(() => {
     api.getSettings().then((s) => {

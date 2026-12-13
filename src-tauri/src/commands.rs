@@ -1553,3 +1553,21 @@ pub async fn get_update_status(
         note,
     })
 }
+
+// 系统蜂鸣兜底：WebView2 内 WebAudio 被自动播放策略挂起或不可用时，
+// 由后端走 user32 MessageBeep 给出一次短促系统提示音。
+#[cfg(windows)]
+#[link(name = "user32")]
+extern "system" {
+    fn MessageBeep(u_type: u32) -> i32;
+}
+
+#[tauri::command]
+pub fn play_beep() -> Result<(), String> {
+    #[cfg(windows)]
+    unsafe {
+        // MB_OK：普通提示音；返回值不影响流程，失败静默。
+        MessageBeep(0);
+    }
+    Ok(())
+}

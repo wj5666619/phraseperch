@@ -100,6 +100,10 @@ export const api = {
   copyText(text: string): Promise<void> {
     return invoke("copy_text", { text });
   },
+  /// 后端系统蜂鸣兜底：WebAudio 不可用 / 挂起时由 Rust 走 MessageBeep。
+  playBeep(): Promise<void> {
+    return invoke("play_beep");
+  },
   hideMainWindow(): Promise<void> {
     return invoke("hide_main_window");
   },
