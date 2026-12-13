@@ -79,7 +79,7 @@ const RESIZE_HANDLES: { dir: ResizeDir; cls: string }[] = [
   { dir: "SouthEast", cls: "rs-se" },
 ];
 
-function MainApp() {
+function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
   const {
     entries,
     loading,
@@ -154,6 +154,7 @@ function MainApp() {
       settingsRef.current = s;
       setTagOverrides(s.tag_colors);
       applyAppearance(s);
+      onLangChange?.(normalizeLang(s.language));
     });
   }, []);
 
@@ -164,6 +165,7 @@ function MainApp() {
       setSettings(s);
       settingsRef.current = s;
       setTagOverrides(s.tag_colors);
+      onLangChange?.(normalizeLang(s.language));
     } catch {
       /* 设置不可用时保持现状 */
     }
@@ -1105,7 +1107,7 @@ export default function App() {
   }, []);
   return (
     <I18nProvider lang={lang}>
-      <MainApp />
+      <MainApp onLangChange={setLang} />
     </I18nProvider>
   );
 }

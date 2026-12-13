@@ -3194,7 +3194,7 @@ dependencies = [
 
 [[package]]
 name = "phraseperch"
-version = "0.1.22"
+version = "0.1.23"
 dependencies = [
  "aes-gcm",
  "arboard",
