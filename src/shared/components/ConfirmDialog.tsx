@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { AlertTriangle } from "lucide-react";
 import { useT } from "../../shared/i18n";
 
@@ -21,6 +22,22 @@ export default function ConfirmDialog({
   onCancel,
 }: ConfirmDialogProps) {
   const tr = useT();
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onCancel();
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        onConfirm();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onCancel, onConfirm]);
+
   if (!open) return null;
   return (
     <div className="modal-overlay" onClick={onCancel}>

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { X, Pin, PinOff, Copy, ClipboardPaste } from "lucide-react";
+import { X, Pin, PinOff, Copy, Check, ClipboardPaste } from "lucide-react";
 import { api } from "../../shared/ipc";
 import type { ClipboardEntry } from "../../shared/types";
 import { I18nProvider, normalizeLang, useT, type Lang } from "../../shared/i18n";
@@ -123,7 +123,7 @@ function PreviewInner() {
                   void copy(entry);
                 }}
               >
-                {copiedId === entry.id ? <Copy size={13} /> : <Copy size={13} />}
+                {copiedId === entry.id ? <Check size={13} /> : <Copy size={13} />}
               </button>
               <button
                 type="button"

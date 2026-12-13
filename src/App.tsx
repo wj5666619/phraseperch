@@ -122,6 +122,7 @@ function MainApp() {
   const t = useT();
   const [docked, setDocked] = useState(false);
   const dockTimer = useRef<number | null>(null);
+  const toastTimer = useRef<number | null>(null);
   const listRef = useRef<VirtuosoHandle>(null);
 
   // 拖动详情栏分隔线调整宽度（260–480）；主列表宽度随剩余空间自适应
@@ -176,8 +177,7 @@ function MainApp() {
       unlistenSearch = u;
     });
     listen<string>("sync-error", (e) => {
-      setToast(e.payload);
-      setTimeout(() => setToast(""), 1500);
+      showToast(e.payload);
     }).then((u) => {
       unlistenSync = u;
     });
@@ -326,8 +326,9 @@ function MainApp() {
   };
 
   const showToast = (msg: string) => {
+    if (toastTimer.current) window.clearTimeout(toastTimer.current);
     setToast(msg);
-    setTimeout(() => setToast(""), 1500);
+    toastTimer.current = window.setTimeout(() => setToast(""), 1500);
   };
 
   const confirmAddEntry = async (text: string) => {
