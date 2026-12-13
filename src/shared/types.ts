@@ -141,7 +141,10 @@ export interface UpdateStatus {
   channel: string;
   autoCheck: boolean;
   configured: boolean;
+  /** 是否有新版本可用（兼容字段，优先看 status）。 */
   available: boolean;
+  /** 三态：有更新 / 已是最新 / 检查失败。 */
+  status: "available" | "up_to_date" | "failed";
   latestVersion: string;
   note: string;
 }

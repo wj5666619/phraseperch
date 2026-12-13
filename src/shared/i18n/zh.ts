@@ -335,6 +335,7 @@ export const zhDict: Record<string, string> = {
   "settings.updateStatus": "更新状态",
   "settings.updateAvailable": "发现新版本 {v}",
   "settings.updateLatest": "已是最新版本",
+  "settings.updateFailed": "检查更新失败",
   "settings.checkingUpdate": "正在检查…",
   "settings.updateChannel": "更新渠道",
   "settings.autoUpdateCheck": "启动时自动检查更新",

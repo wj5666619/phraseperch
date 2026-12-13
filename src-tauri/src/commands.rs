@@ -1500,7 +1500,10 @@ pub struct UpdateStatus {
     channel: String,
     auto_check: bool,
     configured: bool,
+    /// 兼容字段：是否有新版本可用。
     available: bool,
+    /// 三态：`available` 有更新 / `up_to_date` 已是最新 / `failed` 检查失败。
+    status: String,
     latest_version: String,
     note: String,
 }
@@ -1516,19 +1519,27 @@ pub async fn get_update_status(
     let mut available = false;
     let mut latest_version = current.clone();
     let mut note = String::new();
+    let mut status = "up_to_date".to_string();
 
     match app.updater() {
         Ok(updater) => match updater.check().await {
             Ok(Some(update)) => {
                 available = true;
+                status = "available".to_string();
                 latest_version = update.version.clone();
             }
             Ok(None) => {
                 // 已是最新版本
             }
-            Err(e) => note = e.to_string(),
+            Err(e) => {
+                status = "failed".to_string();
+                note = e.to_string();
+            }
         },
-        Err(e) => note = e.to_string(),
+        Err(e) => {
+            status = "failed".to_string();
+            note = e.to_string();
+        }
     }
 
     Ok(UpdateStatus {
@@ -1537,6 +1548,7 @@ pub async fn get_update_status(
         auto_check: settings.auto_update_check,
         configured,
         available,
+        status,
         latest_version,
         note,
     })

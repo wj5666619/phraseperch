@@ -580,6 +580,10 @@
   color: #3ecf8e;
   font-weight: 600;
 }
+.settings-value.is-error {
+  color: var(--danger, #e5484d);
+  font-weight: 600;
+}
 .settings-value.lan-on {
   color: #3ecf8e;
   font-weight: 600;

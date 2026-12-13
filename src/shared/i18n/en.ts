@@ -335,6 +335,7 @@ export const enDict: Record<string, string> = {
   "settings.updateStatus": "Update status",
   "settings.updateAvailable": "New version {v} available",
   "settings.updateLatest": "Up to date",
+  "settings.updateFailed": "Check failed",
   "settings.checkingUpdate": "Checking…",
   "settings.updateChannel": "Update channel",
   "settings.autoUpdateCheck": "Auto-check updates on launch",

@@ -2108,14 +2108,24 @@ export default function SettingsPanel({
           </span>
         </Row>
         <Row label={t("settings.updateStatus")}>
-          <span className={`settings-value ${updateStatus?.available ? "is-new" : ""}`}>
+          <span
+            className={`settings-value ${
+              updateStatus?.status === "available"
+                ? "is-new"
+                : updateStatus?.status === "failed"
+                  ? "is-error"
+                  : ""
+            }`}
+          >
             {updateChecking
               ? t("settings.checkingUpdate")
-              : updateStatus?.available
+              : updateStatus?.status === "available"
                 ? t("settings.updateAvailable").replace("{v}", updateStatus.latestVersion)
-                : updateStatus?.configured
-                  ? t("settings.updateLatest")
-                  : "—"}
+                : updateStatus?.status === "failed"
+                  ? t("settings.updateFailed")
+                  : updateStatus?.configured
+                    ? t("settings.updateLatest")
+                    : "—"}
           </span>
         </Row>
         <Row label={t("settings.updateChannel")}>
