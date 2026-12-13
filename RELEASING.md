@@ -34,7 +34,7 @@
 | `TAURI_SIGNING_PRIVATE_KEY` | 与 `tauri.conf.json` 公钥配对的私钥内容 |
 | `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | 私钥口令；未设口令可留空 |
 
-> 当前仓库尚未配置该私钥 Secret，因此历史 Release 没有 `.sig` 与 `latest.json`，自动更新签名校验暂未闭环。补齐 Secret 后，CI 下次发版即会随产物上传签名与清单。
+> 该私钥已作为仓库 Secret `TAURI_SIGNING_PRIVATE_KEY` 配置（无口令，`TAURI_SIGNING_PRIVATE_KEY_PASSWORD` 留空）；CI 打标签发版时自动生成 `.sig` 与 `latest.json`。本地手工补发签名时，用 `tauri signer sign --app-version <版本> --private-key <私钥>` 对安装包签名，再按上文结构生成 `latest.json` 并填入 `signature`。
 
 ### CI 产物
 
