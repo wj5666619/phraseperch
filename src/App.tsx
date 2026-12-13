@@ -47,6 +47,8 @@ import { I18nProvider, normalizeLang, useT, type Lang } from "./shared/i18n";
 const DOCK_WIDTH = 12;
 const NORMAL_W = 920;
 const NORMAL_H = 640;
+const MIN_W = 620;
+const MIN_H = 440;
 const RESIZE_GAP = 6;
 const RESUME_DELAY = 1200;
 
@@ -251,6 +253,8 @@ function MainApp() {
       const mh = mon.size.height / scale;
       const mx = mon.position.x / scale;
       const my = mon.position.y / scale;
+      // 放宽最小尺寸约束，否则窄条会被 minWidth 钳制回正常宽度
+      await win.setMinSize(new LogicalSize(DOCK_WIDTH, 120));
       await win.setSize(new LogicalSize(DOCK_WIDTH, mh));
       await win.setPosition(new LogicalPosition(mx + mw - DOCK_WIDTH, my));
       setDocked(true);
@@ -268,6 +272,7 @@ function MainApp() {
       const mh = mon.size.height / scale;
       const mx = mon.position.x / scale;
       const my = mon.position.y / scale;
+      await win.setMinSize(new LogicalSize(MIN_W, MIN_H));
       await win.setSize(new LogicalSize(NORMAL_W, NORMAL_H));
       await win.setPosition(
         new LogicalPosition(
@@ -303,6 +308,7 @@ function MainApp() {
         ty = above >= my ? above : my + mh - h - 5;
       }
       if (ty < my + 5) ty = my + 5;
+      await win.setMinSize(new LogicalSize(MIN_W, MIN_H));
       await win.setSize(new LogicalSize(w, h));
       await win.setPosition(new LogicalPosition(tx, ty));
       setDocked(false);
