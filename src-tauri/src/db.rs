@@ -350,6 +350,52 @@ pub fn prune_files_orphans(conn: &Connection, files_root: &PathBuf) -> Result<()
     Ok(())
 }
 
+/// 清扫 images/ 与 thumbs/ 下不被任何条目引用的孤儿缓存文件；返回 (条目数, 已删文件数)。
+pub fn prune_image_cache(conn: &Connection, data_dir: &PathBuf) -> Result<(usize, usize)> {
+    let all = list_entries(
+        conn,
+        None,
+        None,
+        None,
+        false,
+        None,
+        None,
+        None,
+        true,
+        100_000,
+        0,
+    )?;
+    let mut referenced: HashSet<String> = HashSet::new();
+    for e in &all {
+        for raw in e.content.lines() {
+            let p = raw.trim();
+            if !p.is_empty() {
+                referenced.insert(p.to_string());
+            }
+        }
+        if let Some(t) = &e.thumbnail {
+            referenced.insert(t.clone());
+        }
+    }
+
+    let mut removed = 0usize;
+    for sub in ["thumbs", "images"] {
+        let root = data_dir.join(sub);
+        let Ok(entries) = std::fs::read_dir(&root) else {
+            continue;
+        };
+        for f in entries.flatten() {
+            let fp = f.path();
+            let fp_s = fp.to_string_lossy().into_owned();
+            if !referenced.contains(&fp_s) {
+                let _ = std::fs::remove_file(&fp);
+                removed += 1;
+            }
+        }
+    }
+    Ok((all.len(), removed))
+}
+
 pub fn clear_history(conn: &Connection, keep_pinned: bool) -> Result<()> {
     if keep_pinned {
         conn.execute("DELETE FROM entries WHERE is_pinned = 0", [])?;

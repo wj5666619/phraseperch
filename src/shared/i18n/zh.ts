@@ -495,6 +495,17 @@ export const zhDict: Record<string, string> = {
   "backup.copied": "配置已复制到剪贴板",
   "backup.imported": "配置已导入",
   "backup.failed": "操作失败：{e}",
+  "backup.openDataDir": "数据目录",
+  "backup.openDataDir.desc": "在资源管理器中打开本机数据存放目录",
+  "backup.openDataDirBtn": "打开目录",
+  "backup.cleanCache": "清理图片缓存",
+  "backup.cleanCache.desc": "删除不再被任何条目引用的孤儿图片与缩略图",
+  "backup.cleanCacheBtn": "立即清理",
+  "backup.cacheCleaned": "已清理 {n} 个缓存文件",
+  "backup.resetSettings": "恢复默认设置",
+  "backup.resetSettings.desc": "将外观、行为与同步等设置还原为出厂默认（保留设备标识与加密配置）",
+  "backup.resetSettingsBtn": "恢复默认",
+  "backup.resetSettings.confirmMsg": "确定要把所有设置恢复为默认值吗？此操作不删除历史记录。",
 
   // ===== 贴图钉桌面 =====
   "sticker.close": "关闭",

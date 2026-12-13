@@ -4,6 +4,7 @@ use crate::state::AppState;
 use crate::crypto;
 use arboard::Clipboard;
 use rusqlite::Connection;
+use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::{Arc, MutexGuard};
 use tauri::{Manager, State};
@@ -922,6 +923,110 @@ pub fn import_settings_from_file(
 ) -> Result<Settings, String> {
     let raw = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
     import_settings(app, state, raw)
+}
+
+// ── A1 外部纯文本文件预览 ──
+
+/// 可安全读取为只读预览的文本扩展名白名单。
+const TEXT_PREVIEW_EXTS: [&str; 13] = [
+    "txt", "md", "markdown", "json", "log", "csv", "ini", "conf", "yml", "yaml", "xml",
+    "toml", "env",
+];
+/// 单次读取的字节上限，避免大文件撑爆内存。
+const TEXT_PREVIEW_MAX_BYTES: u64 = 512 * 1024;
+/// 预览展示的字符上限，超出截断。
+const TEXT_PREVIEW_MAX_CHARS: usize = 20_000;
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TextFilePreview {
+    pub name: String,
+    pub content: String,
+    pub truncated: bool,
+    pub size: i64,
+}
+
+/// 读取外部纯文本文件前若干内容用于预览；非文本/非 UTF-8 给出明确错误。
+#[tauri::command]
+pub fn read_text_file_preview(path: String) -> Result<TextFilePreview, String> {
+    use std::io::Read;
+
+    let p = PathBuf::from(&path);
+    let meta = std::fs::metadata(&p).map_err(|e| format!("文件不可读：{e}"))?;
+    if !meta.is_file() {
+        return Err("所选路径不是文件".to_string());
+    }
+    let ext = p
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_lowercase();
+    if !TEXT_PREVIEW_EXTS.contains(&ext.as_str()) {
+        return Err("该文件类型不支持文本预览".to_string());
+    }
+
+    let size = meta.len() as i64;
+    let take_len = std::cmp::min(meta.len(), TEXT_PREVIEW_MAX_BYTES);
+    let mut reader = std::fs::File::open(&p).map_err(|e| format!("打开失败：{e}"))?;
+    let mut buf = Vec::with_capacity(take_len as usize);
+    reader
+        .by_ref()
+        .take(take_len)
+        .read_to_end(&mut buf)
+        .map_err(|e| format!("读取失败：{e}"))?;
+    let text = String::from_utf8(buf).map_err(|_| "文件非 UTF-8 文本，无法预览".to_string())?;
+
+    let truncated = text.chars().count() > TEXT_PREVIEW_MAX_CHARS;
+    let content: String = text.chars().take(TEXT_PREVIEW_MAX_CHARS).collect();
+    let name = p
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("")
+        .to_string();
+    Ok(TextFilePreview {
+        name,
+        content,
+        truncated,
+        size,
+    })
+}
+
+// ── A2 打开本机数据目录 ──
+
+#[tauri::command]
+pub fn open_data_folder(app: tauri::AppHandle, state: AppStateState) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    app.opener()
+        .open_path(state.data_dir.to_string_lossy().as_ref(), None::<&str>)
+        .map_err(|e| format!("打开数据目录失败：{e}"))
+}
+
+// ── A3 恢复默认设置 ──
+
+/// 恢复默认设置；保留本机设备标识与凭据加密配置，避免重置后被识别为新设备或锁死已加密条目。
+#[tauri::command]
+pub fn reset_settings(
+    app: tauri::AppHandle,
+    state: AppStateState,
+) -> Result<Settings, String> {
+    let current = state.settings.lock().unwrap().clone();
+    let mut reset = Settings::default();
+    reset.device_id = current.device_id.clone();
+    reset.device_name = current.device_name.clone();
+    reset.enc_enabled = current.enc_enabled;
+    reset.enc_salt = current.enc_salt.clone();
+    reset.enc_verifier = current.enc_verifier.clone();
+    persist_settings(&app, &state, reset.clone())?;
+    Ok(reset)
+}
+
+/// 手动清理孤儿图片/缩略图缓存，返回本次删除的文件数。
+#[tauri::command]
+pub fn cleanup_image_cache(state: AppStateState) -> Result<usize, String> {
+    let conn = lock_db(state.inner());
+    let (_, removed) =
+        db::prune_image_cache(&conn, &state.data_dir).map_err(|e| e.to_string())?;
+    Ok(removed)
 }
 
 #[tauri::command]

@@ -244,6 +244,13 @@ export interface ImportResult {
   skippedFailed: number;
 }
 
+export interface TextFilePreview {
+  name: string;
+  content: string;
+  truncated: boolean;
+  size: number;
+}
+
 export interface StickerInfo {
   label: string;
   entryId: number;

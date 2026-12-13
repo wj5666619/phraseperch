@@ -8,6 +8,7 @@ import { api } from "../../shared/ipc";
 import { useT, useLang } from "../../shared/i18n";
 import { formatRelative } from "../../shared/format";
 import { ConfigQrBlock } from "./ConfigQrBlock";
+import ConfirmDialog from "../../shared/components/ConfirmDialog";
 import {
   PALETTES,
   accentVars,
@@ -329,6 +330,10 @@ export default function SettingsPanel({
   const [encPw, setEncPw] = useState("");
   const [encPw2, setEncPw2] = useState("");
   const [encOldPw, setEncOldPw] = useState("");
+  const [resetBusy, setResetBusy] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [cacheBusy, setCacheBusy] = useState(false);
+  const [cacheMsg, setCacheMsg] = useState("");
 
   useEffect(() => {
     api.getSettings().then(setSettings);
@@ -747,6 +752,43 @@ export default function SettingsPanel({
       setBackupError(String(e));
     } finally {
       setBackupBusy(false);
+    }
+  };
+
+  const doOpenDataFolder = async () => {
+    try {
+      await api.openDataFolder();
+    } catch (e) {
+      setBackupError(String(e));
+    }
+  };
+
+  const doCleanupCache = async () => {
+    setCacheBusy(true);
+    setCacheMsg("");
+    try {
+      const removed = await api.cleanupImageCache();
+      setCacheMsg(t("backup.cacheCleaned").replace("{n}", String(removed)));
+    } catch (e) {
+      setCacheMsg(String(e));
+    } finally {
+      setCacheBusy(false);
+    }
+  };
+
+  const doResetSettings = async () => {
+    setResetBusy(true);
+    setBackupError("");
+    try {
+      const next = await api.resetSettings();
+      setSettings(next);
+      applyTheme(next);
+      setConfirmReset(false);
+      onChanged?.();
+    } catch (e) {
+      setBackupError(String(e));
+    } finally {
+      setResetBusy(false);
     }
   };
 
@@ -2207,13 +2249,42 @@ export default function SettingsPanel({
             {t("backup.fromFile")}
           </button>
         </Row>
+        <Row label={t("backup.openDataDir")} desc={t("backup.openDataDir.desc")}>
+          <button className="btn" onClick={doOpenDataFolder}>
+            {t("backup.openDataDirBtn")}
+          </button>
+        </Row>
+        <Row label={t("backup.cleanCache")} desc={t("backup.cleanCache.desc")}>
+          <button className="btn" disabled={cacheBusy} onClick={doCleanupCache}>
+            {t("backup.cleanCacheBtn")}
+          </button>
+        </Row>
+        <Row label={t("backup.resetSettings")} desc={t("backup.resetSettings.desc")}>
+          <button
+            className="btn btn--danger"
+            disabled={resetBusy}
+            onClick={() => setConfirmReset(true)}
+          >
+            {t("backup.resetSettingsBtn")}
+          </button>
+        </Row>
         {backupMsg && <div className="ignore-list__hint">{backupMsg}</div>}
+        {cacheMsg && <div className="ignore-list__hint">{cacheMsg}</div>}
         {backupError && (
           <div className="hotkey-error">
             {t("backup.failed").replace("{e}", backupError)}
           </div>
         )}
       </Group>
+      <ConfirmDialog
+        open={confirmReset}
+        title={t("backup.resetSettings")}
+        message={t("backup.resetSettings.confirmMsg")}
+        confirmText={t("backup.resetSettingsBtn")}
+        danger
+        onConfirm={doResetSettings}
+        onCancel={() => setConfirmReset(false)}
+      />
       </div>
     </div>
   );

@@ -1372,6 +1372,25 @@ body[data-font="2"] .entry-card__preview {
   color: var(--text-secondary);
 }
 
+.text-file-preview {
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-primary);
+  background: var(--bg-input);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-control);
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 220px;
+  overflow: auto;
+}
+.text-file-preview__truncated {
+  color: var(--text-secondary);
+}
+
 /* ===== 详情正文字号联动 ===== */
 body[data-font="0"] .detail-pane__body {
   font-size: 12px;

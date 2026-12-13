@@ -14,7 +14,7 @@ import {
   Download,
   PenLine,
 } from "lucide-react";
-import type { ClipboardEntry } from "../../shared/types";
+import type { ClipboardEntry, TextFilePreview } from "../../shared/types";
 import { api } from "../../shared/ipc";
 import { formatRelative, TYPE_META } from "../../shared/format";
 import { tagStyle } from "../../shared/tagColor";
@@ -53,6 +53,14 @@ export default function DetailPane({ entry, onClose, onChanged, onDelete }: Prop
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const [pulling, setPulling] = useState(false);
+  const [textPreview, setTextPreview] = useState<TextFilePreview | null>(null);
+
+  const TEXT_EXTS = [
+    "txt", "md", "markdown", "json", "log", "csv", "ini", "conf", "yml",
+    "yaml", "xml", "toml", "env",
+  ];
+  const textExt = (p: string) =>
+    p.split(/[\\/]/).pop()?.split(".").pop()?.toLowerCase() ?? "";
 
   const EDITABLE_TYPES = ["text", "link", "code", "rich_text"];
   const canEdit = entry !== null && EDITABLE_TYPES.includes(entry.content_type);
@@ -71,6 +79,28 @@ export default function DetailPane({ entry, onClose, onChanged, onDelete }: Prop
       setRevealed(false);
       setEditing(false);
     }
+  }, [entry]);
+
+  // 外部纯文本文件（.txt/.md/.json 等）：读取前若干内容做只读预览。
+  useEffect(() => {
+    setTextPreview(null);
+    if (!entry) return;
+    const first = entry.content.split("\n").filter(Boolean)[0];
+    if (!first) return;
+    if (!(entry.content_type === "file" || entry.content_type === "video")) return;
+    if (!TEXT_EXTS.includes(textExt(first))) return;
+    let alive = true;
+    api
+      .readTextFilePreview(first)
+      .then((res) => {
+        if (alive) setTextPreview(res);
+      })
+      .catch(() => {
+        if (alive) setTextPreview(null);
+      });
+    return () => {
+      alive = false;
+    };
   }, [entry]);
 
   if (!entry) return null;
@@ -224,16 +254,28 @@ export default function DetailPane({ entry, onClose, onChanged, onDelete }: Prop
         ) : imgSrc ? (
           <img className="detail-image" src={imgSrc} alt={tr("state.imgAlt")} />
         ) : filePaths.length > 0 ? (
-          <ul className="file-list">
-            {filePaths.map((p, i) => (
-              <li className="file-list__item" key={i} title={p}>
-                {fileMissing ? baseName(p) : p}
-              </li>
-            ))}
-            {fileMissing && (
-              <li className="file-list__missing">{missingLabel}</li>
+          <>
+            <ul className="file-list">
+              {filePaths.map((p, i) => (
+                <li className="file-list__item" key={i} title={p}>
+                  {fileMissing ? baseName(p) : p}
+                </li>
+              ))}
+              {fileMissing && (
+                <li className="file-list__missing">{missingLabel}</li>
+              )}
+            </ul>
+            {textPreview && (
+              <pre className="text-file-preview">
+                {textPreview.content}
+                {textPreview.truncated && (
+                  <span className="text-file-preview__truncated">
+                    {"…"}
+                  </span>
+                )}
+              </pre>
             )}
-          </ul>
+          </>
         ) : (
           <HtmlPreview
             html={entry.html_content}

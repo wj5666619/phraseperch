@@ -91,6 +91,8 @@ pub fn run() {
                 let _ = std::fs::create_dir_all(&files_root);
                 let conn = state.db.lock().unwrap();
                 let _ = db::prune_files_orphans(&conn, &files_root);
+                // 同时清理 images/ 与 thumbs/ 下不再被引用的孤儿缓存
+                let _ = db::prune_image_cache(&conn, &data_dir);
             }
 
             // 启动时同步条目加密运行时槽：密钥待解锁后载入，条目开关按设置落盘值。
@@ -171,6 +173,10 @@ pub fn run() {
             commands::set_background,
             commands::get_update_status,
             commands::import_history_db,
+            commands::read_text_file_preview,
+            commands::open_data_folder,
+            commands::reset_settings,
+            commands::cleanup_image_cache,
             sticker::open_sticker,
             sticker::close_sticker,
             sticker::save_sticker_geometry,

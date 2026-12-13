@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { ClipboardEntry, Settings, UpdateStatus, ImportResult, StickerInfo, SyncReport, EncStatus, MqttStatus, LanStatus, LanMessage, DeviceInfo, InstalledApp, AutostartStatus, ClipboardHistoryStatus, ThemePack } from "./types";
+import type { ClipboardEntry, Settings, UpdateStatus, ImportResult, StickerInfo, SyncReport, EncStatus, MqttStatus, LanStatus, LanMessage, DeviceInfo, InstalledApp, AutostartStatus, ClipboardHistoryStatus, ThemePack, TextFilePreview } from "./types";
 
 export interface ListParams {
   [key: string]: unknown;
@@ -138,6 +138,18 @@ export const api = {
   },
   importHistoryDb(path: string): Promise<ImportResult> {
     return invoke("import_history_db", { path });
+  },
+  readTextFilePreview(path: string): Promise<TextFilePreview> {
+    return invoke("read_text_file_preview", { path });
+  },
+  openDataFolder(): Promise<void> {
+    return invoke("open_data_folder");
+  },
+  resetSettings(): Promise<Settings> {
+    return invoke("reset_settings");
+  },
+  cleanupImageCache(): Promise<number> {
+    return invoke("cleanup_image_cache");
   },
   saveEntryImage(id: number, target: string): Promise<void> {
     return invoke("save_entry_image", { id, target });

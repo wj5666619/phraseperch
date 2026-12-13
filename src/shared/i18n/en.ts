@@ -495,6 +495,17 @@ export const enDict: Record<string, string> = {
   "backup.copied": "Settings copied to clipboard",
   "backup.imported": "Settings imported",
   "backup.failed": "Operation failed: {e}",
+  "backup.openDataDir": "Data directory",
+  "backup.openDataDir.desc": "Open the local data folder in File Explorer",
+  "backup.openDataDirBtn": "Open folder",
+  "backup.cleanCache": "Clear image cache",
+  "backup.cleanCache.desc": "Remove orphan images and thumbnails no longer referenced by any entry",
+  "backup.cleanCacheBtn": "Clean now",
+  "backup.cacheCleaned": "Cleaned {n} cached file(s)",
+  "backup.resetSettings": "Reset settings",
+  "backup.resetSettings.desc": "Restore appearance, behavior and sync settings to defaults (device ID and encryption are kept)",
+  "backup.resetSettingsBtn": "Reset defaults",
+  "backup.resetSettings.confirmMsg": "Restore all settings to defaults? History records are not deleted.",
 
   // ===== Desktop sticker =====
   "sticker.close": "Close",
