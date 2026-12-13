@@ -19,12 +19,8 @@ import { formatRelative, TYPE_META } from "../../shared/format";
 import { tagStyle } from "../../shared/tagColor";
 import { hasSensitiveTag } from "../../shared/sensitive";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { api } from "../../shared/ipc";
+import { getVideoThumb } from "../../shared/videoThumb";
 import { useT, useLang } from "../../shared/i18n";
-
-/// 视频封面路径惰性缓存：key 为首个文件路径，value 为封面路径或 null（系统无预览）。
-/// 列表虚拟化复用卡片时避免重复向 COM 抽帧命令发起请求。
-const videoThumbCache = new Map<string, string | null>();
 
 const I18N_TYPE_KEYS: Record<string, string> = {
   text: "filter.type.text",
@@ -120,24 +116,10 @@ export default function EntryCard({
     if (entry.content_type !== "video" || !showThumbnail) return;
     const first = filePaths[0];
     if (!first) return;
-    const cached = videoThumbCache.get(first);
-    if (cached !== undefined) {
-      setVideoThumb(cached);
-      return;
-    }
     let cancelled = false;
-    api
-      .getVideoThumbnail(first)
-      .then((src) => {
-        if (cancelled) return;
-        videoThumbCache.set(first, src);
-        setVideoThumb(src);
-      })
-      .catch(() => {
-        if (cancelled) return;
-        videoThumbCache.set(first, null);
-        setVideoThumb(null);
-      });
+    void getVideoThumb(first).then((src) => {
+      if (!cancelled) setVideoThumb(src);
+    });
     return () => {
       cancelled = true;
     };

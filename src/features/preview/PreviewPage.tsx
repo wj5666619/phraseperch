@@ -4,9 +4,40 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { X, Pin, PinOff, Copy, Check, ClipboardPaste } from "lucide-react";
 import { api } from "../../shared/ipc";
+import { getVideoThumb } from "../../shared/videoThumb";
 import type { ClipboardEntry } from "../../shared/types";
 import { I18nProvider, normalizeLang, useT, type Lang } from "../../shared/i18n";
 import { formatRelative } from "../../shared/format";
+
+/// 卡片缩略图：图片取落盘原图；视频惰性拉封面，抽帧失败返回空（走文件名行）。
+function PreviewThumb({ entry }: { entry: ClipboardEntry }) {
+  const [thumb, setThumb] = useState<string | null>(null);
+  const first = entry.content.split("\n").filter(Boolean)[0];
+
+  useEffect(() => {
+    if (entry.content_type !== "video" || !first) return;
+    let alive = true;
+    void getVideoThumb(first).then((s) => {
+      if (alive) setThumb(s);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [entry.content_type, first]);
+
+  if (entry.content_type === "image") {
+    const src = entry.content || entry.thumbnail || "";
+    return src ? (
+      <img className="preview-card__thumb" src={convertFileSrc(src)} alt={entry.preview} loading="lazy" />
+    ) : null;
+  }
+  if (entry.content_type === "video" && thumb) {
+    return (
+      <img className="preview-card__thumb" src={convertFileSrc(thumb)} alt={entry.preview} loading="lazy" />
+    );
+  }
+  return null;
+}
 
 const PREVIEW_LIMIT = 20;
 
@@ -115,12 +146,6 @@ function PreviewInner() {
     return () => window.removeEventListener("keydown", onKey);
   }, [close]);
 
-  const renderThumb = (entry: ClipboardEntry) => {
-    const src = entry.content_type === "image" ? entry.content : entry.thumbnail ?? "";
-    if (!src) return null;
-    return <img className="preview-card__thumb" src={convertFileSrc(src)} alt={entry.preview} loading="lazy" />;
-  };
-
   return (
     <div className="preview">
       <div className="preview__bar">
@@ -149,7 +174,7 @@ function PreviewInner() {
             onDoubleClick={() => void paste(entry)}
             title={entry.preview}
           >
-            {renderThumb(entry)}
+            <PreviewThumb entry={entry} />
             <div className="preview-card__body">
               <span className="preview-card__preview">{entry.preview}</span>
               <span className="preview-card__meta">

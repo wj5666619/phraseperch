@@ -22,6 +22,7 @@ import { hasSensitiveTag } from "../../shared/sensitive";
 import HtmlPreview from "../../shared/components/HtmlPreview";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
+import { getVideoThumb } from "../../shared/videoThumb";
 import { useT, useLang } from "../../shared/i18n";
 
 const I18N_TYPE_KEYS: Record<string, string> = {
@@ -54,6 +55,7 @@ export default function DetailPane({ entry, onClose, onChanged, onDelete }: Prop
   const [draft, setDraft] = useState("");
   const [pulling, setPulling] = useState(false);
   const [textPreview, setTextPreview] = useState<TextFilePreview | null>(null);
+  const [videoThumb, setVideoThumb] = useState<string | null>(null);
 
   const TEXT_EXTS = [
     "txt", "md", "markdown", "json", "log", "csv", "ini", "conf", "yml",
@@ -98,6 +100,21 @@ export default function DetailPane({ entry, onClose, onChanged, onDelete }: Prop
       .catch(() => {
         if (alive) setTextPreview(null);
       });
+    return () => {
+      alive = false;
+    };
+  }, [entry]);
+
+  // 视频条目：惰性拉取封面大图；抽帧失败回退路径列表。
+  useEffect(() => {
+    setVideoThumb(null);
+    if (!entry || entry.content_type !== "video") return;
+    const first = entry.content.split("\n").filter(Boolean)[0];
+    if (!first) return;
+    let alive = true;
+    void getVideoThumb(first).then((src) => {
+      if (alive) setVideoThumb(src);
+    });
     return () => {
       alive = false;
     };
@@ -253,6 +270,12 @@ export default function DetailPane({ entry, onClose, onChanged, onDelete }: Prop
           </div>
         ) : imgSrc ? (
           <img className="detail-image" src={imgSrc} alt={tr("state.imgAlt")} />
+        ) : entry.content_type === "video" && videoThumb ? (
+          <img
+            className="detail-image"
+            src={convertFileSrc(videoThumb)}
+            alt={tr("state.imgAlt")}
+          />
         ) : filePaths.length > 0 ? (
           <>
             <ul className="file-list">
