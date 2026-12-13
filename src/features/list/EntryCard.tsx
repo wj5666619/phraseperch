@@ -147,6 +147,7 @@ export default function EntryCard({
                 className="entry-type__img"
                 src={convertFileSrc(entry.file_icon)}
                 alt=""
+                loading="lazy"
               />
             ) : (
               <Icon size={15} />
@@ -161,6 +162,7 @@ export default function EntryCard({
                 className="source-avatar source-avatar--img"
                 src={convertFileSrc(entry.app_icon)}
                 alt=""
+                loading="lazy"
               />
             ) : (
               <span className="source-avatar">{sourceInitial}</span>
@@ -230,7 +232,7 @@ export default function EntryCard({
       </div>
       <div className="entry-card__preview">
         {imgSrc ? (
-          <img className="entry-thumb" src={imgSrc} alt={tr("state.imgAlt")} />
+          <img className="entry-thumb" src={imgSrc} alt={tr("state.imgAlt")} loading="lazy" />
         ) : entry.content_type === "video" ? (
           <span className="video-thumb" title={filePaths[0]}>
             <Film size={26} />

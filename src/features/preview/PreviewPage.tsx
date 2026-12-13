@@ -118,7 +118,7 @@ function PreviewInner() {
   const renderThumb = (entry: ClipboardEntry) => {
     const src = entry.content_type === "image" ? entry.content : entry.thumbnail ?? "";
     if (!src) return null;
-    return <img className="preview-card__thumb" src={convertFileSrc(src)} alt={entry.preview} />;
+    return <img className="preview-card__thumb" src={convertFileSrc(src)} alt={entry.preview} loading="lazy" />;
   };
 
   return (
