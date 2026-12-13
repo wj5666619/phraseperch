@@ -13,12 +13,18 @@ import {
   ListPlus,
   Check,
 } from "lucide-react";
+import { useEffect, useState } from "react";
 import type { ClipboardEntry } from "../../shared/types";
 import { formatRelative, TYPE_META } from "../../shared/format";
 import { tagStyle } from "../../shared/tagColor";
 import { hasSensitiveTag } from "../../shared/sensitive";
 import { convertFileSrc } from "@tauri-apps/api/core";
+import { api } from "../../shared/ipc";
 import { useT, useLang } from "../../shared/i18n";
+
+/// 视频封面路径惰性缓存：key 为首个文件路径，value 为封面路径或 null（系统无预览）。
+/// 列表虚拟化复用卡片时避免重复向 COM 抽帧命令发起请求。
+const videoThumbCache = new Map<string, string | null>();
 
 const I18N_TYPE_KEYS: Record<string, string> = {
   text: "filter.type.text",
@@ -108,6 +114,35 @@ export default function EntryCard({
     entry.content_type === "file" || entry.content_type === "video"
       ? entry.content.split("\n").filter(Boolean)
       : [];
+  const [videoThumb, setVideoThumb] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (entry.content_type !== "video" || !showThumbnail) return;
+    const first = filePaths[0];
+    if (!first) return;
+    const cached = videoThumbCache.get(first);
+    if (cached !== undefined) {
+      setVideoThumb(cached);
+      return;
+    }
+    let cancelled = false;
+    api
+      .getVideoThumbnail(first)
+      .then((src) => {
+        if (cancelled) return;
+        videoThumbCache.set(first, src);
+        setVideoThumb(src);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        videoThumbCache.set(first, null);
+        setVideoThumb(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [entry.content_type, showThumbnail, filePaths[0]]);
   const videoName =
     entry.content_type === "video" && filePaths[0]
       ? filePaths[0].split(/[\\/]/).pop() ?? filePaths[0]
@@ -234,11 +269,21 @@ export default function EntryCard({
         {imgSrc ? (
           <img className="entry-thumb" src={imgSrc} alt={tr("state.imgAlt")} loading="lazy" />
         ) : entry.content_type === "video" ? (
-          <span className="video-thumb" title={filePaths[0]}>
-            <Film size={26} />
-            <span className="video-thumb__name">{videoName}</span>
-            {fileMissing && <span className="file-missing-badge">{missingLabel}</span>}
-          </span>
+          videoThumb ? (
+            <img
+              className="entry-thumb video-thumb__img"
+              src={convertFileSrc(videoThumb)}
+              alt=""
+              loading="lazy"
+              title={filePaths[0]}
+            />
+          ) : (
+            <span className="video-thumb" title={filePaths[0]}>
+              <Film size={26} />
+              <span className="video-thumb__name">{videoName}</span>
+              {fileMissing && <span className="file-missing-badge">{missingLabel}</span>}
+            </span>
+          )
         ) : filePaths.length > 0 ? (
           <span className="file-preview">
             {filePaths.map((p, i) => (

@@ -26,6 +26,7 @@ mod state;
 mod sticker;
 mod themes;
 mod tray;
+mod video_thumb;
 mod win_clipboard;
 
 use crate::state::AppState;
@@ -109,6 +110,11 @@ pub fn run() {
                 let _ = db::prune_files_orphans(&conn, &files_root);
                 // 同时清理 images/ 与 thumbs/ 下不再被引用的孤儿缓存
                 let _ = db::prune_image_cache(&conn, &data_dir);
+            }
+            // 后台清扫视频封面派生缓存（超期 / 超容量，最旧先删）
+            {
+                let data_dir_c = data_dir.clone();
+                std::thread::spawn(move || video_thumb::prune_video_cache(&data_dir_c));
             }
 
             // 启动时同步条目加密运行时槽：密钥待解锁后载入，条目开关按设置落盘值。
@@ -215,6 +221,7 @@ pub fn run() {
             lan::lan_local_addrs,
             preview::open_preview,
             preview::close_preview,
+            video_thumb::get_video_thumbnail,
             admin::admin_status,
             admin::restart_as_admin_command,
             admin::elevated_autostart_set,

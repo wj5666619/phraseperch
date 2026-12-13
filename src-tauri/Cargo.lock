@@ -3194,7 +3194,7 @@ dependencies = [
 
 [[package]]
 name = "phraseperch"
-version = "0.1.29"
+version = "0.1.30"
 dependencies = [
  "aes-gcm",
  "arboard",
@@ -3220,6 +3220,7 @@ dependencies = [
  "tokio",
  "uuid",
  "window-vibrancy",
+ "windows",
  "windows-sys 0.59.0",
  "winreg 0.52.0",
 ]

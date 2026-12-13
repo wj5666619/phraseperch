@@ -265,4 +265,7 @@ export const api = {
   closePreview(): Promise<void> {
     return invoke("close_preview");
   },
+  getVideoThumbnail(path: string): Promise<string> {
+    return invoke("get_video_thumbnail", { path });
+  },
 };

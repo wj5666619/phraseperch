@@ -1,6 +1,6 @@
 [package]
 name = "phraseperch"
-version = "0.1.29"
+version = "0.1.30"
 description = "纳言 PhrasePerch - 跨平台剪贴板管理器"
 authors = ["PhrasePerch"]
 edition = "2021"
@@ -54,6 +54,12 @@ windows-sys = { version = "0.59", features = [
   "Win32_Graphics_Gdi",
   "Win32_Storage_FileSystem",
   "Win32_UI_Input_KeyboardAndMouse",
+] }
+windows = { version = "0.62.2", features = [
+  "Win32_Foundation",
+  "Win32_UI_Shell",
+  "Win32_System_Com",
+  "Win32_Graphics_Gdi",
 ] }
 
 [profile.release]
