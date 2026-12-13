@@ -7,6 +7,7 @@ use crate::db;
 use crate::models::{self, ClipboardEntry};
 use crate::state::AppState;
 use rusqlite::Connection;
+use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -92,6 +93,57 @@ fn normalize_ts(v: Option<f64>, now: i64) -> i64 {
   }
 }
 
+/// Core Data 参考日期起点（2001-01-01 00:00:00 UTC），秒数偏移。
+const CORE_DATA_REFERENCE_SECONDS: f64 = 978_307_200.0;
+const MACCY_TEXT_TYPES: &[&str] = &[
+  "public.utf8-plain-text",
+  "public.plain-text",
+  "nsstringpboardtype",
+];
+const MACCY_HTML_TYPES: &[&str] = &["public.html", "nshtmlpboardtype"];
+
+/// Maccy/Core Data 时间归一：< 1e9 视为 2001 参考日期秒，1e9–1e10 为 epoch 秒，
+/// 1e10–1e12 为 epoch 毫秒；无法识别退回当前时间。
+fn normalize_maccy_ts(v: Option<f64>, now: i64) -> i64 {
+  let Some(v) = v else { return now };
+  if v <= 0.0 {
+    return now;
+  }
+  let secs = if v < 1_000_000_000.0 {
+    v + CORE_DATA_REFERENCE_SECONDS
+  } else if v < 10_000_000_000.0 {
+    v
+  } else if v < 100_000_000_000.0 {
+    return v as i64;
+  } else {
+    return now;
+  };
+  (secs * 1_000.0)
+    .round()
+    .clamp(0.0, i64::MAX as f64) as i64
+}
+
+/// 解码 Maccy 内容字节：识别 UTF-16 LE/BE BOM、UTF-8 BOM，去除尾部 NUL。
+fn decode_maccy_text(bytes: &[u8]) -> String {
+  let out = if bytes.starts_with(&[0xff, 0xfe]) {
+    let units = bytes[2..]
+      .chunks_exact(2)
+      .map(|c| u16::from_le_bytes([c[0], c[1]]))
+      .collect::<Vec<_>>();
+    String::from_utf16(&units).unwrap_or_default()
+  } else if bytes.starts_with(&[0xfe, 0xff]) {
+    let units = bytes[2..]
+      .chunks_exact(2)
+      .map(|c| u16::from_be_bytes([c[0], c[1]]))
+      .collect::<Vec<_>>();
+    String::from_utf16(&units).unwrap_or_default()
+  } else {
+    let b = bytes.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(bytes);
+    String::from_utf8_lossy(b).into_owned()
+  };
+  out.trim_end_matches('\0').trim().to_string()
+}
+
 /// 解析 Ditto（表 `Main`，正文 `mText`，时间 `lDate`）。
 fn parse_ditto(conn: &Connection) -> Result<Vec<RawRow>, String> {
   let mut stmt = conn
@@ -144,57 +196,157 @@ fn parse_ditto(conn: &Connection) -> Result<Vec<RawRow>, String> {
   Ok(out)
 }
 
-/// 解析 Maccy（SwiftData/Core Data）：容错定位主表与 title/时间列。
+/// 解析 Maccy（SwiftData/Core Data）：主表条目 + 内容关系表 join，优先取纯文本正文，
+/// HTML 快照独立保存；旧结构无内容表时回退主表 title 列。
 fn parse_maccy(conn: &Connection, tables: &[String]) -> Result<Vec<RawRow>, String> {
-  // 主表：名称含 ITEM 但不含 CONTENT/RELATION；否则取第一张非系统表。
   let main = tables
     .iter()
     .find(|t| {
       let u = t.to_uppercase();
       u.contains("ITEM") && !u.contains("CONTENT") && !u.contains("RELATION")
     })
-    .or_else(|| tables.iter().find(|t| !t.starts_with("sqlite_") && !t.starts_with("Z_")))
+    .or_else(|| {
+      tables
+        .iter()
+        .find(|t| !t.starts_with("sqlite_") && !t.starts_with("Z_"))
+    })
     .cloned();
 
   let Some(main) = main else {
     return Err("Maccy 库中未找到历史条目表".to_string());
   };
 
-  let sql = format!("SELECT * FROM \"{main}\"");
-  let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
-  let names: Vec<String> = stmt
+  let content_table = tables
+    .iter()
+    .find(|t| {
+      let u = t.to_uppercase();
+      (u.contains("CONTENT") || u.contains("RELATION")) && **t != main
+    })
+    .cloned();
+
+  let main_sql = format!("SELECT * FROM \"{main}\"");
+  let mut stmt = conn.prepare(&main_sql).map_err(|e| e.to_string())?;
+  let main_names: Vec<String> = stmt
     .column_names()
     .iter()
     .map(|s| s.to_string())
     .collect();
-
-  let text_col = pick_col(&names, &["ztitle", "title", "ztext", "text"]).cloned();
-  let date_col = pick_col(
-    &names,
-    &["zlastcopiedat", "lastcopiedat", "zfirstcopiedat", "firstcopiedat"],
-  )
-  .cloned();
-  let app_col = pick_col(&names, &["zapplication", "application"]).cloned();
-
-  let Some(text_col) = text_col else {
-    return Err("Maccy 库中未找到正文列（title/text）".to_string());
+  let main_lower: Vec<String> = main_names
+    .iter()
+    .map(|n| n.to_ascii_lowercase())
+    .collect();
+  let main_col = |cands: &[&str]| {
+    main_lower
+      .iter()
+      .position(|l| cands.iter().any(|c| l == *c))
   };
+
+  let pk_col = main_col(&["z_pk", "zpk", "pk"]);
+  let date_col = main_col(&[
+    "zfirstcopiedat",
+    "zlastcopiedat",
+    "zcopiedat",
+    "ztimestamp",
+    "lastcopiedat",
+    "firstcopiedat",
+  ]);
+  let app_col = main_col(&["zapplication", "application"]);
+  let title_col = main_col(&["ztitle", "title", "ztext", "text"]);
+
+  // 内容关系表按外键聚合：item_id -> [(类型, 字节)]
+  let mut content_map: HashMap<i64, Vec<(String, Vec<u8>)>> = HashMap::new();
+  if let Some(ct) = content_table.as_ref() {
+    let c_sql = format!("SELECT * FROM \"{ct}\"");
+    let mut cstmt = conn.prepare(&c_sql).map_err(|e| e.to_string())?;
+    let cnames: Vec<String> = cstmt
+      .column_names()
+      .iter()
+      .map(|s| s.to_string())
+      .collect();
+    let clower: Vec<String> = cnames.iter().map(|n| n.to_ascii_lowercase()).collect();
+    let ccol = |cands: &[&str]| {
+      clower.iter().position(|l| cands.iter().any(|c| l == *c))
+    };
+    let fk = ccol(&["zitem", "item", "zitemid"]);
+    let ty = ccol(&["ztype", "type", "zcontenttype"]);
+    let val = ccol(&["zvalue", "value", "zdata", "data"]);
+    if let (Some(fk), Some(val)) = (fk, val) {
+      let rows = cstmt
+        .query_map([], |row| {
+          let pk: i64 = row.get(fk).unwrap_or(0);
+          let dtype = ty
+            .and_then(|i| row.get::<_, Option<String>>(i).ok().flatten())
+            .unwrap_or_default();
+          let bytes: Vec<u8> = row
+            .get::<_, Option<Vec<u8>>>(val)
+            .ok()
+            .flatten()
+            .or_else(|| {
+              row.get::<_, Option<String>>(val)
+                .ok()
+                .flatten()
+                .map(|s| s.into_bytes())
+            })
+            .unwrap_or_default();
+          Ok((pk, dtype, bytes))
+        })
+        .map_err(|e| e.to_string())?;
+      for r in rows {
+        let (pk, dtype, bytes) = r.map_err(|e| e.to_string())?;
+        content_map.entry(pk).or_default().push((dtype, bytes));
+      }
+    }
+  }
 
   let now = models::now_millis();
   let rows = stmt
     .query_map([], |row| {
-      let text = row_text(row, &text_col);
+      let pk: i64 = pk_col
+        .and_then(|i| row.get(i).ok().flatten())
+        .unwrap_or(0);
+      let title = title_col
+        .and_then(|i| Some(row_text(row, &main_names[i])))
+        .unwrap_or_default();
+      let source_app = app_col
+        .and_then(|i| Some(row_text(row, &main_names[i])))
+        .unwrap_or_default();
       let ts = date_col
-        .as_deref()
-        .and_then(|c| row_number(row, c))
-        .map(|v| normalize_ts(Some(v), now))
+        .and_then(|i| row_number(row, &main_names[i]))
+        .map(|v| normalize_maccy_ts(Some(v), now))
         .unwrap_or(now);
-      let source_app = app_col.as_deref().map(|c| row_text(row, c)).unwrap_or_default();
+
+      let mut text = String::new();
+      let mut html: Option<String> = None;
+      if let Some(contents) = content_map.get(&pk) {
+        let plain = contents.iter().find(|(dt, b)| {
+          !b.is_empty()
+            && MACCY_TEXT_TYPES.contains(&dt.trim().to_ascii_lowercase().as_str())
+        });
+        let html_row = contents.iter().find(|(dt, b)| {
+          !b.is_empty()
+            && MACCY_HTML_TYPES.contains(&dt.trim().to_ascii_lowercase().as_str())
+        });
+        if let Some((_, bytes)) = plain {
+          text = decode_maccy_text(bytes);
+        }
+        if let Some((_, bytes)) = html_row {
+          let h = decode_maccy_text(bytes);
+          html = (!h.is_empty()).then_some(h);
+        }
+        if text.is_empty() {
+          if let Some((_, bytes)) = contents.iter().find(|(_, b)| !b.is_empty()) {
+            text = decode_maccy_text(bytes);
+          }
+        }
+      }
+      if text.is_empty() {
+        text = title;
+      }
       Ok(RawRow {
         text,
         ts,
         source_app,
-        html: None,
+        html,
       })
     })
     .map_err(|e| e.to_string())?;
@@ -298,4 +450,75 @@ pub fn import_file(path: &str, state: &Arc<AppState>) -> Result<ImportResult, St
     skipped_dup,
     skipped_failed,
   })
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  fn maccy_schema(conn: &Connection) {
+    conn.execute_batch(
+      "CREATE TABLE ZHISTORYITEM (
+         Z_PK INTEGER PRIMARY KEY,
+         ZTITLE TEXT,
+         ZAPPLICATION TEXT,
+         ZFIRSTCOPIEDAT REAL
+       );
+       CREATE TABLE ZHISTORYITEMCONTENT (
+         Z_PK INTEGER PRIMARY KEY,
+         ZITEM INTEGER,
+         ZTYPE TEXT,
+         ZVALUE BLOB
+       );",
+    )
+    .unwrap();
+    conn.execute(
+      "INSERT INTO ZHISTORYITEM (Z_PK, ZTITLE, ZAPPLICATION, ZFIRSTCOPIEDAT)
+       VALUES (1, '标题回退', 'Maccy', 721692800.125)",
+      [],
+    ).unwrap();
+    conn.execute(
+      "INSERT INTO ZHISTORYITEMCONTENT (Z_PK, ZITEM, ZTYPE, ZVALUE)
+       VALUES (1, 1, 'public.utf8-plain-text', ?1)",
+      ["正文内容".as_bytes().to_vec()],
+    ).unwrap();
+    conn.execute(
+      "INSERT INTO ZHISTORYITEMCONTENT (Z_PK, ZITEM, ZTYPE, ZVALUE)
+       VALUES (2, 1, 'public.html', ?1)",
+      ["<b>富文本</b>".as_bytes().to_vec()],
+    ).unwrap();
+  }
+
+  #[test]
+  fn maccy_join_takes_plain_text_and_html() {
+    let conn = Connection::open_in_memory().unwrap();
+    maccy_schema(&conn);
+    let tables = list_tables(&conn).unwrap();
+    let rows = parse_maccy(&conn, &tables).unwrap();
+    assert_eq!(rows.len(), 1);
+    let row = &rows[0];
+    assert_eq!(row.text, "正文内容");
+    assert_eq!(row.html.as_deref(), Some("<b>富文本</b>"));
+    assert_eq!(row.source_app, "Maccy");
+    assert_eq!(row.ts, 1_700_000_000_125);
+  }
+
+  #[test]
+  fn maccy_falls_back_to_title_without_content_table() {
+    let conn = Connection::open_in_memory().unwrap();
+    conn.execute_batch(
+      "CREATE TABLE ZHISTORYITEM (
+         Z_PK INTEGER PRIMARY KEY,
+         ZTITLE TEXT,
+         ZAPPLICATION TEXT,
+         ZFIRSTCOPIEDAT REAL
+       );
+       INSERT INTO ZHISTORYITEM (Z_PK, ZTITLE, ZAPPLICATION, ZFIRSTCOPIEDAT)
+       VALUES (1, '仅标题', 'Maccy', 0);",
+    ).unwrap();
+    let tables = list_tables(&conn).unwrap();
+    let rows = parse_maccy(&conn, &tables).unwrap();
+    assert_eq!(rows[0].text, "仅标题");
+    assert!(rows[0].html.is_none());
+  }
 }

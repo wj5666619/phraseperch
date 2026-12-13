@@ -383,6 +383,8 @@ export default function SettingsPanel({
       document.body.style.removeProperty("--accent");
       document.body.style.removeProperty("--accent-rgb");
       document.body.style.removeProperty("--accent-2");
+      document.body.style.removeProperty("--accent-soft");
+      document.body.style.removeProperty("--accent-on");
     }
     if (s.custom_background && s.custom_background.trim() !== "") {
       document.body.style.setProperty(

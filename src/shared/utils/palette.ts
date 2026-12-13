@@ -58,14 +58,33 @@ export function foregroundOn(color: string): string {
     : "#000000";
 }
 
+/** 与白色/黑色混合：amt 0–1，>0.5 偏白，<0.5 偏黑。 */
+function mix(rgb: RGB, target: RGB, amt: number): RGB {
+  return rgb.map((v, i) =>
+    Math.round(v + (target[i] - v) * amt)
+  ) as RGB;
+}
+
+function rgbToHex([r, g, b]: RGB): string {
+  return "#" + [r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("");
+}
+
 /** 计算配色盘需要覆写的 CSS 变量；default 返回空对象。 */
 export function accentVars(palette: string): Record<string, string> {
   const color = resolvePaletteColor(palette);
   if (!color) return {};
-  const [r, g, b] = hexToRgb(color);
+  const rgb = hexToRgb(color);
+  const [r, g, b] = rgb;
+  // 偏深的主色提亮一档作次强调；偏亮的主色加深一档，保证对比度。
+  const accent2 =
+    luminance(rgb) < 0.55
+      ? rgbToHex(mix(rgb, [255, 255, 255], 0.3))
+      : rgbToHex(mix(rgb, [0, 0, 0], 0.18));
   return {
     "--accent": color,
     "--accent-rgb": `${r}, ${g}, ${b}`,
-    "--accent-2": color,
+    "--accent-2": accent2,
+    "--accent-soft": `rgba(${r}, ${g}, ${b}, 0.16)`,
+    "--accent-on": foregroundOn(color),
   };
 }
