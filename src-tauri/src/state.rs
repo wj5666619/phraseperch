@@ -11,6 +11,8 @@ pub struct AppState {
     pub settings: Mutex<Settings>,
     /// 最近采集内容，用于去重
     pub recent: Mutex<Vec<String>>,
+    /// 上一次采集到的剪贴板内容快照指纹；内容未变化时跳过重复入库（与去重开关解耦）
+    pub last_snapshot: Mutex<Option<String>>,
     /// 未启用持久化时，仅驻留会话内存的条目（id 为负数，不落盘）
     pub memory_entries: Mutex<Vec<ClipboardEntry>>,
     /// 顺序粘贴队列（后端持有，供全局热键逐条粘贴）

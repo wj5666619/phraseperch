@@ -354,6 +354,10 @@ textarea:focus {
 .btn:active {
   transform: translateY(0);
 }
+.btn:focus-visible {
+  outline: 2px solid var(--accent-soft);
+  outline-offset: 1px;
+}
 .btn.active {
   background: var(--accent-soft);
   color: var(--accent);
@@ -368,11 +372,19 @@ textarea:focus {
   height: 34px;
   border-radius: 11px;
   color: var(--text-secondary);
-  transition: background var(--duration-fast), color var(--duration-fast);
+  transition: background var(--duration-fast), color var(--duration-fast),
+    transform var(--duration-fast);
 }
 .icon-btn:hover {
   background: var(--bg-element);
   color: var(--text-primary);
+}
+.icon-btn:active {
+  transform: scale(0.94);
+}
+.icon-btn:focus-visible {
+  outline: 2px solid var(--accent-soft);
+  outline-offset: 1px;
 }
 .icon-btn.active {
   color: var(--accent);

@@ -142,6 +142,12 @@
   border: 1px solid var(--line-soft);
   color: var(--text-secondary);
   font-size: 12px;
+  transition: background var(--duration-fast), color var(--duration-fast),
+    border-color var(--duration-fast);
+}
+.type-filters button:hover {
+  background: var(--bg-button);
+  color: var(--text-primary);
 }
 .type-filters button.active {
   background: var(--accent-soft);
@@ -162,8 +168,9 @@
     background var(--duration-fast), box-shadow var(--duration-fast);
 }
 .entry-card:hover {
-  transform: translateY(-2px);
+  transform: translateY(-1px);
   border-color: var(--line-strong);
+  background: var(--bg-element);
   box-shadow: var(--shadow-sm);
 }
 .entry-card.selected {
@@ -757,6 +764,7 @@
   font-size: 34px;
   margin-bottom: 10px;
   opacity: 0.7;
+  animation: fade-up var(--duration-base) ease both;
 }
 .toast {
   position: absolute;
@@ -1107,9 +1115,11 @@
   font-size: 12px;
   outline: none;
   cursor: pointer;
+  transition: border-color var(--duration-fast), box-shadow var(--duration-fast);
 }
 .header-select:focus {
-  border-color: var(--line-strong);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 /* ===== 右键上下文菜单 ===== */

@@ -78,6 +78,7 @@ pub fn run() {
                 data_dir: data_dir.clone(),
                 settings: Mutex::new(settings),
                 recent: Mutex::new(Vec::new()),
+                last_snapshot: Mutex::new(None),
                 memory_entries: Mutex::new(Vec::new()),
                 queue: Mutex::new(Vec::new()),
                 external: Mutex::new(HashMap::new()),

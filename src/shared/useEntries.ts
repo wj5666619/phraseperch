@@ -22,7 +22,11 @@ export function useEntries() {
     let unlisten: (() => void) | undefined;
     let unlistenUpdated: (() => void) | undefined;
     listen<ClipboardEntry>("entry-added", (e) => {
-      setEntries((prev) => [e.payload, ...prev]);
+      setEntries((prev) => {
+        // 同一条事件重复投递时按 id 兜底去重，避免列表重复堆积
+        if (prev.some((p) => p.id === e.payload.id)) return prev;
+        return [e.payload, ...prev];
+      });
     }).then((u) => {
       unlisten = u;
     });

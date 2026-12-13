@@ -24,6 +24,28 @@ const MEMORY_MAX: usize = 200;
 /// 顺序粘贴队列常驻上限：超出后丢弃最旧条目，避免长期连续入队导致内存堆积。
 pub(crate) const QUEUE_MAX: usize = 200;
 
+/// 生成条目内容快照指纹，用于判断剪贴板内容是否未发生变化。
+fn snapshot_key(entry: &ClipboardEntry) -> String {
+    match entry.content_type.as_str() {
+        "image" => format!("image:{}", entry.content),
+        "file" | "video" => format!("file:{}", entry.content),
+        _ => format!("text:{}:{}", entry.content_type, entry.content),
+    }
+}
+
+/// 记录当前采集快照；若与上一次相同返回 `false`（内容未变化，应跳过重复入库）。
+/// 该守卫与去重开关解耦：静止剪贴板不会因 500ms 轮询被反复插入。
+fn mark_snapshot(state: &AppState, key: &str) -> bool {
+    let mut last = state.last_snapshot.lock().unwrap();
+    match last.as_deref() {
+        Some(prev) if prev == key => false,
+        _ => {
+            *last = Some(key.to_string());
+            true
+        }
+    }
+}
+
 pub(crate) fn push_entry(app: &AppHandle, state: &Arc<AppState>, mut entry: ClipboardEntry) {
     let s = state.settings.lock().unwrap().clone();
 
@@ -332,6 +354,9 @@ fn collect_once(app: &AppHandle, state: &Arc<AppState>) {
                 device_name: String::new(),
                 file_refs: Vec::new(),
             };
+            if !mark_snapshot(state, &snapshot_key(&entry)) {
+                return;
+            }
             push_entry(app, state, entry);
             return;
         }
@@ -361,6 +386,9 @@ fn collect_once(app: &AppHandle, state: &Arc<AppState>) {
             source.clone(),
             proc_path.clone(),
         ) {
+            if !mark_snapshot(state, &snapshot_key(&entry)) {
+                return;
+            }
             push_entry(app, state, entry);
             return;
         }
@@ -444,6 +472,9 @@ fn collect_once(app: &AppHandle, state: &Arc<AppState>) {
             device_name: String::new(),
             file_refs: Vec::new(),
         };
+        if !mark_snapshot(state, &snapshot_key(&entry)) {
+            return;
+        }
         push_entry(app, state, entry);
     }
 }
