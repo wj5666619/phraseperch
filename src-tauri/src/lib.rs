@@ -10,6 +10,7 @@ mod collector;
 mod commands;
 mod crypto;
 mod db;
+mod elevated_autostart;
 mod external;
 mod hotkey;
 mod import_history;
@@ -17,6 +18,7 @@ mod models;
 mod lan;
 mod light;
 mod notify;
+mod paste;
 mod preview;
 mod process;
 mod settings;
@@ -35,6 +37,20 @@ use window_vibrancy::apply_mica;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // 提权临时实例：识别建/删任务参数后执行动作并退出，不进入主界面。
+    let argv: Vec<String> = std::env::args().collect();
+    if let Some(action) = argv.iter().find(|a| {
+        *a == "--install-elevated-autostart" || *a == "--uninstall-elevated-autostart"
+    }) {
+        let install = action == "--install-elevated-autostart";
+        let _ = if install {
+            elevated_autostart::inner::install()
+        } else {
+            elevated_autostart::inner::uninstall()
+        };
+        return;
+    }
+
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
@@ -201,6 +217,7 @@ pub fn run() {
             preview::close_preview,
             admin::admin_status,
             admin::restart_as_admin_command,
+            admin::elevated_autostart_set,
             clipboard::clipboard_history_command,
             clipboard::set_clipboard_history_command,
             clipboard::restart_explorer_command,

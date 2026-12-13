@@ -14,6 +14,8 @@ pub struct AutostartStatus {
     pub hkcu: bool,
     /// 本机（HKLM）Run 键是否登记了本程序。
     pub hklm: bool,
+    /// 任务计划程序中是否登记了提权（HighestAvailable）自启任务。
+    pub task_installed: bool,
 }
 
 /// 当前进程是否以管理员身份运行。
@@ -47,6 +49,7 @@ pub fn autostart_status() -> AutostartStatus {
         is_admin: is_admin(),
         hkcu: run_value_present(HKEY_CURRENT_USER),
         hklm: run_value_present(HKEY_LOCAL_MACHINE),
+        task_installed: crate::elevated_autostart::inner::is_installed(),
     }
 }
 
@@ -56,6 +59,7 @@ pub fn autostart_status() -> AutostartStatus {
         is_admin: false,
         hkcu: false,
         hklm: false,
+        task_installed: false,
     }
 }
 
@@ -111,4 +115,18 @@ pub fn admin_status() -> AutostartStatus {
 #[tauri::command]
 pub fn restart_as_admin_command(app: tauri::AppHandle) -> Result<(), String> {
     restart_as_admin(&app)
+}
+
+/// 登记 / 移除任务计划提权自启。已是管理员则直接操作；否则经 UAC 提权拉起临时实例执行。
+#[tauri::command]
+pub fn elevated_autostart_set(install: bool) -> Result<(), String> {
+    if is_admin() {
+        if install {
+            crate::elevated_autostart::inner::install()
+        } else {
+            crate::elevated_autostart::inner::uninstall()
+        }
+    } else {
+        crate::elevated_autostart::inner::run_elevated(install)
+    }
 }

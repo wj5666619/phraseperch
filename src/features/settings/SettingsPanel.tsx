@@ -295,6 +295,7 @@ export default function SettingsPanel({
   const [updateChecking, setUpdateChecking] = useState(false);
   const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState<ImportResult | null>(null);
+  const [importProgress, setImportProgress] = useState<{ done: number; total: number } | null>(null);
   const [backupDataBusy, setBackupDataBusy] = useState(false);
   const [backupDataResult, setBackupDataResult] = useState<BackupResult | null>(null);
   const [backupDataError, setBackupDataError] = useState("");
@@ -317,6 +318,7 @@ export default function SettingsPanel({
   const [themePacks, setThemePacks] = useState<ThemePack[]>([]);
   const [themeError, setThemeError] = useState("");
   const [sysError, setSysError] = useState("");
+  const [elevatedBusy, setElevatedBusy] = useState(false);
   const [encStatus, setEncStatus] = useState<EncStatus | null>(null);
   const [encBusy, setEncBusy] = useState(false);
   const [encError, setEncError] = useState("");
@@ -512,6 +514,19 @@ export default function SettingsPanel({
     }
   };
 
+  const doToggleElevatedAutostart = async (install: boolean) => {
+    setSysError("");
+    setElevatedBusy(true);
+    try {
+      await api.elevatedAutostartSet(install);
+      await api.adminStatus().then(setAutoStatus);
+    } catch (e) {
+      setSysError(String(e));
+    } finally {
+      setElevatedBusy(false);
+    }
+  };
+
   const doToggleClipHistory = async (enabled: boolean) => {
     try {
       await api.setClipboardHistory(enabled);
@@ -670,6 +685,11 @@ export default function SettingsPanel({
     setImporting(true);
     setImportError("");
     setImportResult(null);
+    setImportProgress({ done: 0, total: 0 });
+    const unlisten = await listen<{ done: number; total: number }>(
+      "history-import-progress",
+      (ev) => setImportProgress(ev.payload),
+    );
     try {
       const res = await api.importHistoryDb(selected);
       setImportResult(res);
@@ -677,6 +697,8 @@ export default function SettingsPanel({
     } catch (e) {
       setImportError(String(e));
     } finally {
+      unlisten();
+      setImportProgress(null);
       setImporting(false);
     }
   };
@@ -1031,6 +1053,16 @@ export default function SettingsPanel({
               {t("settings.restartAsAdminBtn")}
             </button>
           </div>
+        </Row>
+        <Row
+          label={t("settings.elevatedAutostart")}
+          desc={t("settings.elevatedAutostart.desc")}
+        >
+          <button
+            className={`switch ${autoStatus?.taskInstalled ? "on" : ""}`}
+            disabled={elevatedBusy}
+            onClick={() => doToggleElevatedAutostart(!autoStatus?.taskInstalled)}
+          />
         </Row>
         <Row label={t("settings.startMinimized")} desc={t("settings.startMinimized.desc")}>
           <button
@@ -2014,6 +2046,23 @@ export default function SettingsPanel({
           </div>
         </Row>
         {importing && <div className="ignore-list__hint">{t("import.importing")}</div>}
+        {importing && importProgress && (
+          <div className="import-progress">
+            <div className="import-progress__track">
+              <div
+                className="import-progress__bar"
+                style={{
+                  width: `${importProgress.total > 0 ? Math.round((importProgress.done / importProgress.total) * 100) : 0}%`,
+                }}
+              />
+            </div>
+            <span>
+              {t("import.progress")
+                .replace("{done}", String(importProgress.done))
+                .replace("{total}", String(importProgress.total))}
+            </span>
+          </div>
+        )}
         {importResult && (
           <div className="import-report">
             <div className="import-report__source">

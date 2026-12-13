@@ -10,6 +10,15 @@ use rusqlite::Connection;
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
+use tauri::{AppHandle, Emitter};
+
+/// 导入进度事件载荷：done 已处理条数，total 源库条目总数。
+#[derive(serde::Serialize, Clone, Copy)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportProgress {
+  pub done: i64,
+  pub total: i64,
+}
 
 #[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
@@ -359,7 +368,12 @@ fn parse_maccy(conn: &Connection, tables: &[String]) -> Result<Vec<RawRow>, Stri
 }
 
 /// 只读打开源历史库并导入到本地库；返回导入统计。
-pub fn import_file(path: &str, state: &Arc<AppState>) -> Result<ImportResult, String> {
+/// 每处理一条通过 `history-import-progress` 事件回调进度（app 为空时不发事件，便于单测）。
+pub fn import_file(
+  path: &str,
+  state: &Arc<AppState>,
+  app: Option<&AppHandle>,
+) -> Result<ImportResult, String> {
   let p = Path::new(path);
   if !p.exists() {
     return Err("源文件不存在".to_string());
@@ -391,8 +405,17 @@ pub fn import_file(path: &str, state: &Arc<AppState>) -> Result<ImportResult, St
   let mut skipped_empty = 0i64;
   let mut skipped_dup = 0i64;
   let mut skipped_failed = 0i64;
+  let total = raw.len() as i64;
+  let mut done = 0i64;
 
   for row in raw {
+    done += 1;
+    if let Some(a) = app {
+      let _ = a.emit(
+        "history-import-progress",
+        ImportProgress { done, total },
+      );
+    }
     let trimmed = row.text.trim().to_string();
     if trimmed.is_empty() {
       skipped_empty += 1;

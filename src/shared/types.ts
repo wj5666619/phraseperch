@@ -186,6 +186,7 @@ export interface AutostartStatus {
   isAdmin: boolean;
   hkcu: boolean;
   hklm: boolean;
+  taskInstalled: boolean;
 }
 
 export interface ClipboardHistoryStatus {

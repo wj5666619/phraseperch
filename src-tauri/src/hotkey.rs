@@ -30,7 +30,7 @@ fn focus_search(app: &AppHandle) {
 /// 触发一次队列粘贴，并把最新队列同步给前端。
 fn trigger_paste(app: &AppHandle, plain: bool) {
     let state = app.state::<Arc<AppState>>().inner().clone();
-    let _ = commands::paste_next_inner(&state, plain);
+    let _ = commands::paste_next_inner(app, &state, plain);
     let queue = state.queue.lock().unwrap().clone();
     let _ = app.emit("queue-changed", queue);
 }

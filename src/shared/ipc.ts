@@ -238,6 +238,9 @@ export const api = {
   restartAsAdmin(): Promise<void> {
     return invoke("restart_as_admin_command");
   },
+  elevatedAutostartSet(install: boolean): Promise<void> {
+    return invoke("elevated_autostart_set", { install });
+  },
   clipboardHistory(): Promise<ClipboardHistoryStatus> {
     return invoke("clipboard_history_command");
   },
