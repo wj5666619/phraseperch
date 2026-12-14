@@ -1363,25 +1363,6 @@ pub fn open_external(
         }
     };
 
-    // 按内容类型查找绑定的自定义程序；code 回退 text
-    let settings = state.settings.lock().unwrap().clone();
-    let override_app = settings
-        .app_overrides
-        .get(entry.content_type.as_str())
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .or_else(|| {
-            if entry.content_type == "code" {
-                settings
-                    .app_overrides
-                    .get("text")
-                    .map(|s| s.trim().to_string())
-                    .filter(|s| !s.is_empty())
-            } else {
-                None
-            }
-        });
-
     let is_image = entry.content_type == "image";
     let is_file = entry.content_type == "file";
     let path: std::path::PathBuf = if is_image {
@@ -1408,26 +1389,10 @@ pub fn open_external(
         p
     };
 
-    // 优先用绑定的自定义程序拉起；程序缺失或拉起失败时回退系统默认
-    let mut opened_by_override = false;
-    if let Some(prog) = override_app {
-        let exe = std::path::PathBuf::from(&prog);
-        if exe.exists() {
-            match std::process::Command::new(&exe)
-                .arg(path.to_string_lossy().as_ref())
-                .spawn()
-            {
-                Ok(_) => opened_by_override = true,
-                Err(e) => eprintln!("自定义程序拉起失败，回退系统默认：{e}"),
-            }
-        }
-    }
-
-    if !opened_by_override {
-        app.opener()
-            .open_path(path.to_string_lossy().as_ref(), None::<&str>)
-            .map_err(|e| format!("打开默认应用失败：{e}"))?;
-    }
+    // 统一由系统默认应用打开
+    app.opener()
+        .open_path(path.to_string_lossy().as_ref(), None::<&str>)
+        .map_err(|e| format!("打开默认应用失败：{e}"))?;
 
     // 文本条目：监听临时文件变更，编辑器保存后回写条目
     if !is_image && !is_file {

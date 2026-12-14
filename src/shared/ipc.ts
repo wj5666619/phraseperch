@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { ClipboardEntry, Settings, UpdateStatus, ImportResult, BackupResult, StickerInfo, EncStatus, LanStatus, LanMessage, DeviceInfo, InstalledApp, AutostartStatus, ClipboardHistoryStatus, ThemePack, TextFilePreview } from "./types";
+import type { ClipboardEntry, Settings, UpdateStatus, ImportResult, BackupResult, StickerInfo, EncStatus, LanStatus, LanMessage, DeviceInfo, AutostartStatus, ClipboardHistoryStatus, ThemePack, TextFilePreview } from "./types";
 
 export interface ListParams {
   [key: string]: unknown;
@@ -130,9 +130,6 @@ export const api = {
   },
   openExternal(id: number): Promise<void> {
     return invoke("open_external", { id });
-  },
-  listInstalledApps(): Promise<InstalledApp[]> {
-    return invoke("list_installed_apps");
   },
   setBackground(source: string | null): Promise<string> {
     return invoke("set_background", { source });

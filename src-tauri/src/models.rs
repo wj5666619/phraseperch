@@ -266,9 +266,6 @@ pub struct Settings {
     /// 历史保留天数（0 = 不过期；非置顶条目超期清理）
     #[serde(default)]
     pub cleanup_days: i64,
-    /// 按内容类型绑定的打开程序：content_type → 可执行文件绝对路径；空则用系统默认
-    #[serde(default)]
-    pub app_overrides: std::collections::HashMap<String, String>,
 
     /// 列表/外观显示开关：是否显示顶部搜索栏
     #[serde(default = "default_true")]
@@ -507,7 +504,6 @@ impl Default for Settings {
             auto_download_update: default_true(),
             custom_background: String::new(),
             cleanup_days: 0,
-            app_overrides: std::collections::HashMap::new(),
             show_search: true,
             show_tags: true,
             show_time: true,

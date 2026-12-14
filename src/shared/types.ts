@@ -101,7 +101,6 @@ export interface Settings {
   auto_download_update: boolean;
   custom_background: string;
   cleanup_days: number;
-  app_overrides: Record<string, string>;
   show_search: boolean;
   show_tags: boolean;
   show_time: boolean;
@@ -179,11 +178,6 @@ export interface DeviceInfo {
   id: string;
   name: string;
   lastSeen: number;
-}
-
-export interface InstalledApp {
-  name: string;
-  path: string;
 }
 
 export interface AutostartStatus {

@@ -1,6 +1,5 @@
 mod admin;
 mod app_icon;
-mod apps;
 mod autostart;
 mod backup;
 mod classify;
@@ -193,7 +192,6 @@ pub fn run() {
             commands::queue_paste_next,
             commands::open_external,
             commands::open_external_url,
-            apps::list_installed_apps,
             commands::set_background,
             commands::get_update_status,
             commands::download_and_install,

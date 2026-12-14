@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { X, ImagePlus, Trash2, Plus, ChevronRight } from "lucide-react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import type { Settings, AppCleanupPolicy, UpdateStatus, ImportResult, BackupResult, EncStatus, LanStatus, LanMessage, DeviceInfo, InstalledApp, AutostartStatus, ClipboardHistoryStatus, ThemePack } from "../../shared/types";
+import type { Settings, AppCleanupPolicy, UpdateStatus, ImportResult, BackupResult, EncStatus, LanStatus, LanMessage, DeviceInfo, AutostartStatus, ClipboardHistoryStatus, ThemePack } from "../../shared/types";
 import { api } from "../../shared/ipc";
 import { playTick } from "../../shared/sound";
 import pkg from "../../../package.json";
@@ -85,7 +85,6 @@ const SECTIONS: SectionMeta[] = [
   { key: "clipboard", titleKey: "settings.group.clipboard", group: "clipboard" },
   { key: "rules", titleKey: "settings.group.rules", group: "clipboard" },
   { key: "privacy", titleKey: "settings.group.privacy", group: "data" },
-  { key: "openApp", titleKey: "settings.group.openApp", group: "clipboard" },
   { key: "lan", titleKey: "settings.group.lan", group: "sync" },
   { key: "security", titleKey: "settings.group.security", group: "data" },
   { key: "import", titleKey: "import.title", group: "data" },
@@ -311,7 +310,6 @@ export default function SettingsPanel({
   const [backupDataResult, setBackupDataResult] = useState<BackupResult | null>(null);
   const [backupDataError, setBackupDataError] = useState("");
   const [importError, setImportError] = useState("");
-  const [installedApps, setInstalledApps] = useState<InstalledApp[]>([]);
   const [backupBusy, setBackupBusy] = useState(false);
   const [backupMsg, setBackupMsg] = useState("");
   const [backupError, setBackupError] = useState("");
@@ -365,7 +363,6 @@ export default function SettingsPanel({
     api.lanMessages().then(setLanMsgList);
     api.lanDevices().then(setLanDevices);
     api.lanLocalAddrs().then(setLanAddrs);
-    api.listInstalledApps().then(setInstalledApps);
     api.adminStatus().then(setAutoStatus);
     api.clipboardHistory().then(setClipHistory);
     api.listThemes().then(setThemePacks);
@@ -1117,40 +1114,6 @@ export default function SettingsPanel({
     update("custom_background", path);
   };
 
-  const APP_TARGETS = [
-    { type: "text", labelKey: "filter.type.text" },
-    { type: "image", labelKey: "filter.type.image" },
-    { type: "video", labelKey: "filter.type.video" },
-    { type: "file", labelKey: "filter.type.file" },
-  ];
-
-  const pickApp = async (type: string) => {
-    const selected = await open({
-      filters: [{ name: t("settings.programFilter"), extensions: ["exe"] }],
-      multiple: false,
-    });
-    if (typeof selected === "string" && selected) {
-      update("app_overrides", { ...settings.app_overrides, [type]: selected });
-    }
-  };
-
-  const clearApp = (type: string) => {
-    const next = { ...settings.app_overrides };
-    delete next[type];
-    update("app_overrides", next);
-  };
-
-  const pickAppFromList = (type: string, path: string) => {
-    if (!path) {
-      clearApp(type);
-      return;
-    }
-    update("app_overrides", { ...settings.app_overrides, [type]: path });
-  };
-
-  const appNameOf = (p: string) =>
-    p ? p.split(/[\\/]/).pop() ?? p : "";
-
   return (
     <div className="settings-panel settings-panel--split">
       <nav className="settings-nav">
@@ -1896,45 +1859,6 @@ export default function SettingsPanel({
         </Row>
         {hotkeyError && <div className="hotkey-error">{hotkeyError}</div>}
         {sysError && <div className="hotkey-error">{sysError}</div>}
-      </Group>
-
-      <Group title={t("settings.group.openApp")} hidden={activeSection !== "openApp"}>
-        {APP_TARGETS.map((target) => {
-          const prog = settings.app_overrides[target.type]?.trim() ?? "";
-          return (
-            <Row
-              key={target.type}
-              label={t(target.labelKey)}
-              desc={prog ? appNameOf(prog) : t("common.systemDefault")}
-            >
-              <div className="override-actions">
-                <select
-                  className="header-select"
-                  value={prog}
-                  onChange={(e) => pickAppFromList(target.type, e.target.value)}
-                >
-                  <option value="">{t("common.systemDefault")}</option>
-                  {installedApps.map((a) => (
-                    <option key={a.path} value={a.path}>
-                      {a.name}
-                    </option>
-                  ))}
-                  {prog && !installedApps.some((a) => a.path === prog) && (
-                    <option value={prog}>{appNameOf(prog)}</option>
-                  )}
-                </select>
-                <button className="btn" onClick={() => pickApp(target.type)}>
-                  {t("settings.chooseProgram")}
-                </button>
-                {prog && (
-                  <button className="btn ghost" onClick={() => clearApp(target.type)}>
-                    {t("common.clear")}
-                  </button>
-                )}
-              </div>
-            </Row>
-          );
-        })}
       </Group>
 
       <Group title={t("settings.group.lan")} hidden={activeSection !== "lan"}>

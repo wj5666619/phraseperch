@@ -41,7 +41,6 @@ export const zhDict: Record<string, string> = {
   "settings.group.general": "常规设置",
   "settings.group.about": "关于与更新",
   "settings.group.sync": "同步与传输",
-  "settings.group.openApp": "默认打开程序",
 
   // 通用动作
   "action.copy": "复制",
@@ -327,8 +326,6 @@ export const zhDict: Record<string, string> = {
   "settings.hintIgnoreNormalize": "支持可执行名或程序名，自动忽略 .exe 后缀与大小写",
   "settings.policyEnabled": "启用此策略",
   "settings.deletePolicy": "删除策略",
-  "settings.chooseProgram": "选择程序",
-  "settings.programFilter": "程序",
   "settings.imageFilter": "图片",
   "settings.addPolicy": "新增策略",
   "settings.checkUpdate": "检查更新",

@@ -23,6 +23,8 @@ import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
 import {
   getCurrentWindow,
   currentMonitor,
+  primaryMonitor,
+  availableMonitors,
   cursorPosition,
   LogicalSize,
   LogicalPosition,
@@ -128,6 +130,7 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
   const { announcements, dismiss: dismissAnnouncement } = useAnnouncements(announcementsEnabled);
   const t = useT();
   const [docked, setDocked] = useState(false);
+  const dockedRef = useRef(false);
   const dockTimer = useRef<number | null>(null);
   const toastTimer = useRef<number | null>(null);
   const listRef = useRef<VirtuosoHandle>(null);
@@ -273,10 +276,20 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
     }
   };
 
+  // 显示器解析：光标所在屏优先，失败回退主显示器 / 首个可用显示器，避免多屏下定位落空
+  const resolveMonitor = async () => {
+    return (
+      (await currentMonitor()) ??
+      (await primaryMonitor()) ??
+      (await availableMonitors())[0] ??
+      null
+    );
+  };
+
   // ===== 边缘停靠：贴右缘收缩为窄条，鼠标靠近呼出，离开延迟收回 =====
   const dockToEdge = async () => {
     try {
-      const mon = await currentMonitor();
+      const mon = await resolveMonitor();
       if (!mon) return;
       const scale = mon.scaleFactor || 1;
       const mw = mon.size.width / scale;
@@ -288,38 +301,69 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
       await win.setSize(new LogicalSize(DOCK_WIDTH, mh));
       await win.setPosition(new LogicalPosition(mx + mw - DOCK_WIDTH, my));
       setDocked(true);
+      dockedRef.current = true;
     } catch {
       /* 显示器信息不可用时保持现状 */
     }
   };
 
-  const undockToCenter = async () => {
+  // 从停靠窄条恢复到正常窗口：恢复默认尺寸并居中（仅退出停靠时调用）
+  const restoreFromDock = async () => {
     try {
-      const mon = await currentMonitor();
+      const mon = await resolveMonitor();
+      // 无论能否解析到显示器，都先恢复最小约束与默认尺寸，避免窗口卡在停靠窄条
+      await win.setMinSize(new LogicalSize(MIN_W, MIN_H));
+      await win.setSize(new LogicalSize(NORMAL_W, NORMAL_H));
+      if (mon) {
+        const scale = mon.scaleFactor || 1;
+        const mw = mon.size.width / scale;
+        const mh = mon.size.height / scale;
+        const mx = mon.position.x / scale;
+        const my = mon.position.y / scale;
+        await win.setPosition(
+          new LogicalPosition(
+            mx + Math.max(0, (mw - NORMAL_W) / 2),
+            my + Math.max(0, (mh - NORMAL_H) / 2)
+          )
+        );
+      }
+      setDocked(false);
+      dockedRef.current = false;
+    } catch {
+      /* ignore */
+    }
+  };
+
+  // 仅把窗口位置约束在显示器内，不改动用户已调整的尺寸（普通聚焦唤起用）
+  const ensureOnScreen = async () => {
+    try {
+      const mon = await resolveMonitor();
       if (!mon) return;
       const scale = mon.scaleFactor || 1;
       const mw = mon.size.width / scale;
       const mh = mon.size.height / scale;
       const mx = mon.position.x / scale;
       const my = mon.position.y / scale;
-      await win.setMinSize(new LogicalSize(MIN_W, MIN_H));
-      await win.setSize(new LogicalSize(NORMAL_W, NORMAL_H));
-      await win.setPosition(
-        new LogicalPosition(
-          mx + Math.max(0, (mw - NORMAL_W) / 2),
-          my + Math.max(0, (mh - NORMAL_H) / 2)
-        )
-      );
-      setDocked(false);
+      const size = await win.outerSize();
+      const pos = await win.outerPosition();
+      const w = size.width / scale;
+      const h = size.height / scale;
+      let tx = pos.x / scale;
+      let ty = pos.y / scale;
+      if (tx < mx + 5) tx = mx + 5;
+      if (tx + w > mx + mw - 5) tx = mx + mw - w - 5;
+      if (ty < my + 5) ty = my + 5;
+      if (ty + h > my + mh - 5) ty = my + mh - h - 5;
+      await win.setPosition(new LogicalPosition(tx, ty));
     } catch {
       /* ignore */
     }
   };
 
-  // 跟随鼠标：窗口定位到光标下方居中，并约束在当前显示器内
+  // 跟随鼠标：定位到光标下方居中，保留当前窗口尺寸
   const followMouse = async () => {
     try {
-      const mon = await currentMonitor();
+      const mon = await resolveMonitor();
       const cursorPhys = await cursorPosition();
       const scale = mon?.scaleFactor || 1;
       const mw = (mon?.size.width ?? NORMAL_W) / scale;
@@ -327,8 +371,9 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
       const mx = (mon?.position.x ?? 0) / scale;
       const my = (mon?.position.y ?? 0) / scale;
       const cursor = { x: cursorPhys.x / scale, y: cursorPhys.y / scale };
-      const w = NORMAL_W;
-      const h = NORMAL_H;
+      const size = await win.outerSize();
+      const w = size.width / scale;
+      const h = size.height / scale;
       let tx = cursor.x - w / 2;
       let ty = cursor.y + 12;
       if (tx < mx + 5) tx = mx + 5;
@@ -339,9 +384,9 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
       }
       if (ty < my + 5) ty = my + 5;
       await win.setMinSize(new LogicalSize(MIN_W, MIN_H));
-      await win.setSize(new LogicalSize(w, h));
       await win.setPosition(new LogicalPosition(tx, ty));
       setDocked(false);
+      dockedRef.current = false;
     } catch {
       /* 光标或显示器不可用时保持现状 */
     }
@@ -356,12 +401,12 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
     } else if (followMouseEnabled) {
       followMouse();
     } else {
-      undockToCenter();
+      restoreFromDock();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [edgeDocking, followMouseEnabled]);
 
-  // 每次窗口聚焦唤起时，按最新设置重新定位：跟随鼠标则定位到光标下方，否则居中。
+  // 每次窗口聚焦唤起时按设置定位；非停靠态不重置用户已调整的窗口尺寸。
   useEffect(() => {
     const unlisten = win.onFocusChanged((focused) => {
       if (!focused) return;
@@ -369,8 +414,10 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
       if (!s || s.edge_docking) return;
       if (s.follow_mouse) {
         void followMouse();
+      } else if (dockedRef.current) {
+        void restoreFromDock();
       } else {
-        void undockToCenter();
+        void ensureOnScreen();
       }
     });
     return () => {
@@ -384,7 +431,7 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
       window.clearTimeout(dockTimer.current);
       dockTimer.current = null;
     }
-    if (edgeDocking && docked) undockToCenter();
+    if (edgeDocking && docked) restoreFromDock();
   };
 
   const handleDockLeave = () => {

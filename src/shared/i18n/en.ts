@@ -41,7 +41,6 @@ export const enDict: Record<string, string> = {
   "settings.group.general": "General",
   "settings.group.about": "About & updates",
   "settings.group.sync": "Sync & transfer",
-  "settings.group.openApp": "Default app",
 
   // Actions
   "action.copy": "Copy",
@@ -327,8 +326,6 @@ export const enDict: Record<string, string> = {
   "settings.hintIgnoreNormalize": "Executable or app name; .exe suffix and case are ignored",
   "settings.policyEnabled": "Enable this policy",
   "settings.deletePolicy": "Delete policy",
-  "settings.chooseProgram": "Choose program",
-  "settings.programFilter": "Program",
   "settings.imageFilter": "Image",
   "settings.addPolicy": "New policy",
   "settings.checkUpdate": "Check for updates",
