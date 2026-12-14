@@ -186,6 +186,7 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
     let unlistenQueue: (() => void) | undefined;
     let unlistenSearch: (() => void) | undefined;
     let unlistenSync: (() => void) | undefined;
+    let unlistenAudio: (() => void) | undefined;
     listen<ClipboardEntry[]>("queue-changed", (e) => setQueue(e.payload)).then(
       (u) => {
         unlistenQueue = u;
@@ -208,10 +209,28 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
     }).then((u) => {
       unlistenSync = u;
     });
+    // 全局热键复制/粘贴成功后的提示音：读最新设置，按复制/粘贴开关与音量发声
+    listen<{ kind: "copy" | "paste" }>("audio-feedback", async (e) => {
+      let s = settings;
+      try {
+        s = await api.getSettings();
+      } catch {
+        /* 读取失败时沿用当前快照 */
+      }
+      const volume = s?.sound_volume ?? 0.12;
+      if (e.payload.kind === "copy") {
+        playTick(s?.sound_feedback ?? true, volume, 880);
+      } else {
+        playTick(s?.sound_paste ?? true, volume, 620);
+      }
+    }).then((u) => {
+      unlistenAudio = u;
+    });
     return () => {
       unlistenQueue?.();
       unlistenSearch?.();
       unlistenSync?.();
+      unlistenAudio?.();
     };
   }, []);
 
@@ -532,7 +551,7 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
 
   const handlePaste = async (entry: ClipboardEntry, plain = false) => {
     await api.pasteEntry(entry.id, plain);
-    playTick(settings?.sound_paste ?? true, settings?.sound_volume ?? 0.12);
+    playTick(settings?.sound_paste ?? true, settings?.sound_volume ?? 0.12, 620);
     showToast(t("toast.pasted"));
     reload();
     await maybeHidePanel();
@@ -680,7 +699,7 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
         ? t("toast.pastedCount").replace("{n}", String(count))
         : t("toast.queueEmpty")
     );
-    if (count > 0) playTick(settings?.sound_paste ?? true, settings?.sound_volume ?? 0.12);
+    if (count > 0) playTick(settings?.sound_paste ?? true, settings?.sound_volume ?? 0.12, 620);
     setQueue([]);
     reload();
     await maybeHidePanel();

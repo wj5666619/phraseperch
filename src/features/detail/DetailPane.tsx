@@ -24,6 +24,7 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
 import { getVideoThumb } from "../../shared/videoThumb";
 import { useT, useLang } from "../../shared/i18n";
+import { playTick } from "../../shared/sound";
 
 const I18N_TYPE_KEYS: Record<string, string> = {
   text: "filter.type.text",
@@ -66,6 +67,14 @@ export default function DetailPane({ entry, onClose, onChanged, onDelete }: Prop
 
   const EDITABLE_TYPES = ["text", "link", "code", "rich_text"];
   const canEdit = entry !== null && EDITABLE_TYPES.includes(entry.content_type);
+
+  const copyEntry = async (plain: boolean) => {
+    if (!entry) return;
+    await api.copyToClipboard(entry.id, plain);
+    const s = await api.getSettings().catch(() => null);
+    playTick(s?.sound_feedback ?? true, s?.sound_volume ?? 0.12, 880);
+    onChanged();
+  };
 
   useEffect(() => {
     api.getSettings().then((s) => {
@@ -354,7 +363,7 @@ export default function DetailPane({ entry, onClose, onChanged, onDelete }: Prop
             {revealed ? tr("state.hide") : tr("state.reveal")}
           </button>
         )}
-        <button className="btn" onClick={() => api.copyToClipboard(entry.id, false).then(onChanged)}>
+        <button className="btn" onClick={() => copyEntry(false)}>
           <Copy size={15} /> {tr("action.copy")}
         </button>
         {canEdit && !editing && (
@@ -376,7 +385,7 @@ export default function DetailPane({ entry, onClose, onChanged, onDelete }: Prop
         <button
           className="btn"
           title={tr("detail.plainTitle")}
-          onClick={() => api.copyToClipboard(entry.id, true).then(onChanged)}
+          onClick={() => copyEntry(true)}
         >
           <AlignLeft size={15} /> {tr("action.copyPlain")}
         </button>

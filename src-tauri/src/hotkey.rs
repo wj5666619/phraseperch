@@ -30,7 +30,11 @@ fn focus_search(app: &AppHandle) {
 /// 触发一次队列粘贴，并把最新队列同步给前端。
 fn trigger_paste(app: &AppHandle, plain: bool) {
     let state = app.state::<Arc<AppState>>().inner().clone();
-    let _ = commands::paste_next_inner(app, &state, plain);
+    let pasted = commands::paste_next_inner(app, &state, plain);
+    // 粘贴成功后通知前端按「粘贴提示音」开关与音量发声（后端不直接播音效）
+    if matches!(pasted, Ok(Some(_))) {
+        let _ = app.emit("audio-feedback", serde_json::json!({ "kind": "paste" }));
+    }
     let queue = state.queue.lock().unwrap().clone();
     let _ = app.emit("queue-changed", queue);
 }
@@ -38,7 +42,10 @@ fn trigger_paste(app: &AppHandle, plain: bool) {
 /// 只复制最近一条条目到剪贴板，不执行粘贴注入。
 fn copy_only(app: &AppHandle) {
     let state = app.state::<Arc<AppState>>().inner().clone();
-    let _ = commands::copy_latest_to_clipboard(&state);
+    // 复制成功后通知前端按「复制提示音」开关与音量发声
+    if commands::copy_latest_to_clipboard(&state).is_ok() {
+        let _ = app.emit("audio-feedback", serde_json::json!({ "kind": "copy" }));
+    }
 }
 
 /// 绑定单个快捷键；字符串解析失败或被占用时返回 false，不影响其他热键。

@@ -8,6 +8,7 @@ import { getVideoThumb } from "../../shared/videoThumb";
 import type { ClipboardEntry } from "../../shared/types";
 import { I18nProvider, normalizeLang, useT, type Lang } from "../../shared/i18n";
 import { formatRelative } from "../../shared/format";
+import { playTick } from "../../shared/sound";
 
 /// 卡片缩略图：图片取落盘原图；视频惰性拉封面，抽帧失败返回空（走文件名行）。
 function PreviewThumb({ entry }: { entry: ClipboardEntry }) {
@@ -114,6 +115,8 @@ function PreviewInner() {
   const copy = useCallback(
     async (entry: ClipboardEntry) => {
       await api.copyToClipboard(entry.id, false);
+      const s = await api.getSettings().catch(() => null);
+      playTick(s?.sound_feedback ?? true, s?.sound_volume ?? 0.12, 880);
       setCopiedId(entry.id);
       window.setTimeout(() => setCopiedId(null), 1200);
     },
@@ -122,6 +125,8 @@ function PreviewInner() {
 
   const paste = useCallback(async (entry: ClipboardEntry) => {
     await api.pasteEntry(entry.id, false);
+    const s = await api.getSettings().catch(() => null);
+    playTick(s?.sound_paste ?? true, s?.sound_volume ?? 0.12, 620);
     close();
   }, [close]);
 

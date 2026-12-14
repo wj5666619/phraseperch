@@ -193,6 +193,7 @@ export const enDict: Record<string, string> = {
   "settings.soundPaste": "Paste sound",
   "settings.soundPaste.desc": "Play a sound on paste too",
   "settings.soundVolume": "Volume",
+  "settings.soundPreview": "Preview",
   "settings.deduplicate": "Deduplicate",
   "settings.deduplicate.desc": "Skip recent duplicates",
   "merge.title": "Merge duplicates",

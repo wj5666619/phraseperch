@@ -193,6 +193,7 @@ export const zhDict: Record<string, string> = {
   "settings.soundPaste": "粘贴提示音",
   "settings.soundPaste.desc": "粘贴成功时也播放提示音",
   "settings.soundVolume": "音量",
+  "settings.soundPreview": "试听",
   "settings.deduplicate": "自动去重",
   "settings.deduplicate.desc": "跳过与最近重复的内容",
   "merge.title": "合并重复条目",

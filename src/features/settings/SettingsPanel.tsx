@@ -5,6 +5,7 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import type { Settings, AppCleanupPolicy, UpdateStatus, ImportResult, BackupResult, EncStatus, LanStatus, LanMessage, DeviceInfo, InstalledApp, AutostartStatus, ClipboardHistoryStatus, ThemePack } from "../../shared/types";
 import { api } from "../../shared/ipc";
+import { playTick } from "../../shared/sound";
 import pkg from "../../../package.json";
 import { useT, useLang } from "../../shared/i18n";
 import { formatRelative } from "../../shared/format";
@@ -1296,6 +1297,16 @@ export default function SettingsPanel({
             value={settings.sound_volume || 0.12}
             onChange={(e) => update("sound_volume", Number(e.target.value))}
           />
+          <button
+            className="btn"
+            onClick={() => {
+              const v = settings?.sound_volume ?? 0.12;
+              playTick(true, v, 880);
+              window.setTimeout(() => playTick(true, v, 620), 180);
+            }}
+          >
+            {t("settings.soundPreview")}
+          </button>
         </Row>
       </Group>
 

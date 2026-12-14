@@ -45,8 +45,9 @@ export function bindAudioWarmup(): void {
 }
 
 /// 播放一次成功提示音；enabled 为 false 时静默，volume 为 0.0–1.0。
+/// freq 区分复制/粘贴音色：复制偏高（880Hz），粘贴偏低（620Hz）。
 /// 先等待 AudioContext 解除 suspended 再排振荡器，避免 WebView2 首声被吞。
-export function playTick(enabled: boolean, volume = 0.12) {
+export function playTick(enabled: boolean, volume = 0.12, freq = 880) {
   if (!enabled) return;
   const v = Math.min(1, Math.max(0, volume));
   try {
@@ -63,23 +64,23 @@ export function playTick(enabled: boolean, volume = 0.12) {
       void ctxLocal
         .resume()
         .then(() => {
-          if (ctxLocal.state === "running") scheduleTick(ctxLocal, v);
+          if (ctxLocal.state === "running") scheduleTick(ctxLocal, v, freq);
           else fallbackBeep();
         })
         .catch(() => fallbackBeep());
     } else {
-      scheduleTick(ctxLocal, v);
+      scheduleTick(ctxLocal, v, freq);
     }
   } catch {
     fallbackBeep();
   }
 }
 
-function scheduleTick(audio: AudioContext, v: number) {
+function scheduleTick(audio: AudioContext, v: number, freq: number) {
   const osc = audio.createOscillator();
   const gain = audio.createGain();
   osc.type = "sine";
-  osc.frequency.value = 880;
+  osc.frequency.value = freq;
   const now = audio.currentTime;
   gain.gain.setValueAtTime(0.0001, now);
   gain.gain.exponentialRampToValueAtTime(v, now + 0.012);

@@ -549,12 +549,14 @@ pub fn remove_tag(state: AppStateState, tag: String) -> Result<(), String> {
         let next: Vec<String> = tags.into_iter().filter(|t| t != &tag).collect();
         db::update_tags(&conn, id, &next).map_err(|e| e.to_string())?;
     }
-    // 同步移除独立标签表与配色覆盖
-    let mut settings = state.settings.lock().unwrap().clone();
-    settings.tag_names.retain(|t| t != &tag);
-    settings.tag_colors.remove(&tag.to_lowercase());
-    drop(settings);
-    crate::settings::save(&state.data_dir, &state.settings.lock().unwrap().clone())?;
+    // 同步移除独立标签表与配色覆盖（先写回内存，再落盘）
+    {
+        let mut settings = state.settings.lock().unwrap();
+        settings.tag_names.retain(|t| t != &tag);
+        settings.tag_colors.remove(&tag.to_lowercase());
+        let disk = settings.clone();
+        crate::settings::save(&state.data_dir, &disk)?;
+    }
     Ok(())
 }
 
@@ -600,12 +602,14 @@ pub fn add_tag(state: AppStateState, name: String) -> Result<(), String> {
     if name.is_empty() {
         return Err("标签名不能为空".to_string());
     }
-    let mut settings = state.settings.lock().unwrap().clone();
-    if !settings.tag_names.contains(&name) {
-        settings.tag_names.push(name);
+    {
+        let mut settings = state.settings.lock().unwrap();
+        if !settings.tag_names.contains(&name) {
+            settings.tag_names.push(name);
+        }
+        let disk = settings.clone();
+        crate::settings::save(&state.data_dir, &disk)?;
     }
-    drop(settings);
-    crate::settings::save(&state.data_dir, &state.settings.lock().unwrap().clone())?;
     Ok(())
 }
 
@@ -638,30 +642,27 @@ pub fn rename_tag(
     let conn = lock_db(&state);
     db::rename_tag(&conn, &old, &new).map_err(|e| e.to_string())?;
 
-    // 迁移标签配色覆盖与独立标签表：旧 → 新（不覆盖新键已有配色）
-    let mut settings = state.settings.lock().unwrap().clone();
-    let old_key = old.to_lowercase();
-    let new_key = new.to_lowercase();
-    if let Some(color) = settings.tag_colors.remove(&old_key) {
-        settings
-            .tag_colors
-            .entry(new_key)
-            .or_insert(color);
+    // 迁移标签配色覆盖与独立标签表：旧 → 新（不覆盖新键已有配色）；先写回内存再落盘
+    {
+        let mut settings = state.settings.lock().unwrap();
+        let old_key = old.to_lowercase();
+        let new_key = new.to_lowercase();
+        if let Some(color) = settings.tag_colors.remove(&old_key) {
+            settings.tag_colors.entry(new_key).or_insert(color);
+        }
+        settings.tag_names = settings
+            .tag_names
+            .iter()
+            .map(|t| if t == &old { new.clone() } else { t.clone() })
+            .fold(Vec::<String>::new(), |mut acc, t| {
+                if !acc.contains(&t) {
+                    acc.push(t);
+                }
+                acc
+            });
+        let disk = settings.clone();
+        crate::settings::save(&state.data_dir, &disk)?;
     }
-    settings.tag_names = settings
-        .tag_names
-        .into_iter()
-        .map(|t| if t == old { new.clone() } else { t })
-        .collect::<Vec<_>>()
-        .into_iter()
-        .fold(Vec::<String>::new(), |mut acc, t| {
-            if !acc.contains(&t) {
-                acc.push(t);
-            }
-            acc
-        });
-    drop(settings);
-    crate::settings::save(&state.data_dir, &state.settings.lock().unwrap().clone())?;
     Ok(())
 }
 
