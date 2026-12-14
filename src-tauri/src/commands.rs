@@ -1491,6 +1491,35 @@ pub fn import_history_db(
   crate::import_history::import_file(&path, state.inner(), Some(&app))
 }
 
+/// 更新检查 / 下载安装失败的错误分类 key。
+/// 前端据此映射为可读文案，原始后端错误串不直接暴露给用户。
+fn classify_update_error(err: &impl std::fmt::Display) -> String {
+    let raw = err.to_string().to_lowercase();
+    let has = |k: &str| raw.contains(k);
+    if has("signature") || has("minisign") || has("signed") || has("public key")
+        || has("tampered") || has("mismatch")
+    {
+        "signature".to_string()
+    } else if has("semver") || has("serialization") || has("json") || has("parse")
+        || has("url") || has("platform") || has("target")
+    {
+        "manifest".to_string()
+    } else if has("arch") || has("operating system") || has("unsupported") {
+        "arch".to_string()
+    } else if has("temp") || has("extract") || has("zip") || has("archive") || has("binary")
+        || has("privilege") || has("deb") || has("package") || has("install") || has("restore")
+        || has("mount")
+    {
+        "install".to_string()
+    } else if has("network") || has("connect") || has("timeout") || has("dns") || has("reqwest")
+        || has("fetch") || has("release") || has("endpoint") || has("transport") || has("http")
+    {
+        "network".to_string()
+    } else {
+        "unknown".to_string()
+    }
+}
+
 /// 更新检查状态：updater 插件与 Release 签名清单端点已编译进二进制，
 /// `configured` 恒为 true；`available` 由远端 manifest 与本地版本比较得出。
 #[derive(serde::Serialize)]
@@ -1505,6 +1534,7 @@ pub struct UpdateStatus {
     /// 三态：`available` 有更新 / `up_to_date` 已是最新 / `failed` 检查失败。
     status: String,
     latest_version: String,
+    /// 失败时为错误分类 key（network/signature/manifest/arch/install/unknown），否则为空。
     note: String,
 }
 
@@ -1515,7 +1545,6 @@ pub async fn get_update_status(
 ) -> Result<UpdateStatus, String> {
     let settings = state.settings.lock().unwrap().clone();
     let current = env!("CARGO_PKG_VERSION").to_string();
-    let configured = true;
     let mut available = false;
     let mut latest_version = current.clone();
     let mut note = String::new();
@@ -1528,17 +1557,15 @@ pub async fn get_update_status(
                 status = "available".to_string();
                 latest_version = update.version.clone();
             }
-            Ok(None) => {
-                // 已是最新版本
-            }
+            Ok(None) => {}
             Err(e) => {
                 status = "failed".to_string();
-                note = e.to_string();
+                note = classify_update_error(&e);
             }
         },
         Err(e) => {
             status = "failed".to_string();
-            note = e.to_string();
+            note = classify_update_error(&e);
         }
     }
 
@@ -1546,12 +1573,44 @@ pub async fn get_update_status(
         current_version: current,
         channel: settings.update_channel,
         auto_check: settings.auto_update_check,
-        configured,
+        configured: true,
         available,
         status,
         latest_version,
         note,
     })
+}
+
+/// 下载并安装已检测到的更新。下载进度经 `update-download-progress` 事件推送，
+/// 下载完成推送 `update-download-finished`；Windows 下安装器启动后应用会自行退出。
+#[tauri::command]
+pub async fn download_and_install(app: tauri::AppHandle) -> Result<(), String> {
+    let updater = app.updater().map_err(|e| classify_update_error(&e))?;
+    let Some(update) = updater.check().await.map_err(|e| classify_update_error(&e))? else {
+        return Err("no_update".to_string());
+    };
+
+    let mut downloaded: u64 = 0;
+    let progress_app = app.clone();
+    let finish_app = app.clone();
+
+    update
+        .download_and_install(
+            |chunk: usize, total: Option<u64>| {
+                downloaded = downloaded.saturating_add(chunk as u64);
+                let _ = progress_app.emit(
+                    "update-download-progress",
+                    serde_json::json!({ "downloaded": downloaded, "total": total }),
+                );
+            },
+            || {
+                let _ = finish_app.emit("update-download-finished", serde_json::json!({}));
+            },
+        )
+        .await
+        .map_err(|e| classify_update_error(&e))?;
+
+    Ok(())
 }
 
 // 系统蜂鸣兜底：WebView2 内 WebAudio 被自动播放策略挂起或不可用时，

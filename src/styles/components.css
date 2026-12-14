@@ -591,6 +591,19 @@
 .settings-value.lan-off {
   color: var(--text-muted);
 }
+.update-progress {
+  width: 160px;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(126, 136, 158, 0.25);
+  overflow: hidden;
+}
+.update-progress-bar {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 0.2s ease;
+}
 .override-actions {
   display: inline-flex;
   align-items: center;

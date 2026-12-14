@@ -140,6 +140,9 @@ export const api = {
   getUpdateStatus(): Promise<UpdateStatus> {
     return invoke("get_update_status");
   },
+  downloadAndInstall(): Promise<void> {
+    return invoke("download_and_install");
+  },
   importHistoryDb(path: string): Promise<ImportResult> {
     return invoke("import_history_db", { path });
   },

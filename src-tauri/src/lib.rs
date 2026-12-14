@@ -196,6 +196,7 @@ pub fn run() {
             apps::list_installed_apps,
             commands::set_background,
             commands::get_update_status,
+            commands::download_and_install,
             commands::import_history_db,
             commands::read_text_file_preview,
             commands::open_data_folder,

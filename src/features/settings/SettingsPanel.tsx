@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { X, ImagePlus, Trash2, Plus, ChevronRight } from "lucide-react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import type { Settings, AppCleanupPolicy, UpdateStatus, ImportResult, BackupResult, EncStatus, LanStatus, LanMessage, DeviceInfo, InstalledApp, AutostartStatus, ClipboardHistoryStatus, ThemePack } from "../../shared/types";
 import { api } from "../../shared/ipc";
+import pkg from "../../../package.json";
 import { useT, useLang } from "../../shared/i18n";
 import { formatRelative } from "../../shared/format";
 import { ConfigQrBlock } from "./ConfigQrBlock";
@@ -279,6 +280,8 @@ function PolicyCard({
   );
 }
 
+const RELEASE_URL = "https://github.com/wj5666619/phraseperch/releases/latest";
+
 export default function SettingsPanel({
   onChanged,
 }: {
@@ -295,6 +298,11 @@ export default function SettingsPanel({
   const [customInput, setCustomInput] = useState("");
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus | null>(null);
   const [updateChecking, setUpdateChecking] = useState(false);
+  const [updateBusy, setUpdateBusy] = useState(false);
+  const [updatePhase, setUpdatePhase] = useState<"idle" | "downloading" | "ready">("idle");
+  const [updateProgress, setUpdateProgress] = useState<{ downloaded: number; total: number | null } | null>(null);
+  const [updateError, setUpdateError] = useState("");
+  const updateCheckRef = useRef<Promise<UpdateStatus> | null>(null);
   const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState<ImportResult | null>(null);
   const [importProgress, setImportProgress] = useState<{ done: number; total: number } | null>(null);
@@ -338,7 +346,13 @@ export default function SettingsPanel({
       setSettings(s);
       // 仅当开启「启动时自动检查更新」才拉取更新状态；关闭时由手动按钮触发
       if (s.auto_update_check) {
-        api.getUpdateStatus().then(setUpdateStatus);
+        api
+          .getUpdateStatus()
+          .then((st) => {
+            // 自动检查失败静默：不把失败态强提示给用户，保留未检查状态
+            if (st.status !== "failed") setUpdateStatus(st);
+          })
+          .catch(() => {});
       }
     });
     api.encryptionStatus().then(setEncStatus);
@@ -353,8 +367,18 @@ export default function SettingsPanel({
     const unlistenHotkey = listen<string[]>("hotkey-failed", (e) =>
       setFailedFields(new Set(e.payload))
     );
+    const unlistenProgress = listen<{ downloaded: number; total: number | null }>(
+      "update-download-progress",
+      (e) => setUpdateProgress(e.payload)
+    );
+    const unlistenFinished = listen("update-download-finished", () => {
+      setUpdatePhase("ready");
+      setUpdateProgress(null);
+    });
     return () => {
       unlistenHotkey.then((fn) => fn());
+      unlistenProgress.then((fn) => fn());
+      unlistenFinished.then((fn) => fn());
     };
   }, []);
 
@@ -489,14 +513,72 @@ export default function SettingsPanel({
   const conflictWith = (field: HotkeyField, accel: string) =>
     HOTKEY_FIELDS.some((f) => f.key !== field && settings[f.key] === accel);
 
-  const refreshUpdate = async () => {
-    setUpdateChecking(true);
-    try {
-      const status = await api.getUpdateStatus();
-      setUpdateStatus(status);
-    } finally {
-      setUpdateChecking(false);
+  const updateErrorText = (key: string) => {
+    const map: Record<string, string> = {
+      network: t("settings.err.network"),
+      signature: t("settings.err.signature"),
+      manifest: t("settings.err.manifest"),
+      arch: t("settings.err.arch"),
+      install: t("settings.err.install"),
+      unknown: t("settings.err.unknown"),
+    };
+    return map[key] ?? t("settings.err.unknown");
+  };
+
+  const checkUpdate = () => {
+    if (!updateCheckRef.current) {
+      setUpdateChecking(true);
+      updateCheckRef.current = api
+        .getUpdateStatus()
+        .then((status) => {
+          setUpdateStatus(status);
+          setUpdateError(status.status === "failed" ? status.note : "");
+          return status;
+        })
+        .catch((e) => {
+          setUpdateError(typeof e === "string" ? e : "unknown");
+          throw e;
+        })
+        .finally(() => {
+          setUpdateChecking(false);
+          updateCheckRef.current = null;
+        });
     }
+    return updateCheckRef.current;
+  };
+
+  const refreshUpdate = () => {
+    setUpdatePhase("idle");
+    setUpdateProgress(null);
+    setUpdateError("");
+    void checkUpdate();
+  };
+
+  const startDownload = async () => {
+    setUpdateBusy(true);
+    setUpdateError("");
+    setUpdatePhase("downloading");
+    setUpdateProgress(null);
+    try {
+      await api.downloadAndInstall();
+      setUpdatePhase("ready");
+    } catch (e) {
+      setUpdateBusy(false);
+      setUpdatePhase("idle");
+      setUpdateError(typeof e === "string" ? e : "unknown");
+    }
+  };
+
+  const openRelease = () => {
+    void api.openExternalUrl(RELEASE_URL);
+  };
+
+  const downloadPercent = () => {
+    if (!updateProgress) return 0;
+    if (updateProgress.total && updateProgress.total > 0) {
+      return Math.min(100, Math.round((updateProgress.downloaded / updateProgress.total) * 100));
+    }
+    return 0;
   };
 
   const doMerge = async () => {
@@ -2102,9 +2184,9 @@ export default function SettingsPanel({
       </Group>
 
       <Group title={t("settings.group.about")} hidden={activeSection !== "about"}>
-        <Row label={t("settings.currentVersion")} desc={updateStatus?.note || undefined}>
+        <Row label={t("settings.currentVersion")}>
           <span className="settings-value">
-            {updateStatus?.currentVersion ?? "—"}
+            {updateStatus?.currentVersion ?? pkg.version}
           </span>
         </Row>
         <Row label={t("settings.updateStatus")}>
@@ -2119,14 +2201,62 @@ export default function SettingsPanel({
           >
             {updateChecking
               ? t("settings.checkingUpdate")
-              : updateStatus?.status === "available"
-                ? t("settings.updateAvailable").replace("{v}", updateStatus.latestVersion)
-                : updateStatus?.status === "failed"
-                  ? t("settings.updateFailed")
-                  : updateStatus?.configured
-                    ? t("settings.updateLatest")
-                    : "—"}
+              : updatePhase === "downloading"
+                ? t("settings.updateDownloading").replace("{p}", String(downloadPercent()))
+                : updatePhase === "ready"
+                  ? t("settings.updateDownloadReady")
+                  : updateStatus?.status === "available"
+                    ? t("settings.updateAvailable").replace("{v}", updateStatus.latestVersion)
+                    : updateStatus?.status === "failed"
+                      ? updateErrorText(updateError || updateStatus.note)
+                      : updateStatus?.configured
+                        ? t("settings.updateLatest")
+                        : "—"}
           </span>
+        </Row>
+        {updatePhase === "downloading" && updateProgress && (
+          <Row label={t("settings.updateDownloadInstall")}>
+            <div className="update-progress">
+              <div
+                className="update-progress-bar"
+                style={{ width: `${downloadPercent()}%` }}
+              />
+            </div>
+          </Row>
+        )}
+        {updateStatus?.status === "available" && updatePhase !== "ready" && (
+          <Row label={t("settings.updateDownloadInstall")}>
+            <button
+              className="btn"
+              disabled={updateBusy || updateChecking}
+              onClick={startDownload}
+            >
+              {updateBusy
+                ? t("settings.updateDownloading").replace("{p}", String(downloadPercent()))
+                : t("settings.updateDownloadInstall")}
+            </button>
+          </Row>
+        )}
+        {updatePhase === "ready" && (
+          <Row label={t("settings.updateDownloadReady")}>
+            <span className="settings-value">{t("settings.updateInstallRestart")}</span>
+          </Row>
+        )}
+        {updateStatus?.status === "failed" && (
+          <Row label={t("settings.updateRetry")}>
+            <button
+              className="btn"
+              disabled={updateChecking}
+              onClick={refreshUpdate}
+            >
+              {t("settings.updateRetry")}
+            </button>
+          </Row>
+        )}
+        <Row label={t("settings.updateOpenRelease")}>
+          <button className="btn" onClick={openRelease}>
+            {t("settings.updateOpenRelease")}
+          </button>
         </Row>
         <Row label={t("settings.updateChannel")}>
           <select
@@ -2144,7 +2274,7 @@ export default function SettingsPanel({
           />
         </Row>
         <Row label={t("settings.checkUpdate")}>
-          <button className="btn" onClick={refreshUpdate}>
+          <button className="btn" disabled={updateChecking || updateBusy} onClick={refreshUpdate}>
             {t("settings.checkUpdate")}
           </button>
         </Row>
