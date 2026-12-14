@@ -98,6 +98,7 @@ export interface Settings {
   notify_enabled: boolean;
   update_channel: string;
   auto_update_check: boolean;
+  auto_download_update: boolean;
   custom_background: string;
   cleanup_days: number;
   app_overrides: Record<string, string>;

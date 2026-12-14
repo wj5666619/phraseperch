@@ -340,6 +340,8 @@ export const enDict: Record<string, string> = {
   "settings.updateChannel": "Update channel",
   "settings.autoUpdateCheck": "Auto-check updates on launch",
   "settings.autoUpdateCheck.desc": "Effective after configuring a channel",
+  "settings.autoDownloadUpdate": "Auto-download updates",
+  "settings.autoDownloadUpdate.desc": "Download the update package in the background when a new version is found; install still requires confirmation",
   "settings.updateDownloadInstall": "Download and install",
   "settings.updateDownloading": "Downloading {p}%",
   "settings.updateDownloadReady": "Download complete, preparing to install",

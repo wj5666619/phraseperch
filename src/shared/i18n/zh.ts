@@ -340,6 +340,8 @@ export const zhDict: Record<string, string> = {
   "settings.updateChannel": "更新渠道",
   "settings.autoUpdateCheck": "启动时自动检查更新",
   "settings.autoUpdateCheck.desc": "配置更新渠道后生效",
+  "settings.autoDownloadUpdate": "自动下载更新",
+  "settings.autoDownloadUpdate.desc": "检测到新版本后后台自动下载更新包，安装仍需确认",
   "settings.updateDownloadInstall": "下载并安装",
   "settings.updateDownloading": "正在下载 {p}%",
   "settings.updateDownloadReady": "下载完成，准备安装",

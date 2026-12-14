@@ -351,6 +351,10 @@ export default function SettingsPanel({
           .then((st) => {
             // 自动检查失败静默：不把失败态强提示给用户，保留未检查状态
             if (st.status !== "failed") setUpdateStatus(st);
+            // 开启「自动下载更新」且检测到新版本时，后台自动拉取安装包；安装仍需确认
+            if (st.status === "available" && s.auto_download_update) {
+              maybeAutoDownload(st);
+            }
           })
           .catch(() => {});
       }
@@ -533,6 +537,7 @@ export default function SettingsPanel({
         .then((status) => {
           setUpdateStatus(status);
           setUpdateError(status.status === "failed" ? status.note : "");
+          maybeAutoDownload(status);
           return status;
         })
         .catch((e) => {
@@ -545,6 +550,14 @@ export default function SettingsPanel({
         });
     }
     return updateCheckRef.current;
+  };
+
+  // 检测到新版本且开启自动下载时，后台自动拉取安装包；忙/下载中不重复触发
+  const maybeAutoDownload = (status: UpdateStatus) => {
+    if (status.status !== "available") return;
+    if (!settings?.auto_download_update) return;
+    if (updateBusy || updatePhase === "downloading") return;
+    void startDownload();
   };
 
   const refreshUpdate = () => {
@@ -2271,6 +2284,12 @@ export default function SettingsPanel({
           <button
             className={`switch ${settings.auto_update_check ? "on" : ""}`}
             onClick={() => update("auto_update_check", !settings.auto_update_check)}
+          />
+        </Row>
+        <Row label={t("settings.autoDownloadUpdate")} desc={t("settings.autoDownloadUpdate.desc")}>
+          <button
+            className={`switch ${settings.auto_download_update ? "on" : ""}`}
+            onClick={() => update("auto_download_update", !settings.auto_download_update)}
           />
         </Row>
         <Row label={t("settings.checkUpdate")}>

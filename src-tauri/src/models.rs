@@ -257,6 +257,9 @@ pub struct Settings {
     /// 启动时自动检查更新
     #[serde(default)]
     pub auto_update_check: bool,
+    /// 检测到新版本后后台自动下载更新包（安装仍需用户确认）
+    #[serde(default = "default_true")]
+    pub auto_download_update: bool,
     /// 自定义背景图文件绝对路径（空 = 无背景图）
     #[serde(default)]
     pub custom_background: String,
@@ -501,6 +504,7 @@ impl Default for Settings {
             notify_enabled: true,
             update_channel: default_update_channel(),
             auto_update_check: false,
+            auto_download_update: default_true(),
             custom_background: String::new(),
             cleanup_days: 0,
             app_overrides: std::collections::HashMap::new(),
