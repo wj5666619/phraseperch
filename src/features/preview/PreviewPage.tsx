@@ -124,9 +124,8 @@ function PreviewInner() {
   );
 
   const paste = useCallback(async (entry: ClipboardEntry) => {
+    // 提示音由后端在隐藏面板前发出的 audio-feedback 事件触发。
     await api.pasteEntry(entry.id, false);
-    const s = await api.getSettings().catch(() => null);
-    playTick(s?.sound_paste ?? true, s?.sound_volume ?? 0.12, 620);
     close();
   }, [close]);
 

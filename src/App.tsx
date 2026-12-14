@@ -550,8 +550,8 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
   };
 
   const handlePaste = async (entry: ClipboardEntry, plain = false) => {
+    // 提示音由后端在隐藏面板前发出的 audio-feedback 事件触发（见 App 监听）。
     await api.pasteEntry(entry.id, plain);
-    playTick(settings?.sound_paste ?? true, settings?.sound_volume ?? 0.12, 620);
     showToast(t("toast.pasted"));
     reload();
     await maybeHidePanel();
@@ -699,7 +699,7 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
         ? t("toast.pastedCount").replace("{n}", String(count))
         : t("toast.queueEmpty")
     );
-    if (count > 0) playTick(settings?.sound_paste ?? true, settings?.sound_volume ?? 0.12, 620);
+    // 逐条粘贴提示音由 paste_next_inner 内部事件触发，这里不再重复发声。
     setQueue([]);
     reload();
     await maybeHidePanel();

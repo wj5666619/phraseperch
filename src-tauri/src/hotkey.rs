@@ -30,11 +30,8 @@ fn focus_search(app: &AppHandle) {
 /// 触发一次队列粘贴，并把最新队列同步给前端。
 fn trigger_paste(app: &AppHandle, plain: bool) {
     let state = app.state::<Arc<AppState>>().inner().clone();
-    let pasted = commands::paste_next_inner(app, &state, plain);
-    // 粘贴成功后通知前端按「粘贴提示音」开关与音量发声（后端不直接播音效）
-    if matches!(pasted, Ok(Some(_))) {
-        let _ = app.emit("audio-feedback", serde_json::json!({ "kind": "paste" }));
-    }
+    // 粘贴提示音事件已在 paste_next_inner 内部于隐藏面板前发出，这里不再重复 emit。
+    let _ = commands::paste_next_inner(app, &state, plain);
     let queue = state.queue.lock().unwrap().clone();
     let _ = app.emit("queue-changed", queue);
 }

@@ -60,6 +60,12 @@ export function playTick(enabled: boolean, volume = 0.12, freq = 880) {
       fallbackBeep();
       return;
     }
+    // 面板已隐藏：WebAudio 会被挂起，直接走后端系统蜂鸣兜底，避免静默。
+    const hidden = typeof document !== "undefined" && document.hidden;
+    if (hidden) {
+      fallbackBeep();
+      return;
+    }
     if (ctxLocal.state === "suspended") {
       void ctxLocal
         .resume()

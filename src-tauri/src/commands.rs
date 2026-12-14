@@ -1244,6 +1244,8 @@ pub fn paste_entry(
 ) -> Result<(), String> {
     let plain = plain.unwrap_or(false);
     write_entry_to_clipboard(state.inner(), id, plain)?;
+    // 面板仍可见时先通知前端发声，避免隐藏后 AudioContext 被挂起吞声。
+    let _ = app.emit("audio-feedback", serde_json::json!({ "kind": "paste" }));
     restore_focus_before_paste(&app);
     let paste_method = state.settings.lock().unwrap().paste_method.clone();
     simulate_paste(&paste_method)?;
@@ -1325,6 +1327,8 @@ pub fn paste_next_inner(
         return Ok(None);
     };
     write_entry_to_clipboard(state, entry.id, plain)?;
+    // 面板仍可见、WebView 持焦时先通知前端发声；隐藏后 AudioContext 会被挂起吞声。
+    let _ = app.emit("audio-feedback", serde_json::json!({ "kind": "paste" }));
     restore_focus_before_paste(app);
     let paste_method = state.settings.lock().unwrap().paste_method.clone();
     simulate_paste(&paste_method)?;
