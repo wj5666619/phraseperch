@@ -32,6 +32,9 @@ jobs:
       - name: Frontend unit tests (Vitest)
         run: npm test
 
+      - name: Build frontend (dist)
+        run: npm run build
+
       - name: Rust tests
         working-directory: src-tauri
         run: cargo test --all-targets
