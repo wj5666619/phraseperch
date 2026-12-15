@@ -18,7 +18,6 @@ mod lan;
 mod light;
 mod notify;
 mod paste;
-mod panels;
 mod preview;
 mod process;
 mod settings;
@@ -223,16 +222,6 @@ pub fn run() {
             lan::lan_local_addrs,
             preview::open_preview,
             preview::close_preview,
-            panels::open_settings,
-            panels::close_settings,
-            panels::open_emoji,
-            panels::close_emoji,
-            panels::open_tags,
-            panels::close_tags,
-            panels::open_detail,
-            panels::close_detail,
-            panels::open_sticker_manager,
-            panels::close_sticker_manager,
             video_thumb::get_video_thumbnail,
             native_drag::start_native_drag,
             admin::admin_status,

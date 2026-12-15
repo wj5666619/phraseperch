@@ -272,36 +272,6 @@ export const api = {
   closePreview(): Promise<void> {
     return invoke("close_preview");
   },
-  openSettings(): Promise<void> {
-    return invoke("open_settings");
-  },
-  closeSettings(): Promise<void> {
-    return invoke("close_settings");
-  },
-  openEmoji(): Promise<void> {
-    return invoke("open_emoji");
-  },
-  closeEmoji(): Promise<void> {
-    return invoke("close_emoji");
-  },
-  openTags(): Promise<void> {
-    return invoke("open_tags");
-  },
-  closeTags(): Promise<void> {
-    return invoke("close_tags");
-  },
-  openDetail(entryId: number): Promise<void> {
-    return invoke("open_detail", { entry_id: entryId });
-  },
-  closeDetail(): Promise<void> {
-    return invoke("close_detail");
-  },
-  openStickerManager(): Promise<void> {
-    return invoke("open_sticker_manager");
-  },
-  closeStickerManager(): Promise<void> {
-    return invoke("close_sticker_manager");
-  },
   getVideoThumbnail(path: string): Promise<string> {
     return invoke("get_video_thumbnail", { path });
   },
