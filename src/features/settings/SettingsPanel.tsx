@@ -1133,14 +1133,22 @@ export default function SettingsPanel({
       multiple: false,
     });
     if (typeof selected === "string" && selected) {
-      const path = await api.setBackground(selected);
-      update("custom_background", path);
+      try {
+        const path = await api.setBackground(selected);
+        update("custom_background", path);
+      } catch (e) {
+        setSettingsError(String(e));
+      }
     }
   };
 
   const clearBackground = async () => {
-    const path = await api.setBackground(null);
-    update("custom_background", path);
+    try {
+      const path = await api.setBackground(null);
+      update("custom_background", path);
+    } catch (e) {
+      setSettingsError(String(e));
+    }
   };
 
   return (
@@ -1732,6 +1740,13 @@ export default function SettingsPanel({
               <button className="btn btn--danger" onClick={clearBackground} title={t("common.clear")}>
                 <Trash2 size={14} /> {t("common.clear")}
               </button>
+            )}
+            {settings.custom_background && (
+              <img
+                className="bg-picker__preview"
+                src={convertFileSrc(settings.custom_background)}
+                alt=""
+              />
             )}
           </div>
         </Row>

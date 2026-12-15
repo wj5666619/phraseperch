@@ -1445,6 +1445,14 @@ body[data-font="2"] .entry-card__preview {
   gap: 8px;
   align-items: center;
 }
+.bg-picker__preview {
+  width: 56px;
+  height: 36px;
+  border-radius: 10px;
+  object-fit: cover;
+  border: 1px solid var(--line-soft);
+  box-shadow: var(--shadow-xs);
+}
 .number-input {
   width: 90px;
   background: var(--bg-input);
