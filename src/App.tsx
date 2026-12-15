@@ -137,6 +137,8 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
   const [docked, setDocked] = useState(false);
   const dockedRef = useRef(false);
   const dockTimer = useRef<number | null>(null);
+  // 停靠前保存的正常窗口几何（逻辑坐标）：恢复时据此还原尺寸与位置，避免回弹默认大小 / 居中
+  const normalGeoRef = useRef<{ x: number; y: number; w: number; h: number } | null>(null);
   const toastTimer = useRef<number | null>(null);
   const listRef = useRef<VirtuosoHandle>(null);
   // 置顶条目内部拖拽重排：记录当前拖拽中的置顶条目 id。
@@ -303,6 +305,21 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
       const mh = mon.size.height / scale;
       const mx = mon.position.x / scale;
       const my = mon.position.y / scale;
+      // 收起窄条前保存当前正常窗口几何（仅在非停靠态保存，避免把窄条几何覆盖进去）
+      if (!dockedRef.current) {
+        try {
+          const curSize = await win.outerSize();
+          const curPos = await win.outerPosition();
+          normalGeoRef.current = {
+            x: curPos.x / scale,
+            y: curPos.y / scale,
+            w: curSize.width / scale,
+            h: curSize.height / scale,
+          };
+        } catch {
+          /* 几何读取失败则沿用上次保存 */
+        }
+      }
       // 放宽最小尺寸约束，否则窄条会被 minWidth 钳制回正常宽度
       await win.setMinSize(new LogicalSize(DOCK_WIDTH, 120));
       await win.setSize(new LogicalSize(DOCK_WIDTH, mh));
@@ -314,32 +331,35 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
     }
   };
 
-  // 从停靠窄条恢复到正常窗口：恢复默认尺寸并居中（仅退出停靠时调用）
+  // 从停靠窄条恢复：还原停靠前保存的尺寸与位置，贴回右缘，不居中、不回弹默认大小
   const restoreFromDock = async () => {
     try {
       const mon = await resolveMonitor();
       const scale = mon?.scaleFactor || 1;
-      // 无论能否解析到显示器，都先恢复最小约束与默认尺寸，避免窗口卡在停靠窄条
       await win.setMinSize(new LogicalSize(MIN_W, MIN_H));
-      await win.setSize(new LogicalSize(NORMAL_W, NORMAL_H));
-      // 复核：最小约束未及时放开时窗口仍可能被钳在窄条，二次放宽尺寸并再次读取
-      let size = await win.outerSize();
-      if (size.width < MIN_W * scale || size.height < MIN_H * scale) {
-        await win.setSize(new LogicalSize(NORMAL_W, NORMAL_H));
-        size = await win.outerSize();
-      }
-      if (mon) {
-        const mw = mon.size.width / scale;
-        const mh = mon.size.height / scale;
-        const mx = mon.position.x / scale;
-        const my = mon.position.y / scale;
-        await win.setPosition(
-          new LogicalPosition(
-            mx + Math.max(0, (mw - NORMAL_W) / 2),
-            my + Math.max(0, (mh - NORMAL_H) / 2)
-          )
-        );
-      }
+
+      const mw = mon ? mon.size.width / scale : NORMAL_W;
+      const mh = mon ? mon.size.height / scale : NORMAL_H;
+      const mx = mon ? mon.position.x / scale : 0;
+      const my = mon ? mon.position.y / scale : 0;
+
+      // 尺寸：优先还原停靠前保存的正常尺寸并钳制在最小尺寸与显示器范围内；
+      // 无保存兜底才用默认尺寸，不再每次强制回弹默认大小。
+      const saved = normalGeoRef.current;
+      let w = saved ? saved.w : NORMAL_W;
+      let h = saved ? saved.h : NORMAL_H;
+      w = Math.min(Math.max(w, MIN_W), Math.max(MIN_W, mw - 10));
+      h = Math.min(Math.max(h, MIN_H), Math.max(MIN_H, mh - 10));
+      await win.setSize(new LogicalSize(w, h));
+
+      // 位置：贴回停靠同侧（右缘），纵向保留停靠前位置；不再居中到屏幕中心。
+      let tx = mx + mw - w - 5;
+      let ty = saved ? saved.y : my + 5;
+      if (tx < mx + 5) tx = mx + 5;
+      if (ty < my + 5) ty = my + 5;
+      if (ty + h > my + mh - 5) ty = my + mh - h - 5;
+      await win.setPosition(new LogicalPosition(tx, ty));
+
       setDocked(false);
       dockedRef.current = false;
     } catch {
