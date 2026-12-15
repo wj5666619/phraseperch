@@ -56,6 +56,9 @@ export default function AnnouncementTicker({
     };
   }, [announcements.length, paused, current]);
 
+  // 没有未读公告时整条隐藏，避免留下一个无文字的空背景条。
+  if (announcements.length === 0) return null;
+
   const openLinkFor = (a: Announcement) => {
     if (!a.link) return;
     api.openExternalUrl(a.link).catch((e) => console.warn(e));

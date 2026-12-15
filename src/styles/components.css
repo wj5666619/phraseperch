@@ -37,16 +37,16 @@
 
 /* ===== 顶部 Header ===== */
 .app-header {
-  padding: 14px var(--gap-md) 10px;
+  padding: 10px var(--gap-md) 8px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 .app-header__row {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 10px;
 }
 .app-header__row--sub {
   justify-content: space-between;
@@ -380,6 +380,7 @@
   min-width: 260px;
   max-width: 480px;
   display: flex;
+  flex-direction: column;
 }
 .detail-resizer {
   position: absolute;
@@ -396,11 +397,14 @@
   background: var(--accent-soft);
 }
 .detail-placeholder {
-  flex: 1;
+  flex: 0 1 auto;
+  margin: auto 0;
   display: grid;
   place-items: center;
   align-content: center;
-  gap: 10px;
+  gap: 8px;
+  max-height: 62%;
+  padding: 20px 16px;
   color: var(--text-muted);
   border: var(--glass-border);
   border-radius: var(--radius-panel);
@@ -409,6 +413,10 @@
   -webkit-backdrop-filter: blur(16px) saturate(140%);
   font-size: 13px;
   text-align: center;
+}
+.detail-placeholder .panel-empty__icon {
+  font-size: 28px;
+  margin-bottom: 4px;
 }
 .detail-pane {
   width: 100%;
