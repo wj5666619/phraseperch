@@ -318,11 +318,17 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
   const restoreFromDock = async () => {
     try {
       const mon = await resolveMonitor();
+      const scale = mon?.scaleFactor || 1;
       // 无论能否解析到显示器，都先恢复最小约束与默认尺寸，避免窗口卡在停靠窄条
       await win.setMinSize(new LogicalSize(MIN_W, MIN_H));
       await win.setSize(new LogicalSize(NORMAL_W, NORMAL_H));
+      // 复核：最小约束未及时放开时窗口仍可能被钳在窄条，二次放宽尺寸并再次读取
+      let size = await win.outerSize();
+      if (size.width < MIN_W * scale || size.height < MIN_H * scale) {
+        await win.setSize(new LogicalSize(NORMAL_W, NORMAL_H));
+        size = await win.outerSize();
+      }
       if (mon) {
-        const scale = mon.scaleFactor || 1;
         const mw = mon.size.width / scale;
         const mh = mon.size.height / scale;
         const mx = mon.position.x / scale;
@@ -418,9 +424,12 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
     const unlisten = win.onFocusChanged((focused) => {
       if (!focused) return;
       const s = settingsRef.current;
-      if (!s || s.edge_docking) return;
+      if (!s) return;
       if (s.follow_mouse) {
         void followMouse();
+      } else if (s.edge_docking) {
+        // 贴边开启：主动唤起时若仍停在窄条则恢复完整窗口；正常停靠态保持不动
+        if (dockedRef.current) void restoreFromDock();
       } else if (dockedRef.current) {
         void restoreFromDock();
       } else {
@@ -1014,7 +1023,13 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
         onOpenTags={() => openDrawer("tags")}
         onAddEntry={() => setAddOpen(true)}
         onClearHistory={requestClearHistory}
-        onHideWindow={() => void api.hideMainWindow()}
+        onHideWindow={() => {
+          // 隐藏前先脱离停靠窄条、恢复正常几何，避免再次显示时残留窄条
+          void (async () => {
+            await restoreFromDock();
+            await api.hideMainWindow();
+          })();
+        }}
       />
 
       <div className="app-body">

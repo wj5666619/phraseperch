@@ -8,6 +8,8 @@ Windows 剪贴板管理器 · 基于 Tauri 2 + React + Rust
 
 > 收集每一段复制，收纳字句与片段。
 
+![纳言 PhrasePerch 主界面](website/assets/screenshot-main.png)
+
 ## 功能
 
 - **历史记录**：自动采集文本、链接、图片、文件列表与 HTML 快照，本地 SQLite 持久化

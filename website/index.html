@@ -104,25 +104,7 @@
     border: 1px solid var(--line-strong); border-radius: var(--radius-lg);
     box-shadow: var(--shadow); overflow: hidden; backdrop-filter: blur(8px);
   }
-  .mock-bar { display: flex; align-items: center; gap: 12px; padding: 13px 16px; border-bottom: 1px solid var(--line); }
-  .dots { display: flex; gap: 6px; }
-  .dots i { width: 10px; height: 10px; border-radius: 50%; background: rgba(255,255,255,0.18); }
-  .dots i:nth-child(1) { background: #ff5f57; }
-  .dots i:nth-child(2) { background: #febc2e; }
-  .dots i:nth-child(3) { background: #28c840; }
-  .mock-search { flex: 1; height: 30px; border-radius: 9px; background: rgba(255,255,255,0.08); border: 1px solid var(--line); display: flex; align-items: center; padding: 0 12px; color: var(--text-3); font-size: 13px; }
-  .mock-body { display: grid; grid-template-columns: 1fr 0.85fr; min-height: 300px; }
-  .mock-list { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
-  .mock-item { border: 1px solid var(--line); background: var(--panel); border-radius: 13px; padding: 12px 13px; }
-  .mock-item.sel { border-color: rgba(var(--accent-rgb), 0.45); background: rgba(var(--accent-rgb), 0.14); }
-  .mock-item .row1 { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
-  .chip { font-size: 11px; padding: 2px 8px; border-radius: 9999px; background: rgba(255,255,255,0.1); color: var(--text-2); }
-  .chip.blue { background: rgba(var(--accent-rgb), 0.2); color: #cfe0ff; }
-  .mock-item .time { margin-left: auto; font-size: 11px; color: var(--text-3); }
-  .mock-item .txt { font-size: 13px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .mock-detail { border-left: 1px solid var(--line); padding: 18px; display: flex; flex-direction: column; gap: 12px; }
-  .mock-detail .ph { height: 11px; border-radius: 6px; background: rgba(255,255,255,0.1); }
-  .mock-detail .ph.w80 { width: 80%; } .mock-detail .ph.w60 { width: 60%; } .mock-detail .ph.w40 { width: 40%; }
+  .mock.shot img { width: 100%; height: auto; display: block; }
 
   /* ===== 通用区块 ===== */
   section { padding: 64px 0; }
@@ -178,7 +160,6 @@
   @media (max-width: 600px) {
     .nav-links a.link { display: none; }
     .feat-grid, .matrix, .dl-grid { grid-template-columns: 1fr; }
-    .mock-detail { display: none; }
     .hero { padding: 48px 0; }
     section { padding: 44px 0; }
   }
@@ -196,7 +177,7 @@
         <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>
         <path d="M9 12h6M9 16h4"/>
       </svg>
-      <span class="name">纳言 PhrasePerch<small>v0.1.36</small></span>
+      <span class="name">纳言 PhrasePerch<small>v0.1.44</small></span>
     </a>
     <div class="nav-links">
       <a class="link" href="#features">亮点</a>
@@ -234,38 +215,8 @@
       </div>
     </div>
 
-    <div class="mock" aria-hidden="true">
-      <div class="mock-bar">
-        <div class="dots"><i></i><i></i><i></i></div>
-        <div class="mock-search">搜索历史内容…</div>
-      </div>
-      <div class="mock-body">
-        <div class="mock-list">
-          <div class="mock-item sel">
-            <div class="row1"><span class="chip blue">文字</span><span class="chip">doubaowork.exe</span><span class="time">刚刚</span></div>
-            <div class="txt">复制内容会自动留存到历史列表，点击条目即可粘贴。</div>
-          </div>
-          <div class="mock-item">
-            <div class="row1"><span class="chip">链接</span><span class="chip">浏览器</span><span class="time">12 分钟前</span></div>
-            <div class="txt">https://github.com/wj5666619/phraseperch</div>
-          </div>
-          <div class="mock-item">
-            <div class="row1"><span class="chip">图片</span><span class="chip">liulimusic.exe</span><span class="time">48 分钟前</span></div>
-            <div class="txt">剪贴图片缩略图预览</div>
-          </div>
-          <div class="mock-item">
-            <div class="row1"><span class="chip">代码</span><span class="chip">编辑器</span><span class="time">1 小时前</span></div>
-            <div class="txt">const entry = await collect(clipboard);</div>
-          </div>
-        </div>
-        <div class="mock-detail">
-          <div class="ph w80"></div>
-          <div class="ph w60"></div>
-          <div class="ph w40"></div>
-          <div class="ph w60"></div>
-          <div class="ph w80"></div>
-        </div>
-      </div>
+    <div class="mock shot">
+      <img src="assets/screenshot-main.png" alt="纳言 PhrasePerch 主界面：左侧历史列表、搜索与类型筛选，右侧详情侧栏" />
     </div>
   </div>
 </header>
@@ -397,7 +348,7 @@
         </div>
         <h3>NSIS 安装包</h3>
         <p>标准安装到系统，开始菜单与快捷方式随装随用。</p>
-        <div class="meta"><span>x64</span><span>约 3.44 MiB</span></div>
+        <div class="meta"><span>x64</span><span>约 3.45 MiB</span></div>
         <a class="btn btn-primary" href="https://github.com/wj5666619/phraseperch/releases/latest" target="_blank" rel="noopener">下载安装包</a>
       </div>
       <div class="dl-card">
