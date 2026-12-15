@@ -245,7 +245,7 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
   }, []);
 
   const applyAppearance = (s: Settings) => {
-    const skin = s.theme || "glass";
+    const skin = s.theme || "sticky";
     document.body.dataset.skin = skin;
     const alpha = Math.min(1, Math.max(0.3, s.background_opacity || 0.72));
     document.body.dataset.alpha = String(alpha);

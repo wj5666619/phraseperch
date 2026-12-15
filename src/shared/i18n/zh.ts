@@ -440,6 +440,7 @@ export const zhDict: Record<string, string> = {
   "settings.skin.receipt": "票据米白",
   "settings.skin.mica": "云母深蓝",
   "settings.skin.acrylic": "亚克力乳白",
+  "settings.skin.sticky": "贴纸便签",
   "settings.palette": "强调色",
   "settings.palette.default": "默认蓝",
   "settings.palette.sakura": "樱花粉",

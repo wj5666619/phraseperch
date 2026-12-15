@@ -256,6 +256,41 @@ body[data-skin="acrylic"] {
   --popover-bg: rgba(255, 255, 255, 0.94);
 }
 
+body[data-skin="sticky"] {
+  color-scheme: light;
+  --accent: #f0a70b;
+  --accent-rgb: 240, 167, 11;
+  --accent-2: #eab308;
+  --accent-soft: rgba(var(--accent-rgb), 0.16);
+  --bg-window-rgb: 255, 248, 201;
+  --bg-panel: rgba(255, 253, 244, 0.95);
+  --bg-input: rgba(255, 255, 255, 0.74);
+  --bg-element: #fffdf6;
+  --bg-button: rgba(255, 255, 255, 0.3);
+  --card-selected: #fff4c7;
+  --text-primary: #5d4037;
+  --text-secondary: #7a5c50;
+  --text-muted: #86685a;
+  --line-soft: rgba(122, 92, 80, 0.16);
+  --line-strong: rgba(122, 92, 80, 0.28);
+  --glass-border: 1px solid rgba(199, 163, 93, 0.5);
+  --popover-bg: #fff9d3;
+
+  --radius-window: 10px;
+  --radius-panel: 12px;
+  --radius-card: 8px;
+  --radius-control: 8px;
+
+  --shadow-xs: 0 4px 10px rgba(93, 64, 55, 0.08);
+  --shadow-sm: 0 10px 20px rgba(93, 64, 55, 0.12);
+  --shadow-md: 0 16px 28px rgba(93, 64, 55, 0.14);
+  --shadow-lg: 0 22px 46px rgba(93, 64, 55, 0.16);
+  --shadow-inset: inset 0 1px 0 rgba(255, 255, 255, 0.5);
+
+  --font-main: "Comic Sans MS", "Chalkboard SE", "Segoe Print",
+    "Microsoft YaHei", "PingFang SC", sans-serif;
+}
+
 /* 背景透明度 --bg-alpha 由内联样式根据设置项写入，范围 0.30–1.00 */
 
 * {
@@ -322,6 +357,26 @@ body {
   filter: blur(30px);
   pointer-events: none;
   z-index: 0;
+}
+
+/* ===== 贴纸便签底板：暖黄渐变纸面、隐藏自定义背景人像图、暖柔光 ===== */
+body[data-skin="sticky"] .app-shell {
+  background: linear-gradient(180deg, #fff9cf 0%, #fff2ab 100%);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: 0 18px 36px rgba(93, 64, 55, 0.18);
+}
+
+body[data-skin="sticky"] .app-shell::after {
+  opacity: 0;
+}
+
+body[data-skin="sticky"] .app-shell::before {
+  background:
+    radial-gradient(42% 38% at 18% 12%, rgba(240, 167, 11, 0.16), transparent 70%),
+    radial-gradient(40% 36% at 86% 18%, rgba(234, 179, 8, 0.14), transparent 70%),
+    radial-gradient(46% 42% at 50% 100%, rgba(255, 224, 138, 0.18), transparent 70%);
+  filter: blur(28px);
 }
 
 .app-shell > * {

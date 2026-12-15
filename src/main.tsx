@@ -1,6 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
+import ErrorBoundary from "./shared/components/ErrorBoundary";
 import "./styles/global.css";
 import "./styles/components.css";
 
@@ -13,16 +14,18 @@ const isPreview = /^#preview/.test(window.location.hash);
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    {isSticker ? (
-      <React.Suspense fallback={null}>
-        <StickerPage />
-      </React.Suspense>
-    ) : isPreview ? (
-      <React.Suspense fallback={null}>
-        <PreviewPage />
-      </React.Suspense>
-    ) : (
-      <App />
-    )}
+    <ErrorBoundary>
+      {isSticker ? (
+        <React.Suspense fallback={null}>
+          <StickerPage />
+        </React.Suspense>
+      ) : isPreview ? (
+        <React.Suspense fallback={null}>
+          <PreviewPage />
+        </React.Suspense>
+      ) : (
+        <App />
+      )}
+    </ErrorBoundary>
   </React.StrictMode>
 );

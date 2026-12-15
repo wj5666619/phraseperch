@@ -440,6 +440,7 @@ export const enDict: Record<string, string> = {
   "settings.skin.receipt": "Receipt",
   "settings.skin.mica": "Mica",
   "settings.skin.acrylic": "Acrylic",
+  "settings.skin.sticky": "Sticky Note",
   "settings.palette": "Accent color",
   "settings.palette.default": "Default blue",
   "settings.palette.sakura": "Sakura",

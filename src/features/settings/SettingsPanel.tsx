@@ -110,6 +110,7 @@ const SKINS = [
   { value: "receipt", labelKey: "settings.skin.receipt" },
   { value: "mica", labelKey: "settings.skin.mica" },
   { value: "acrylic", labelKey: "settings.skin.acrylic" },
+  { value: "sticky", labelKey: "settings.skin.sticky" },
 ];
 
 const HOTKEY_FIELDS = [
@@ -447,10 +448,27 @@ export default function SettingsPanel({
     );
   }, [activeTheme]);
 
+  // 局域网启用时轻量轮询消息流与设备状态，保持对话实时刷新。
+  const lanEnabled = settings?.lan_enabled ?? false;
+  useEffect(() => {
+    if (!lanEnabled) return;
+    const timer = setInterval(() => {
+      void refreshLan();
+    }, 3000);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lanEnabled]);
+
+  // 新消息到达后对话流滚动到底部。
+  useEffect(() => {
+    const el = lanChatRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [lanMsgList]);
+
   if (!settings) return <div className="panel-loading">{t("state.loading")}</div>;
 
   const applyTheme = (s: Settings) => {
-    const skin = SKINS.some((x) => x.value === s.theme) ? s.theme : "glass";
+    const skin = SKINS.some((x) => x.value === s.theme) ? s.theme : "sticky";
     document.body.dataset.skin = skin;
     const alpha = Math.min(1, Math.max(0.3, s.background_opacity || 0.72));
     document.body.dataset.alpha = String(alpha);
@@ -632,23 +650,6 @@ export default function SettingsPanel({
     }
   };
 
-  // 局域网启用时轻量轮询消息流与设备状态，保持对话实时刷新。
-  const lanEnabled = settings?.lan_enabled ?? false;
-  useEffect(() => {
-    if (!lanEnabled) return;
-    const timer = setInterval(() => {
-      void refreshLan();
-    }, 3000);
-    return () => clearInterval(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lanEnabled]);
-
-  // 新消息到达后对话流滚动到底部。
-  useEffect(() => {
-    const el = lanChatRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [lanMsgList]);
-
   const toggleLan = async (on: boolean) => {
     update("lan_enabled", on);
     setLanError("");
@@ -751,7 +752,7 @@ export default function SettingsPanel({
       await api.uninstallTheme(id);
       document.getElementById(`installed-theme-${id}`)?.remove();
       if (settings?.theme === id) {
-        update("theme", "glass");
+        update("theme", "sticky");
       }
       setThemePacks(await api.listThemes());
     } catch (e) {
@@ -1624,7 +1625,7 @@ export default function SettingsPanel({
       <Group title={t("settings.group.appearance")} hidden={activeSection !== "appearance"}>
         <Row label={t("settings.skin")}>
           <select
-            value={SKINS.some((x) => x.value === settings.theme) ? settings.theme : "glass"}
+            value={SKINS.some((x) => x.value === settings.theme) ? settings.theme : "sticky"}
             onChange={(e) => update("theme", e.target.value)}
           >
             {SKINS.map((s) => (

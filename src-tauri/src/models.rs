@@ -409,7 +409,7 @@ fn default_light_idle() -> i64 {
     15
 }
 fn default_theme() -> String {
-    "glass".to_string()
+    "sticky".to_string()
 }
 fn default_color_mode() -> String {
     "auto".to_string()
