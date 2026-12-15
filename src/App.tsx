@@ -51,8 +51,8 @@ import { I18nProvider, normalizeLang, useT, type Lang } from "./shared/i18n";
 const DOCK_WIDTH = 12;
 const NORMAL_W = 920;
 const NORMAL_H = 640;
-const MIN_W = 620;
-const MIN_H = 440;
+const MIN_W = 360;
+const MIN_H = 260;
 const RESIZE_GAP = 6;
 const RESUME_DELAY = 1200;
 
@@ -139,6 +139,9 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
   const dockTimer = useRef<number | null>(null);
   // 停靠前保存的正常窗口几何（逻辑坐标）：恢复时据此还原尺寸与位置，避免回弹默认大小 / 居中
   const normalGeoRef = useRef<{ x: number; y: number; w: number; h: number } | null>(null);
+  // 当前正常窗口几何（逻辑坐标），用于持久化与停靠呼出还原
+  const geometryRef = useRef<{ x: number; y: number; w: number; h: number } | null>(null);
+  const geoSaveTimer = useRef<number | null>(null);
   const toastTimer = useRef<number | null>(null);
   const listRef = useRef<VirtuosoHandle>(null);
   // 置顶条目内部拖拽重排：记录当前拖拽中的置顶条目 id。
@@ -175,6 +178,12 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
       setTagOverrides(s.tag_colors);
       applyAppearance(s);
       onLangChange?.(normalizeLang(s.language));
+      // 还原上次保存的窗口宽高位置（落在显示器内）
+      if (s.window_geometry) {
+        geometryRef.current = s.window_geometry;
+        normalGeoRef.current = s.window_geometry;
+        void applySavedGeometry(s.window_geometry);
+      }
     });
   }, []);
 
@@ -295,9 +304,64 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
     );
   };
 
+  // ===== 窗口几何：读取当前几何 / 应用保存几何 / 去抖持久化 =====
+  const readCurrentGeo = async () => {
+    try {
+      const size = await win.outerSize();
+      const pos = await win.outerPosition();
+      const mon = await resolveMonitor();
+      const scale = mon?.scaleFactor || 1;
+      return {
+        x: pos.x / scale,
+        y: pos.y / scale,
+        w: size.width / scale,
+        h: size.height / scale,
+      };
+    } catch {
+      return null;
+    }
+  };
+
+  // 把保存的几何钳制到当前显示器内后应用到窗口
+  const applySavedGeometry = async (g: { x: number; y: number; w: number; h: number }) => {
+    const mon = await resolveMonitor();
+    const scale = mon?.scaleFactor || 1;
+    const mw = mon ? mon.size.width / scale : NORMAL_W;
+    const mh = mon ? mon.size.height / scale : NORMAL_H;
+    const mx = mon ? mon.position.x / scale : 0;
+    const my = mon ? mon.position.y / scale : 0;
+    const w = Math.min(Math.max(g.w, MIN_W), Math.max(MIN_W, mw - 10));
+    const h = Math.min(Math.max(g.h, MIN_H), Math.max(MIN_H, mh - 10));
+    const tx = Math.min(Math.max(g.x, mx + 5), Math.max(mx + 5, mx + mw - w - 5));
+    const ty = Math.min(Math.max(g.y, my + 5), Math.max(my + 5, my + mh - h - 5));
+    await win.setSize(new LogicalSize(w, h));
+    await win.setPosition(new LogicalPosition(tx, ty));
+  };
+
+  // 去抖把当前几何写入设置持久化；同时同步到停靠还原引用
+  const persistGeometry = async () => {
+    const geo = await readCurrentGeo();
+    if (!geo) return;
+    geometryRef.current = geo;
+    normalGeoRef.current = geo;
+    if (geoSaveTimer.current) window.clearTimeout(geoSaveTimer.current);
+    geoSaveTimer.current = window.setTimeout(async () => {
+      const cur = settingsRef.current;
+      if (!cur) return;
+      const next = { ...cur, window_geometry: geo };
+      settingsRef.current = next;
+      try {
+        await api.saveSettings(next);
+      } catch {
+        /* 落盘失败仅保留内存几何 */
+      }
+    }, 400);
+  };
+
   // ===== 边缘停靠：贴右缘收缩为窄条，鼠标靠近呼出，离开延迟收回 =====
   const dockToEdge = async () => {
     try {
+      if (dockedRef.current) return; // 已停靠，避免重复收窄覆盖正常几何
       const mon = await resolveMonitor();
       if (!mon) return;
       const scale = mon.scaleFactor || 1;
@@ -305,27 +369,19 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
       const mh = mon.size.height / scale;
       const mx = mon.position.x / scale;
       const my = mon.position.y / scale;
-      // 收起窄条前保存当前正常窗口几何（仅在非停靠态保存，避免把窄条几何覆盖进去）
-      if (!dockedRef.current) {
-        try {
-          const curSize = await win.outerSize();
-          const curPos = await win.outerPosition();
-          normalGeoRef.current = {
-            x: curPos.x / scale,
-            y: curPos.y / scale,
-            w: curSize.width / scale,
-            h: curSize.height / scale,
-          };
-        } catch {
-          /* 几何读取失败则沿用上次保存 */
-        }
+      // 收起窄条前保存当前正常窗口几何
+      const geo = await readCurrentGeo();
+      if (geo) {
+        normalGeoRef.current = geo;
+        geometryRef.current = geo;
       }
+      // 提前标记停靠态：收窄过程触发的 resize / move 不参与持久化，避免记住窄条几何
+      dockedRef.current = true;
       // 放宽最小尺寸约束，否则窄条会被 minWidth 钳制回正常宽度
       await win.setMinSize(new LogicalSize(DOCK_WIDTH, 120));
       await win.setSize(new LogicalSize(DOCK_WIDTH, mh));
       await win.setPosition(new LogicalPosition(mx + mw - DOCK_WIDTH, my));
       setDocked(true);
-      dockedRef.current = true;
     } catch {
       /* 显示器信息不可用时保持现状 */
     }
@@ -434,10 +490,26 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
     } else if (followMouseEnabled) {
       followMouse();
     } else {
-      restoreFromDock();
+      // 非停靠 / 非跟随：只把窗口约束在显示器内，不强制覆盖用户已调整的尺寸
+      ensureOnScreen();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [edgeDocking, followMouseEnabled]);
+
+  // 窗口缩放 / 移动后去抖持久化几何（停靠窄条态不参与保存，避免把窄条几何记住）
+  useEffect(() => {
+    const offResized = win.onResized(() => {
+      if (!dockedRef.current) void persistGeometry();
+    });
+    const offMoved = win.onMoved(() => {
+      if (!dockedRef.current) void persistGeometry();
+    });
+    return () => {
+      void offResized;
+      void offMoved;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // 每次窗口聚焦唤起时按设置定位；非停靠态不重置用户已调整的窗口尺寸。
   useEffect(() => {

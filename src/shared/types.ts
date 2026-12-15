@@ -121,6 +121,7 @@ export interface Settings {
   enc_salt: string;
   enc_verifier: string;
   announcements_enabled: boolean;
+  window_geometry?: { x: number; y: number; w: number; h: number } | null;
   dismissed_announcements: string[];
   device_id: string;
   device_name: string;

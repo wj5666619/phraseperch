@@ -107,6 +107,19 @@ fn default_policy_action() -> String {
     "clean".to_string()
 }
 
+/// 窗口几何（逻辑坐标，随设置持久化）
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct WindowGeometry {
+    #[serde(default)]
+    pub x: f64,
+    #[serde(default)]
+    pub y: f64,
+    #[serde(default)]
+    pub w: f64,
+    #[serde(default)]
+    pub h: f64,
+}
+
 /// 应用设置（本地持久化到 JSON）
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Settings {
@@ -326,6 +339,10 @@ pub struct Settings {
     #[serde(default)]
     pub enc_verifier: String,
 
+    /// 窗口持久化几何（逻辑坐标）：用户手动调整宽高位置后记忆，重启/呼出还原
+    #[serde(default)]
+    pub window_geometry: Option<WindowGeometry>,
+
     /// 是否在主窗口展示公告推送；关闭后不拉取、不展示
     #[serde(default = "default_true")]
     pub announcements_enabled: bool,
@@ -524,6 +541,7 @@ impl Default for Settings {
             enc_salt: String::new(),
             enc_verifier: String::new(),
             announcements_enabled: default_true(),
+            window_geometry: None,
             dismissed_announcements: Vec::new(),
             device_id: String::new(),
             device_name: String::new(),

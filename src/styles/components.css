@@ -1977,58 +1977,58 @@ body[data-font="2"] .detail-pane__body {
 }
 .resize-handle.rs-n {
   top: 0;
-  left: 14px;
-  right: 14px;
-  height: 6px;
+  left: 16px;
+  right: 16px;
+  height: 8px;
   cursor: n-resize;
 }
 .resize-handle.rs-s {
   bottom: 0;
-  left: 14px;
-  right: 14px;
-  height: 6px;
+  left: 16px;
+  right: 16px;
+  height: 8px;
   cursor: s-resize;
 }
 .resize-handle.rs-w {
   left: 0;
-  top: 14px;
-  bottom: 14px;
-  width: 6px;
+  top: 16px;
+  bottom: 16px;
+  width: 8px;
   cursor: w-resize;
 }
 .resize-handle.rs-e {
   right: 0;
-  top: 14px;
-  bottom: 14px;
-  width: 6px;
+  top: 16px;
+  bottom: 16px;
+  width: 8px;
   cursor: e-resize;
 }
 .resize-handle.rs-nw {
   top: 0;
   left: 0;
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
   cursor: nw-resize;
 }
 .resize-handle.rs-ne {
   top: 0;
   right: 0;
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
   cursor: ne-resize;
 }
 .resize-handle.rs-sw {
   bottom: 0;
   left: 0;
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
   cursor: sw-resize;
 }
 .resize-handle.rs-se {
   bottom: 0;
   right: 0;
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
   cursor: se-resize;
 }
 
