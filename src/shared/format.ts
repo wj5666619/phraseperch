@@ -76,6 +76,7 @@ export const TYPE_META: Record<string, { label: string; color: string }> = {
   image: { label: "图片", color: "#a855f7" },
   file: { label: "文件", color: "#f59e0b" },
   code: { label: "代码", color: "#f97316" },
+  otp: { label: "验证码", color: "#8b5cf6" },
   video: { label: "视频", color: "#ef4444" },
   rich_text: { label: "带格式", color: "#14b8a6" },
 };

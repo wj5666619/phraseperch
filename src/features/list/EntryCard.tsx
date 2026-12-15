@@ -13,6 +13,7 @@ import {
   ListPlus,
   Check,
   GripVertical,
+  KeyRound,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { ClipboardEntry } from "../../shared/types";
@@ -48,6 +49,7 @@ const ICONS: Record<string, typeof FileText> = {
   code: Code2,
   video: Film,
   rich_text: PenLine,
+  otp: KeyRound,
 };
 
 interface Props {

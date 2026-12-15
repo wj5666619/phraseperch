@@ -21,6 +21,7 @@ export const enDict: Record<string, string> = {
   "filter.type.file": "File",
   "filter.type.link": "URL",
   "filter.type.code": "Code",
+  "filter.type.otp": "OTP",
   "filter.type.video": "Video",
   "filter.type.richText": "Rich text",
 
@@ -525,4 +526,9 @@ export const enDict: Record<string, string> = {
   "announcement.restore": "Show again",
   "settings.announcements": "Announcements",
   "settings.announcements.desc": "Show version tips and update notices at the bottom of the main window",
+  // ===== Emoji picker =====
+  "emoji.title": "Emoji",
+  "emoji.search": "Search emoji",
+  "emoji.copied": "Copied",
+  "emoji.hint": "Click an emoji to copy it to the clipboard",
 };

@@ -34,6 +34,7 @@ const I18N_TYPE_KEYS: Record<string, string> = {
   code: "filter.type.code",
   video: "filter.type.video",
   rich_text: "filter.type.richText",
+  otp: "filter.type.otp",
 };
 
 interface Props {

@@ -9,6 +9,9 @@ pub fn classify(text: &str) -> &'static str {
     let trimmed = text.trim();
     let url_re = Regex::new(r"^https?://[^\s]+$").unwrap();
     let www_re = Regex::new(r"^www\.[^\s]+$").unwrap();
+    if looks_like_otp(trimmed) {
+        return "otp";
+    }
     if url_re.is_match(trimmed) || www_re.is_match(trimmed) {
         return "link";
     }
@@ -16,6 +19,31 @@ pub fn classify(text: &str) -> &'static str {
         return "code";
     }
     "text"
+}
+
+/// 验证码（OTP）特征判定：纯 6 位数字，或上下文含验证码类关键词且邻近 4–6 位数字。
+/// 不读取系统通知，仅基于已有剪贴板内容识别。
+pub fn looks_like_otp(text: &str) -> bool {
+    let t = text.trim();
+    if t.is_empty() {
+        return false;
+    }
+    // 纯 6 位数字（允许空格/短横线分组：123 456、123-456）
+    let plain: String = t.chars().filter(|c| !c.is_whitespace() && *c != '-').collect();
+    if Regex::new(r"^\d{6}$").unwrap().is_match(&plain) {
+        return true;
+    }
+    // 关键词命中 + 邻近 4–6 位数字
+    let keywords = [
+        "验证码", "动态码", "校验码", "一次性密码", "OTP", "otp", "verify code",
+        "verification code", "security code",
+    ];
+    if keywords.iter().any(|k| t.contains(k)) {
+        if Regex::new(r"\d{4,6}").unwrap().is_match(t) {
+            return true;
+        }
+    }
+    false
 }
 
 /// 保守的代码特征判定：命中多个代码信号才判为代码，避免误伤普通文本
@@ -98,8 +126,8 @@ pub fn mask_sensitive(
     customs: &[String],
 ) -> String {
     let email_re = Regex::new(r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}").unwrap();
-    // 手机号加数字边界，避免身份证/长编号中的连续片段被误判。
-    let phone_re = Regex::new(r"(?<!\d)1[3-9]\d{9}(?!\d)").unwrap();
+    // 手机号加数字边界（regex 引擎不支持 look-around，在回调内判断前后字符），避免身份证/长编号中的连续片段被误判。
+    let phone_re = Regex::new(r"1[3-9]\d{9}").unwrap();
     // 身份证兼容 18 位与 15 位老号码。
     let id_re = Regex::new(r"\d{17}[\dXx]|\d{15}").unwrap();
     let url_re = Regex::new(r"https?://[^\s]+").unwrap();
@@ -159,11 +187,14 @@ pub fn mask_sensitive(
     if phone {
         out = phone_re
             .replace_all(&out, |caps: &Captures| {
-                let s = caps.get(0).unwrap().as_str();
-                if s.len() == 11 {
-                    format!("{}****-{}", &s[..3], &s[7..])
-                } else {
+                let m = caps.get(0).unwrap();
+                let s = m.as_str();
+                let digit_before = out[..m.start()].chars().last().map(|c| c.is_ascii_digit()).unwrap_or(false);
+                let digit_after = out[m.end()..].chars().next().map(|c| c.is_ascii_digit()).unwrap_or(false);
+                if digit_before || digit_after {
                     s.to_string()
+                } else {
+                    format!("{}****-{}", &s[..3], &s[7..])
                 }
             })
             .into_owned();
@@ -190,4 +221,149 @@ pub fn mask_sensitive(
     }
 
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn phone_is_masked_with_boundaries() {
+        let out = mask_sensitive(
+            "电话 13812345678",
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            3,
+            4,
+            false,
+            &[],
+        );
+        assert!(out.contains("138****-5678"));
+        assert!(!out.contains("13812345678"));
+    }
+
+    #[test]
+    fn email_is_masked_local_and_domain() {
+        let out = mask_sensitive(
+            "邮箱 alice@example.com",
+            false,
+            true,
+            false,
+            false,
+            false,
+            false,
+            1,
+            0,
+            false,
+            &[],
+        );
+        assert!(out.contains("a****@e******"));
+        assert!(!out.contains("alice@example.com"));
+    }
+
+    #[test]
+    fn id_card_is_masked_keep_six_and_four() {
+        let id = "11010119900307775X";
+        let out = mask_sensitive(
+            id,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            3,
+            4,
+            false,
+            &[],
+        );
+        assert_eq!(out, format!("{}********{}", &id[..6], &id[id.len() - 4..]));
+    }
+
+    #[test]
+    fn url_is_truncated_to_host() {
+        let out = mask_sensitive(
+            "https://example.com/a/b",
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            3,
+            4,
+            false,
+            &[],
+        );
+        assert_eq!(out, "https://example.com/…");
+    }
+
+    #[test]
+    fn secret_value_is_masked_keep_ends() {
+        let out = mask_sensitive(
+            "password=abcdef123",
+            false,
+            false,
+            false,
+            false,
+            true,
+            false,
+            3,
+            4,
+            false,
+            &[],
+        );
+        assert!(out.starts_with("password: "));
+        assert!(!out.contains("abcdef123"));
+    }
+
+    #[test]
+    fn all_switches_off_keeps_text() {
+        let raw = "电话 13812345678 邮箱 alice@example.com https://example.com";
+        let out = mask_sensitive(raw, false, false, false, false, false, false, 3, 4, false, &[]);
+        assert_eq!(out, raw);
+    }
+
+    #[test]
+    fn custom_pattern_replaces_match() {
+        let out = mask_sensitive(
+            "订单 A12345 已发货",
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            3,
+            4,
+            false,
+            &[r"A\d+".to_string()],
+        );
+        assert!(out.contains("***"));
+        assert!(!out.contains("A12345"));
+    }
+
+    #[test]
+    fn otp_plain_six_digits_detected() {
+        assert_eq!(classify("123456"), "otp");
+        assert_eq!(classify("123 456"), "otp");
+        assert_eq!(classify("123-456"), "otp");
+    }
+
+    #[test]
+    fn otp_keyword_with_code_detected() {
+        assert_eq!(classify("您的验证码 482913 有效期 5 分钟"), "otp");
+        assert_eq!(classify("OTP: 7392"), "otp");
+    }
+
+    #[test]
+    fn non_otp_not_classified() {
+        assert_ne!(classify("13812345678"), "otp");
+        assert_ne!(classify("今天气温 18 度"), "otp");
+        assert_ne!(classify("https://example.com"), "otp");
+    }
 }

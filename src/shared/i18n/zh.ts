@@ -21,6 +21,7 @@ export const zhDict: Record<string, string> = {
   "filter.type.file": "文件",
   "filter.type.link": "URL",
   "filter.type.code": "代码",
+  "filter.type.otp": "验证码",
   "filter.type.video": "视频",
   "filter.type.richText": "带格式",
 
@@ -525,4 +526,9 @@ export const zhDict: Record<string, string> = {
   "announcement.restore": "重新查看",
   "settings.announcements": "推送公告",
   "settings.announcements.desc": "在主窗口底部展示版本提示与更新公告",
+  // ===== 表情面板 =====
+  "emoji.title": "表情",
+  "emoji.search": "搜索表情",
+  "emoji.copied": "已复制",
+  "emoji.hint": "点击表情即可复制到剪贴板",
 };

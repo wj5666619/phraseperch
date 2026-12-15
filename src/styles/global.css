@@ -11,6 +11,8 @@
   --bg-image: none;
   /* 自定义背景图不透明度 0.0–1.0 */
   --bg-image-alpha: 0.5;
+  /* 壁纸之上、内容之下的压底层透明度（深色低、浅色高） */
+  --scrim-alpha: 0.16;
 
   /* 圆角 */
   --radius-window: 22px;
@@ -64,6 +66,7 @@ body[data-skin="paper"] {
   --accent: #3b6fe0;
   --accent-rgb: 59, 111, 224;
   --accent-2: #7c6cd6;
+  --scrim-alpha: 0.5;
   --accent-soft: rgba(var(--accent-rgb), 0.14);
   --bg-window-rgb: 244, 247, 252;
   --bg-panel: rgba(255, 255, 255, 0.55);
@@ -86,6 +89,7 @@ body[data-skin="note"] {
   --accent: #d97706;
   --accent-rgb: 217, 119, 6;
   --accent-2: #eab308;
+  --scrim-alpha: 0.5;
   --accent-soft: rgba(var(--accent-rgb), 0.16);
   --bg-window-rgb: 250, 240, 214;
   --bg-panel: rgba(255, 251, 235, 0.6);
@@ -174,6 +178,7 @@ body[data-skin="sakura"] {
   --accent: #ec4899;
   --accent-rgb: 236, 72, 153;
   --accent-2: #f472b6;
+  --scrim-alpha: 0.5;
   --accent-soft: rgba(var(--accent-rgb), 0.16);
   --bg-window-rgb: 252, 244, 248;
   --bg-panel: rgba(255, 255, 255, 0.55);
@@ -196,6 +201,7 @@ body[data-skin="receipt"] {
   --accent: #475569;
   --accent-rgb: 71, 85, 105;
   --accent-2: #334155;
+  --scrim-alpha: 0.5;
   --accent-soft: rgba(var(--accent-rgb), 0.16);
   --bg-window-rgb: 246, 244, 238;
   --bg-panel: rgba(255, 255, 255, 0.5);
@@ -240,6 +246,7 @@ body[data-skin="acrylic"] {
   --accent: #4f6ef7;
   --accent-rgb: 79, 110, 247;
   --accent-2: #6d5df0;
+  --scrim-alpha: 0.5;
   --accent-soft: rgba(var(--accent-rgb), 0.14);
   --bg-window-rgb: 238, 242, 250;
   --bg-panel: rgba(255, 255, 255, 0.5);
@@ -268,6 +275,7 @@ body[data-skin="sticky"] {
   --bg-element: #fffdf6;
   --bg-button: rgba(255, 255, 255, 0.3);
   --card-selected: #fff4c7;
+  --scrim-alpha: 0.45;
   --text-primary: #5d4037;
   --text-secondary: #7a5c50;
   --text-muted: #86685a;
@@ -331,9 +339,17 @@ body {
   border-color: transparent;
 }
 
-.app-shell > * {
+.app-shell > *:not(.shell-scrim) {
   position: relative;
+  z-index: 2;
+}
+
+.shell-scrim {
+  position: absolute;
+  inset: 0;
+  background: rgba(var(--bg-window-rgb), var(--scrim-alpha, 0.16));
   z-index: 1;
+  pointer-events: none;
 }
 
 .app-shell::after {

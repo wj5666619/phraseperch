@@ -10,8 +10,39 @@ permissions:
   contents: write
 
 jobs:
+  check:
+    # 提交前回归门禁：前端单测 + 后端测试编译 + clippy（告警不阻断）
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Frontend unit tests (Vitest)
+        run: npm test
+
+      - name: Rust tests
+        working-directory: src-tauri
+        run: cargo test --all-targets
+
+      - name: Rust clippy
+        working-directory: src-tauri
+        run: cargo clippy --all-targets
+
   build:
     # 依赖 winreg / windows-sys / enigo / window-vibrancy，当前仅构建 Windows 产物
+    needs: check
     runs-on: windows-latest
     steps:
       - name: Checkout

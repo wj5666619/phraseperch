@@ -14,6 +14,7 @@ import {
   X,
   StickyNote,
   Clipboard,
+  Smile,
 } from "lucide-react";
 import { useT } from "../../shared/i18n";
 import { api } from "../../shared/ipc";
@@ -35,6 +36,7 @@ interface Props {
   showSearch: boolean;
   showTagManager: boolean;
   onOpenSticker: () => void;
+  onOpenEmoji: () => void;
   onOpenPreview: () => void;
   onOpenSettings: () => void;
   onOpenTags: () => void;
@@ -50,6 +52,7 @@ const TYPE_FILTERS = [
   { value: "file", key: "filter.type.file" },
   { value: "link", key: "filter.type.link" },
   { value: "code", key: "filter.type.code" },
+  { value: "otp", key: "filter.type.otp" },
   { value: "video", key: "filter.type.video" },
   { value: "rich_text", key: "filter.type.richText" },
 ];
@@ -77,6 +80,7 @@ export default function Header({
   showSearch,
   showTagManager,
   onOpenSticker,
+  onOpenEmoji,
   onOpenPreview,
   onOpenSettings,
   onOpenTags,
@@ -142,6 +146,9 @@ export default function Header({
           </button>
           <button className="icon-btn" title={t("action.addEntry")} onClick={onAddEntry}>
             <Plus size={18} />
+          </button>
+          <button className="icon-btn" title={t("emoji.title")} onClick={onOpenEmoji}>
+            <Smile size={18} />
           </button>
           <button className="icon-btn" title={t("drawer.sticker")} onClick={onOpenSticker}>
             <StickyNote size={18} />
