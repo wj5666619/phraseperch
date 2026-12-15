@@ -1262,7 +1262,7 @@ dependencies = [
 
 [[package]]
 name = "find-msvc-tools"
-version = "0.1.18"
+version = "0.1.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
 
@@ -3194,7 +3194,7 @@ dependencies = [
 
 [[package]]
 name = "phraseperch"
-version = "0.1.50"
+version = "0.1.51"
 dependencies = [
  "aes-gcm",
  "arboard",

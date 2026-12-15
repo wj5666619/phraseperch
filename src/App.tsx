@@ -16,8 +16,7 @@ import {
   FolderOpen,
   ClipboardPaste,
 } from "lucide-react";
-import { listen } from "@tauri-apps/api/event";
-import { convertFileSrc } from "@tauri-apps/api/core";
+import { listen, emit } from "@tauri-apps/api/event";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
 import {
@@ -31,18 +30,15 @@ import {
 } from "@tauri-apps/api/window";
 import Header, { type ViewMode } from "./features/header/Header";
 import EntryCard from "./features/list/EntryCard";
-import DetailPane from "./features/detail/DetailPane";
-import Drawer, { type DrawerPanel } from "./features/drawer/Drawer";
 import { useEntries } from "./shared/useEntries";
 import { api } from "./shared/ipc";
 import { inDateRange, dateRangeBounds } from "./shared/format";
 import type { ListParams } from "./shared/ipc";
 import { setTagOverrides } from "./shared/tagColor";
 import { playTick, bindAudioWarmup } from "./shared/sound";
-import { accentVars } from "./shared/utils/palette";
+import { applyAppearance } from "./shared/appearance";
 import ContextMenu, { type MenuItem } from "./shared/components/ContextMenu";
 import ConfirmDialog from "./shared/components/ConfirmDialog";
-import EmojiPicker from "./features/emoji/EmojiPicker";
 import TextInputDialog from "./shared/components/TextInputDialog";
 import AnnouncementTicker from "./shared/components/AnnouncementTicker";
 import { useAnnouncements } from "./shared/announcement";
@@ -105,8 +101,6 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
   const [sourceApp, setSourceApp] = useState("");
   const [selected, setSelected] = useState<ClipboardEntry | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
-  const [drawer, setDrawer] = useState<DrawerPanel>(null);
-  const [emojiOpen, setEmojiOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [toast, setToast] = useState("");
   const [menu, setMenu] = useState<{
@@ -125,7 +119,6 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
 
   const [activeIndex, setActiveIndex] = useState(-1);
   const [queue, setQueue] = useState<ClipboardEntry[]>([]);
-  const [detailWidth, setDetailWidth] = useState(320);
   const [settings, setSettings] = useState<Settings | null>(null);
   const settingsRef = useRef<Settings | null>(null);
   const announcementsEnabled = settings?.announcements_enabled ?? true;
@@ -148,26 +141,6 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
   const listRef = useRef<VirtuosoHandle>(null);
   // 置顶条目内部拖拽重排：记录当前拖拽中的置顶条目 id。
   const dragPinId = useRef<number | null>(null);
-
-  // 拖动详情栏分隔线调整宽度（260–480）；主列表宽度随剩余空间自适应
-  const startResizeDetail = (e: React.MouseEvent) => {
-    e.preventDefault();
-    const startX = e.clientX;
-    const startW = detailWidth;
-    const onMove = (ev: MouseEvent) => {
-      const next = Math.min(480, Math.max(260, startW - (ev.clientX - startX)));
-      setDetailWidth(next);
-    };
-    const onUp = () => {
-      window.removeEventListener("mousemove", onMove);
-      window.removeEventListener("mouseup", onUp);
-    };
-    window.addEventListener("mousemove", onMove);
-    window.addEventListener("mouseup", onUp);
-  };
-
-  // 双击边缘恢复默认详情栏宽度（主列表随之回到默认占比）
-  const DEFAULT_DETAIL_WIDTH = 320;
 
   useEffect(() => {
     bindAudioWarmup();
@@ -257,44 +230,34 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
     };
   }, []);
 
-  const applyAppearance = (s: Settings) => {
-    const skin = s.theme || "sticky";
-    document.body.dataset.skin = skin;
-    const alpha = Math.min(1, Math.max(0.3, s.background_opacity || 0.72));
-    document.body.dataset.alpha = String(alpha);
-    document.body.style.setProperty("--bg-alpha", String(alpha));
-    const imgAlpha = Math.min(1, Math.max(0, s.background_image_opacity ?? 0.5));
-    document.body.style.setProperty("--bg-image-alpha", String(imgAlpha));
-    document.body.dataset.border = s.show_app_border ? "1" : "0";
-    const mode =
-      s.color_mode === "auto"
-        ? window.matchMedia("(prefers-color-scheme: dark)").matches
-          ? "dark"
-          : "light"
-        : s.color_mode;
-    document.body.dataset.theme = mode;
-    document.body.dataset.compact = s.compact_mode ? "1" : "0";
-    document.body.dataset.font = String(Math.min(2, Math.max(0, s.font_size)));
-    document.body.dataset.split = s.split_view ? "1" : "0";
-    const accent = accentVars(s.accent_palette);
-    if (accent["--accent"]) {
-      for (const [k, v] of Object.entries(accent)) {
-        document.body.style.setProperty(k, v);
-      }
-    } else {
-      document.body.style.removeProperty("--accent");
-      document.body.style.removeProperty("--accent-rgb");
-      document.body.style.removeProperty("--accent-2");
-    }
-    if (s.custom_background && s.custom_background.trim() !== "") {
-      document.body.style.setProperty(
-        "--bg-image",
-        `url("${convertFileSrc(s.custom_background)}")`
-      );
-    } else {
-      document.body.style.removeProperty("--bg-image");
-    }
-  };
+  // 独立面板窗变更后回写主窗：设置刷新 / 列表重载 / 标签切换
+  useEffect(() => {
+    let unSettings: (() => void) | undefined;
+    let unEntries: (() => void) | undefined;
+    let unTag: (() => void) | undefined;
+    listen("settings-changed", () => {
+      void refreshSettings();
+    }).then((u) => (unSettings = u));
+    listen("entries-changed", () => {
+      reload();
+    }).then((u) => (unEntries = u));
+    listen<{ tag: string }>("tag-selected", (e) => {
+      setActiveTag(e.payload.tag);
+      setView("tags");
+    }).then((u) => (unTag = u));
+    return () => {
+      unSettings?.();
+      unEntries?.();
+      unTag?.();
+    };
+  }, [reload, refreshSettings]);
+
+  // 选中条目：打开 / 聚焦独立详情窗并广播当前条目 id
+  useEffect(() => {
+    if (!selected) return;
+    void api.openDetail(selected.id);
+    void emit("entry-selected", { id: selected.id });
+  }, [selected]);
 
   // 显示器解析：光标所在屏优先，失败回退主显示器 / 首个可用显示器，避免多屏下定位落空
   const resolveMonitor = async () => {
@@ -1008,7 +971,6 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
   // 键盘导航：↑↓ 移动焦点，Enter 复制，Shift+Enter 纯文本复制，Delete 删除
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (drawer) return;
       const el = e.target as HTMLElement | null;
       const tag = el?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || el?.isContentEditable) return;
@@ -1068,15 +1030,6 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  const handleSelectTag = (tag: string) => {
-    setActiveTag(tag);
-    setView("tags");
-    setDrawer(null);
-  };
-
-  const openDrawer = (p: Exclude<DrawerPanel, null>) =>
-    setDrawer((cur) => (cur === p ? null : p));
-
   return (
     <div
       className={`app-shell${docked ? " docked" : ""}`}
@@ -1112,11 +1065,11 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
         sourceApps={sourceApps}
         showSearch={settings?.show_search ?? true}
         showTagManager={settings?.tag_manager_enabled ?? true}
-        onOpenSticker={() => openDrawer("sticker")}
-        onOpenEmoji={() => setEmojiOpen(true)}
+        onOpenSticker={() => void api.openStickerManager()}
+        onOpenEmoji={() => void api.openEmoji()}
         onOpenPreview={() => void api.openPreview()}
-        onOpenSettings={() => openDrawer("settings")}
-        onOpenTags={() => openDrawer("tags")}
+        onOpenSettings={() => void api.openSettings()}
+        onOpenTags={() => void api.openTags()}
         onAddEntry={() => setAddOpen(true)}
         onClearHistory={requestClearHistory}
         onHideWindow={() => {
@@ -1242,33 +1195,6 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
             />
           )}
         </main>
-
-        {settings?.split_view !== false && (
-          <aside className="detail-split" style={{ width: detailWidth }}>
-            <div
-              className="detail-resizer"
-              onMouseDown={startResizeDetail}
-              onDoubleClick={() => setDetailWidth(DEFAULT_DETAIL_WIDTH)}
-              title={t("state.resetWidth")}
-            />
-            {selected ? (
-              <DetailPane
-                entry={selected}
-                onClose={() => setSelected(null)}
-                onChanged={reload}
-                onDelete={(id) => {
-                  const target = entries.find((x) => x.id === id);
-                  if (target) requestDelete(target);
-                }}
-              />
-            ) : (
-              <div className="detail-placeholder">
-                <div className="panel-empty__icon">🗂️</div>
-                <p>{t("state.emptyDetail")}</p>
-              </div>
-            )}
-          </aside>
-        )}
       </div>
 
       <AnnouncementTicker
@@ -1307,20 +1233,6 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
           </div>
         </div>
       )}
-
-      <Drawer
-        panel={drawer}
-        entries={entries}
-        activeTag={activeTag}
-        onSelectTag={handleSelectTag}
-        onChanged={() => {
-          reload();
-          void refreshSettings();
-        }}
-        onClose={() => setDrawer(null)}
-      />
-
-      <EmojiPicker open={emojiOpen} onClose={() => setEmojiOpen(false)} />
 
       {menu && (
         <ContextMenu

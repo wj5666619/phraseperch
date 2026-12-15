@@ -64,6 +64,7 @@ export const enDict: Record<string, string> = {
   "action.pinDown": "Move down",
   "action.pinReorder": "Drag to reorder pinned",
   "action.cancel": "Cancel",
+  "action.close": "Close",
   "action.confirm": "Confirm",
   "action.add": "Add",
   "action.addPolicy": "New policy",
@@ -130,6 +131,7 @@ export const enDict: Record<string, string> = {
   "tag.duplicate": "Tag already exists",
 
   // Detail
+  "detail.title": "Details",
   "detail.addTagPlaceholder": "Add tag…",
   "detail.note": "Note",
   "detail.notePlaceholder": "Add a note…",

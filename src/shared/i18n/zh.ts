@@ -64,6 +64,7 @@ export const zhDict: Record<string, string> = {
   "action.pinDown": "置顶下移",
   "action.pinReorder": "拖拽调整置顶顺序",
   "action.cancel": "取消",
+  "action.close": "关闭",
   "action.confirm": "确认",
   "action.add": "添加",
   "action.addPolicy": "新增策略",
@@ -130,6 +131,7 @@ export const zhDict: Record<string, string> = {
   "tag.duplicate": "该标签已存在",
 
   // 详情
+  "detail.title": "详情",
   "detail.addTagPlaceholder": "添加标签…",
   "detail.note": "备注",
   "detail.notePlaceholder": "写点备注…",

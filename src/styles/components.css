@@ -2380,3 +2380,60 @@ body[data-font="2"] .detail-pane__body {
   color: var(--accent);
 }
 
+/* ===== 独立系统面板窗口（设置 / 标签 / 详情 / 贴图管理） ===== */
+.panel-shell {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  z-index: 2;
+}
+
+.panel-shell__bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 40px;
+  padding: 0 10px 0 14px;
+  border-bottom: var(--line-soft, 1px solid rgba(128, 128, 128, 0.18));
+  flex: 0 0 auto;
+}
+
+.panel-shell__title {
+  flex: 1;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.panel-shell__bar .icon-btn {
+  flex: 0 0 auto;
+}
+
+.panel-shell__body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.panel-shell__body .settings-panel--split {
+  height: 100%;
+  min-height: 100%;
+}
+
+/* 表情独立窗：面板占满底板，搜索标题条作为可拖拽顶栏 */
+body > .emoji-panel,
+.panel-shell > .emoji-panel {
+  width: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  height: 100%;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+
