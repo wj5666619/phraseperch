@@ -181,17 +181,6 @@ export default function Header({
             </button>
           )}
         </div>
-        <div className="type-filters">
-          {TYPE_FILTERS.map((f) => (
-            <button
-              key={f.value}
-              className={typeFilter === f.value ? "active" : ""}
-              onClick={() => onTypeFilter(f.value)}
-            >
-              {t(f.key)}
-            </button>
-          ))}
-        </div>
         <div className="header-filters">
           <select
             className="header-select"
@@ -220,6 +209,19 @@ export default function Header({
               ))}
             </select>
           )}
+        </div>
+      </div>
+      <div className="app-header__row">
+        <div className="type-filters">
+          {TYPE_FILTERS.map((f) => (
+            <button
+              key={f.value}
+              className={typeFilter === f.value ? "active" : ""}
+              onClick={() => onTypeFilter(f.value)}
+            >
+              {t(f.key)}
+            </button>
+          ))}
         </div>
       </div>
     </header>

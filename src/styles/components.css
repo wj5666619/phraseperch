@@ -149,9 +149,12 @@
 .type-filters {
   display: flex;
   gap: 6px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: thin;
 }
 .type-filters button {
+  flex: none;
   padding: 5px 11px;
   border-radius: var(--radius-pill);
   background: var(--bg-element);
@@ -180,6 +183,9 @@
   backdrop-filter: blur(16px) saturate(140%);
   -webkit-backdrop-filter: blur(16px) saturate(140%);
   cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   transition: transform var(--duration-fast), border-color var(--duration-fast),
     background var(--duration-fast), box-shadow var(--duration-fast);
 }
@@ -201,6 +207,13 @@
 .entry-card.checked {
   border-color: rgba(var(--accent-rgb), 0.55);
   background: var(--accent-soft);
+}
+.entry-card.dragging {
+  opacity: 0.45;
+  transform: none;
+  cursor: grabbing;
+  border-color: var(--accent);
+  box-shadow: var(--shadow-md);
 }
 .entry-card__head {
   display: flex;
@@ -288,6 +301,10 @@
 .entry-card:hover .entry-actions {
   opacity: 1;
 }
+.entry-list.multi-active .entry-actions,
+.entry-card.checked .entry-actions {
+  opacity: 1;
+}
 .entry-card.selected .entry-actions--selected-only,
 .entry-card.active .entry-actions--selected-only {
   opacity: 1;
@@ -323,13 +340,17 @@
 }
 .batch-bar__count {
   font-size: 13px;
-  font-weight: 600;
-  color: var(--text-primary);
+  font-weight: 700;
+  color: var(--accent);
 }
 .batch-bar__actions {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+.batch-bar__actions .btn--danger {
+  font-weight: 600;
+  margin-left: 4px;
 }
 .entry-card__preview {
   font-size: 13px;
@@ -474,9 +495,22 @@
 }
 .detail-pane__footer {
   display: flex;
-  gap: 8px;
-  margin-top: 14px;
   flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+  align-items: center;
+}
+.detail-pane__footer-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.detail-pane__footer-group--meta {
+  margin-left: auto;
+}
+.detail-pane__footer-group--danger {
+  margin-left: 8px;
 }
 .btn--danger {
   color: #ef4444;
@@ -1331,6 +1365,7 @@
 .modal-card {
   width: 320px;
   max-width: 86vw;
+  max-height: 84vh;
   background: var(--popover-bg);
   border: var(--glass-border);
   border-radius: var(--radius-panel);
@@ -1341,6 +1376,7 @@
   gap: 12px;
   align-items: center;
   text-align: center;
+  overflow: hidden;
 }
 .modal-card__icon {
   color: var(--accent);
@@ -1357,10 +1393,13 @@
   font-size: 12px;
   color: var(--text-secondary);
   word-break: break-word;
-  max-height: 90px;
-  overflow: auto;
+  flex: 1;
+  min-height: 0;
+  max-height: 120px;
+  overflow-y: auto;
 }
 .modal-card__actions {
+  flex: none;
   display: flex;
   gap: 10px;
   width: 100%;
@@ -1505,6 +1544,8 @@ body[data-font="2"] .entry-card__preview {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  max-height: 72px;
+  overflow: hidden;
 }
 .file-preview__path {
   font-size: 12px;

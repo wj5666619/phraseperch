@@ -1,9 +1,9 @@
 {
   "name": "phraseperch",
   "private": true,
-  "version": "0.1.54",
+  "version": "0.1.55",
   "type": "module",
-  "description": "纳言 PhrasePerch - Windows 剪贴板管理器",
+  "description": "绾宠█ PhrasePerch - Windows 鍓创鏉跨鐞嗗櫒",
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",

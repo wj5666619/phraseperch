@@ -375,64 +375,70 @@ export default function DetailPane({ entry, onClose, onChanged, onDelete }: Prop
       </div>
 
       <div className="detail-pane__footer">
-        {sensitive && (
+        <div className="detail-pane__footer-group">
+          {sensitive && (
+            <button
+              className="btn"
+              title={revealed ? tr("state.toggleRevealOff") : tr("state.toggleRevealOn")}
+              onClick={() => setRevealed((v) => !v)}
+            >
+              {revealed ? <EyeOff size={15} /> : <Eye size={15} />}
+              {revealed ? tr("state.hide") : tr("state.reveal")}
+            </button>
+          )}
+          <button className="btn" onClick={() => copyEntry(false)}>
+            <Copy size={15} /> {tr("action.copy")}
+          </button>
           <button
             className="btn"
-            title={revealed ? tr("state.toggleRevealOff") : tr("state.toggleRevealOn")}
-            onClick={() => setRevealed((v) => !v)}
+            title={tr("detail.plainTitle")}
+            onClick={() => copyEntry(true)}
           >
-            {revealed ? <EyeOff size={15} /> : <Eye size={15} />}
-            {revealed ? tr("state.hide") : tr("state.reveal")}
+            <AlignLeft size={15} /> {tr("action.copyPlain")}
           </button>
-        )}
-        <button className="btn" onClick={() => copyEntry(false)}>
-          <Copy size={15} /> {tr("action.copy")}
-        </button>
-        {canEdit && !editing && (
-          <button className="btn" onClick={startEdit}>
-            <PenLine size={15} /> {tr("detail.edit")}
+          {canEdit && !editing && (
+            <button className="btn" onClick={startEdit}>
+              <PenLine size={15} /> {tr("detail.edit")}
+            </button>
+          )}
+          <button
+            className="btn"
+            title={tr("detail.externalTitle")}
+            onClick={() => api.openExternal(entry.id)}
+          >
+            <ExternalLink size={15} /> {tr("action.externalOpen")}
           </button>
-        )}
-        {entry.content_type === "image" && (
-          <button className="btn" onClick={saveImage}>
-            <Download size={15} /> {tr("action.saveAs")}
+          {entry.content_type === "image" && (
+            <button className="btn" onClick={saveImage}>
+              <Download size={15} /> {tr("action.saveAs")}
+            </button>
+          )}
+          {fileMissing && (
+            <button className="btn" onClick={pullFromPeer} disabled={pulling}>
+              <Download size={15} />{" "}
+              {pulling ? tr("state.pulling") : tr("action.pullFromPeer")}
+            </button>
+          )}
+        </div>
+        <div className="detail-pane__footer-group detail-pane__footer-group--meta">
+          <button
+            className={`btn ${entry.is_pinned ? "active" : ""}`}
+            onClick={() => api.togglePin(entry.id).then(onChanged)}
+          >
+            <Pin size={15} /> {entry.is_pinned ? tr("action.unpin") : tr("action.pin")}
           </button>
-        )}
-        {fileMissing && (
-          <button className="btn" onClick={pullFromPeer} disabled={pulling}>
-            <Download size={15} />{" "}
-            {pulling ? tr("state.pulling") : tr("action.pullFromPeer")}
+          <button
+            className={`btn ${entry.is_favorite ? "active" : ""}`}
+            onClick={() => api.toggleFavorite(entry.id).then(onChanged)}
+          >
+            <Star size={15} /> {entry.is_favorite ? tr("action.unfavorite") : tr("action.favorite")}
           </button>
-        )}
-        <button
-          className="btn"
-          title={tr("detail.plainTitle")}
-          onClick={() => copyEntry(true)}
-        >
-          <AlignLeft size={15} /> {tr("action.copyPlain")}
-        </button>
-        <button
-          className="btn"
-          title={tr("detail.externalTitle")}
-          onClick={() => api.openExternal(entry.id)}
-        >
-          <ExternalLink size={15} /> {tr("action.externalOpen")}
-        </button>
-        <button
-          className={`btn ${entry.is_pinned ? "active" : ""}`}
-          onClick={() => api.togglePin(entry.id).then(onChanged)}
-        >
-          <Pin size={15} /> {entry.is_pinned ? tr("action.unpin") : tr("action.pin")}
-        </button>
-        <button
-          className={`btn ${entry.is_favorite ? "active" : ""}`}
-          onClick={() => api.toggleFavorite(entry.id).then(onChanged)}
-        >
-          <Star size={15} /> {entry.is_favorite ? tr("action.unfavorite") : tr("action.favorite")}
-        </button>
-        <button className="btn btn--danger" onClick={() => onDelete(entry.id)}>
-          <Trash2 size={15} /> {tr("action.delete")}
-        </button>
+        </div>
+        <div className="detail-pane__footer-group detail-pane__footer-group--danger">
+          <button className="btn btn--danger" onClick={() => onDelete(entry.id)}>
+            <Trash2 size={15} /> {tr("action.delete")}
+          </button>
+        </div>
       </div>
     </aside>
   );

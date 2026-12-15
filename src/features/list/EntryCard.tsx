@@ -127,6 +127,8 @@ export default function EntryCard({
       ? entry.content.split("\n").filter(Boolean)
       : [];
   const [videoThumb, setVideoThumb] = useState<string | null>(null);
+  // 拖拽中占位态：保持原卡片尺寸不跳动，半透明提示落点，避免列表内顺序错乱。
+  const [dragging, setDragging] = useState(false);
 
   useEffect(() => {
     if (entry.content_type !== "video" || !showThumbnail) return;
@@ -160,10 +162,14 @@ export default function EntryCard({
       draggable
       className={`entry-card fade-up ${active ? "active" : ""} ${
         selected ? "selected" : ""
-      } ${checked ? "checked" : ""} ${entry.is_pinned ? "pinned" : ""}`}
+      } ${checked ? "checked" : ""} ${dragging ? "dragging" : ""} ${
+        entry.is_pinned ? "pinned" : ""
+      }`}
       onClick={() => onSelect(entry)}
       onContextMenu={(e) => onContextMenuEntry(e, entry)}
+      onDragEnd={() => setDragging(false)}
       onDragStart={(e) => {
+        setDragging(true);
         // 置顶条目：从手柄起拖走内部重排，不触发系统 OLE 拖出窗。
         if (
           entry.is_pinned &&

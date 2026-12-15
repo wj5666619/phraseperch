@@ -724,6 +724,13 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
   const doDelete = async (id: number) => {
     await removeEntry(id);
     setQueue((q) => q.filter((x) => x.id !== id));
+    // 删除的正是当前详情条目时清空面板，避免残留已删内容盖住下层。
+    if (selected?.id === id) setSelected(null);
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      next.delete(id);
+      return next;
+    });
   };
 
   const requestDelete = (entry: ClipboardEntry) => {
@@ -1125,7 +1132,10 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
       />
 
       <div className="app-body">
-        <main className="entry-list" tabIndex={0}>
+        <main
+          className={`entry-list${selectedIds.size > 0 ? " multi-active" : ""}`}
+          tabIndex={0}
+        >
           {selectedIds.size > 0 && (
             <div className="batch-bar">
               <span className="batch-bar__count">
