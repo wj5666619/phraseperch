@@ -291,7 +291,7 @@ export const api = {
     return invoke("close_tags");
   },
   openDetail(entryId: number): Promise<void> {
-    return invoke("open_detail", { entryId });
+    return invoke("open_detail", { entry_id: entryId });
   },
   closeDetail(): Promise<void> {
     return invoke("close_detail");

@@ -1,11 +1,12 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
-import App from "./App";
 import ErrorBoundary from "./shared/components/ErrorBoundary";
 import "./styles/global.css";
 import "./styles/components.css";
 
 // 独立面板窗口与主窗互斥，按需懒加载独立 chunk，避免主窗首屏加载面板页代码。
+// 主窗 App 同样懒加载：独立窗不再静态求值主窗模块顶层（getCurrentWindow 等副作用）。
+const App = React.lazy(() => import("./App"));
 const StickerPage = React.lazy(() => import("./features/sticker/StickerPage"));
 const PreviewPage = React.lazy(() => import("./features/preview/PreviewPage"));
 const SettingsPage = React.lazy(() => import("./features/panels/SettingsPage"));
@@ -58,7 +59,9 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
           <StickerManagerPage />
         </Lazy>
       ) : (
-        <App />
+        <Lazy>
+          <App />
+        </Lazy>
       )}
     </ErrorBoundary>
   </React.StrictMode>
