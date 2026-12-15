@@ -18,7 +18,6 @@ mod lan;
 mod light;
 mod notify;
 mod paste;
-mod preview;
 mod process;
 mod settings;
 mod state;
@@ -220,8 +219,6 @@ pub fn run() {
             lan::lan_pull_file,
             lan::lan_devices,
             lan::lan_local_addrs,
-            preview::open_preview,
-            preview::close_preview,
             video_thumb::get_video_thumbnail,
             native_drag::start_native_drag,
             admin::admin_status,

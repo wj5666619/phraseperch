@@ -511,9 +511,6 @@ export const enDict: Record<string, string> = {
   "sticker.flip": "Flip horizontally",
   "sticker.pin": "Pin on top",
   "sticker.unpin": "Unpin",
-  // ===== Compact preview window =====
-  "preview.title": "Preview",
-  "preview.empty": "No records",
   "sticker.reset": "Reset view",
   "sticker.copied": "Copied to clipboard",
   "sticker.saved": "Image saved",
@@ -526,9 +523,4 @@ export const enDict: Record<string, string> = {
   "announcement.restore": "Show again",
   "settings.announcements": "Announcements",
   "settings.announcements.desc": "Show version tips and update notices at the bottom of the main window",
-  // ===== Emoji picker =====
-  "emoji.title": "Emoji",
-  "emoji.search": "Search emoji",
-  "emoji.copied": "Copied",
-  "emoji.hint": "Click an emoji to copy it to the clipboard",
 };

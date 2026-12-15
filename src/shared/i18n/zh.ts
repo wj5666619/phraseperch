@@ -511,9 +511,6 @@ export const zhDict: Record<string, string> = {
   "sticker.flip": "水平翻转",
   "sticker.pin": "置顶窗口",
   "sticker.unpin": "取消置顶",
-  // ===== 紧凑预览小窗 =====
-  "preview.title": "紧凑预览",
-  "preview.empty": "暂无记录",
   "sticker.reset": "重置视图",
   "sticker.copied": "已复制到剪贴板",
   "sticker.saved": "图片已保存",
@@ -526,9 +523,4 @@ export const zhDict: Record<string, string> = {
   "announcement.restore": "重新查看",
   "settings.announcements": "推送公告",
   "settings.announcements.desc": "在主窗口底部展示版本提示与更新公告",
-  // ===== 表情面板 =====
-  "emoji.title": "表情",
-  "emoji.search": "搜索表情",
-  "emoji.copied": "已复制",
-  "emoji.hint": "点击表情即可复制到剪贴板",
 };

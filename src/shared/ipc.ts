@@ -266,12 +266,6 @@ export const api = {
   getInstalledThemeCss(themeId: string): Promise<string> {
     return invoke("get_installed_theme_css", { themeId });
   },
-  openPreview(): Promise<void> {
-    return invoke("open_preview");
-  },
-  closePreview(): Promise<void> {
-    return invoke("close_preview");
-  },
   getVideoThumbnail(path: string): Promise<string> {
     return invoke("get_video_thumbnail", { path });
   },

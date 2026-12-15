@@ -42,7 +42,6 @@ import { playTick, bindAudioWarmup } from "./shared/sound";
 import { accentVars } from "./shared/utils/palette";
 import ContextMenu, { type MenuItem } from "./shared/components/ContextMenu";
 import ConfirmDialog from "./shared/components/ConfirmDialog";
-import EmojiPicker from "./features/emoji/EmojiPicker";
 import TextInputDialog from "./shared/components/TextInputDialog";
 import AnnouncementTicker from "./shared/components/AnnouncementTicker";
 import { useAnnouncements } from "./shared/announcement";
@@ -106,7 +105,6 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
   const [selected, setSelected] = useState<ClipboardEntry | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [drawer, setDrawer] = useState<DrawerPanel>(null);
-  const [emojiOpen, setEmojiOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [toast, setToast] = useState("");
   const [menu, setMenu] = useState<{
@@ -1113,8 +1111,6 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
         showSearch={settings?.show_search ?? true}
         showTagManager={settings?.tag_manager_enabled ?? true}
         onOpenSticker={() => openDrawer("sticker")}
-        onOpenEmoji={() => setEmojiOpen(true)}
-        onOpenPreview={() => void api.openPreview()}
         onOpenSettings={() => openDrawer("settings")}
         onOpenTags={() => openDrawer("tags")}
         onAddEntry={() => setAddOpen(true)}
@@ -1319,8 +1315,6 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
         }}
         onClose={() => setDrawer(null)}
       />
-
-      <EmojiPicker open={emojiOpen} onClose={() => setEmojiOpen(false)} />
 
       {menu && (
         <ContextMenu
