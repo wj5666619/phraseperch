@@ -98,8 +98,10 @@ pub fn mask_sensitive(
     customs: &[String],
 ) -> String {
     let email_re = Regex::new(r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}").unwrap();
-    let phone_re = Regex::new(r"1[3-9]\d{9}").unwrap();
-    let id_re = Regex::new(r"\d{17}[\dXx]").unwrap();
+    // 手机号加数字边界，避免身份证/长编号中的连续片段被误判。
+    let phone_re = Regex::new(r"(?<!\d)1[3-9]\d{9}(?!\d)").unwrap();
+    // 身份证兼容 18 位与 15 位老号码。
+    let id_re = Regex::new(r"\d{17}[\dXx]|\d{15}").unwrap();
     let url_re = Regex::new(r"https?://[^\s]+").unwrap();
     let secret_re = Regex::new(
         "(?i)\\b(password|passwd|pwd|secret|api[_-]?key|token)\\s*[:=]\\s*[\"']?([^\\s,;\"']+)[\"']?",
@@ -144,6 +146,16 @@ pub fn mask_sensitive(
             .into_owned();
     }
 
+    // 身份证先于手机号处理，避免 18 位证件号内的数字片段被手机号规则先匹配。
+    if id {
+        out = id_re
+            .replace_all(&out, |caps: &Captures| {
+                let s = caps.get(0).unwrap().as_str();
+                format!("{}********{}", &s[..6], &s[s.len() - 4..])
+            })
+            .into_owned();
+    }
+
     if phone {
         out = phone_re
             .replace_all(&out, |caps: &Captures| {
@@ -153,15 +165,6 @@ pub fn mask_sensitive(
                 } else {
                     s.to_string()
                 }
-            })
-            .into_owned();
-    }
-
-    if id {
-        out = id_re
-            .replace_all(&out, |caps: &Captures| {
-                let s = caps.get(0).unwrap().as_str();
-                format!("{}********{}", &s[..6], &s[s.len() - 4..])
             })
             .into_owned();
     }

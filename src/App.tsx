@@ -127,13 +127,20 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
   const [settings, setSettings] = useState<Settings | null>(null);
   const settingsRef = useRef<Settings | null>(null);
   const announcementsEnabled = settings?.announcements_enabled ?? true;
-  const { announcements, dismiss: dismissAnnouncement } = useAnnouncements(announcementsEnabled);
+  const {
+    announcements,
+    history,
+    dismiss: dismissAnnouncement,
+    restore: restoreAnnouncement,
+  } = useAnnouncements(announcementsEnabled);
   const t = useT();
   const [docked, setDocked] = useState(false);
   const dockedRef = useRef(false);
   const dockTimer = useRef<number | null>(null);
   const toastTimer = useRef<number | null>(null);
   const listRef = useRef<VirtuosoHandle>(null);
+  // 置顶条目内部拖拽重排：记录当前拖拽中的置顶条目 id。
+  const dragPinId = useRef<number | null>(null);
 
   // 拖动详情栏分隔线调整宽度（260–480）；主列表宽度随剩余空间自适应
   const startResizeDetail = (e: React.MouseEvent) => {
@@ -719,6 +726,24 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
     reload();
   };
 
+  /// 置顶条目拖拽重排：按新顺序重新分配 pinned_order（大者靠前）后批量写回。
+  const reorderPinned = async (dragId: number, targetId: number) => {
+    if (dragId === targetId) return;
+    const pinned = entries
+      .filter((e) => e.is_pinned)
+      .sort((a, b) => (b.pinned_order ?? 0) - (a.pinned_order ?? 0));
+    const from = pinned.findIndex((e) => e.id === dragId);
+    const to = pinned.findIndex((e) => e.id === targetId);
+    if (from < 0 || to < 0) return;
+    const next = [...pinned];
+    const [moved] = next.splice(from, 1);
+    next.splice(to, 0, moved);
+    const n = next.length;
+    const orders: [number, number][] = next.map((e, i) => [e.id, n - i]);
+    await api.updatePinnedOrder(orders);
+    reload();
+  };
+
   const requestClearQueue = () => {
     setConfirm({
       title: t("confirm.clearQueueTitle"),
@@ -862,9 +887,11 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
 
   const scrollTop = () => listRef.current?.scrollToIndex({ index: 0, align: "start" });
 
-  // 过滤结果变化时校正高亮下标
+  // 过滤结果变化时校正高亮下标；列表清空时焦点回到 -1。
   useEffect(() => {
-    if (activeIndex >= filtered.length) {
+    if (filtered.length === 0) {
+      if (activeIndex !== -1) setActiveIndex(-1);
+    } else if (activeIndex >= filtered.length) {
       setActiveIndex(filtered.length - 1);
     }
   }, [filtered.length, activeIndex]);
@@ -915,7 +942,7 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
 
       if (e.key === "ArrowDown") {
         e.preventDefault();
-        setActiveIndex((i) => Math.min(i + 1, len - 1));
+        setActiveIndex((i) => Math.min(Math.max(i, 0) + 1, len - 1));
       } else if (e.key === "ArrowUp") {
         e.preventDefault();
         setActiveIndex((i) => Math.max(i - 1, 0));
@@ -930,7 +957,8 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
         if (!entry) return;
         e.preventDefault();
         doDelete(entry.id);
-        setActiveIndex(Math.min(activeIndex, len - 2));
+        // 删除后焦点回退到同位置，越界时夹到末位；列表清空则置回 -1。
+        setActiveIndex(Math.max(-1, Math.min(activeIndex, len - 2)));
       }
     };
     window.addEventListener("keydown", onKey);
@@ -1044,7 +1072,22 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
                 const entry = row.entry;
                 const idx = row.filteredIndex;
                 return (
-                  <div style={{ marginBottom: 10 }}>
+                  <div
+                    style={{ marginBottom: 10 }}
+                    onDragOver={(e) => {
+                      if (!entry.is_pinned) return;
+                      e.preventDefault();
+                      e.dataTransfer.dropEffect = "move";
+                    }}
+                    onDrop={(e) => {
+                      if (!entry.is_pinned) return;
+                      e.preventDefault();
+                      if (dragPinId.current !== null) {
+                        void reorderPinned(dragPinId.current, entry.id);
+                      }
+                      dragPinId.current = null;
+                    }}
+                  >
                     <EntryCard
                       index={idx}
                       entry={entry}
@@ -1074,6 +1117,12 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
                       onContextMenuEntry={(e, entry) => {
                         e.preventDefault();
                         setMenu({ entry, x: e.clientX, y: e.clientY });
+                      }}
+                      onPinDragStart={(_, id) => {
+                        dragPinId.current = id;
+                      }}
+                      onPinDrop={() => {
+                        dragPinId.current = null;
                       }}
                     />
                   </div>
@@ -1113,7 +1162,9 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
 
       <AnnouncementTicker
         announcements={announcements}
+        history={history}
         onDismiss={dismissAnnouncement}
+        onRestore={restoreAnnouncement}
       />
 
       {queue.length > 0 && (

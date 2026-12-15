@@ -12,6 +12,7 @@ import {
   PenLine,
   ListPlus,
   Check,
+  GripVertical,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { ClipboardEntry } from "../../shared/types";
@@ -73,6 +74,8 @@ interface Props {
   onDelete: (id: number) => void;
   onQueue: (entry: ClipboardEntry) => void;
   onContextMenuEntry: (e: React.MouseEvent, entry: ClipboardEntry) => void;
+  onPinDragStart: (e: React.DragEvent, id: number) => void;
+  onPinDrop: (e: React.DragEvent, id: number) => void;
 }
 
 export default function EntryCard({
@@ -99,6 +102,8 @@ export default function EntryCard({
   onDelete,
   onQueue,
   onContextMenuEntry,
+  onPinDragStart,
+  onPinDrop,
 }: Props) {
   const Icon = ICONS[entry.content_type] ?? FileText;
   const tr = useT();
@@ -157,6 +162,16 @@ export default function EntryCard({
       onClick={() => onSelect(entry)}
       onContextMenu={(e) => onContextMenuEntry(e, entry)}
       onDragStart={(e) => {
+        // 置顶条目：从手柄起拖走内部重排，不触发系统 OLE 拖出窗。
+        if (
+          entry.is_pinned &&
+          (e.target as HTMLElement).closest(".entry-card__grip")
+        ) {
+          e.dataTransfer.setData("text/x-pp-pin", String(entry.id));
+          e.dataTransfer.effectAllowed = "move";
+          onPinDragStart(e, entry.id);
+          return;
+        }
         const payload = nativeDragPayload(entry, filePaths);
         if (payload) {
           // 中止 WebView2 自带拖拽，改由后端起系统 OLE 拖拽源。
@@ -203,6 +218,11 @@ export default function EntryCard({
       }}
     >
       <div className="entry-card__head">
+        {entry.is_pinned && (
+          <span className="entry-card__grip" title={tr("action.pinReorder")}>
+            <GripVertical size={15} />
+          </span>
+        )}
         {showType && (
           <span className="entry-type" style={{ color: meta.color }}>
             {entry.file_icon ? (

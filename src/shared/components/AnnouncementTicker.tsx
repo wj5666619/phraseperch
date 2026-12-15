@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import { Megaphone, X } from "lucide-react";
+import { Megaphone, X, History, RotateCcw } from "lucide-react";
 import { api } from "../ipc";
 import type { Announcement } from "../announcement";
 import { useT } from "../i18n";
 
 interface AnnouncementTickerProps {
   announcements: Announcement[];
+  history: Announcement[];
   onDismiss: (id: string) => void;
+  onRestore: (id: string) => void;
 }
 
 const TAG_LABEL: Record<Announcement["type"], string> = {
@@ -18,12 +20,17 @@ const TAG_LABEL: Record<Announcement["type"], string> = {
 
 export default function AnnouncementTicker({
   announcements,
+  history,
   onDismiss,
+  onRestore,
 }: AnnouncementTickerProps) {
   const t = useT();
   const [active, setActive] = useState(0);
   const [paused, setPaused] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const historyIds = new Set(history.map((a) => a.id));
+  const allAnnouncements = [...announcements, ...history];
 
   useEffect(() => {
     if (announcements.length === 0) {
@@ -49,11 +56,9 @@ export default function AnnouncementTicker({
     };
   }, [announcements.length, paused, current]);
 
-  if (!current) return null;
-
-  const openLink = () => {
-    if (!current.link) return;
-    api.openExternalUrl(current.link).catch((e) => console.warn(e));
+  const openLinkFor = (a: Announcement) => {
+    if (!a.link) return;
+    api.openExternalUrl(a.link).catch((e) => console.warn(e));
   };
 
   return (
@@ -62,44 +67,105 @@ export default function AnnouncementTicker({
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
     >
-      <span className="ticker-icon">
-        <Megaphone size={15} />
-      </span>
-      <div className="ticker-content">
-        <span className={`ticker-tag ${current.type}`}>
-          {TAG_LABEL[current.type]}
-        </span>
-        <span
-          className="ticker-text"
-          style={current.textColor ? { color: current.textColor } : undefined}
-        >
-          <strong>{current.title}:</strong> {current.message}
-        </span>
-        {current.link && (
-          <button
-            type="button"
-            className="ticker-link"
-            style={current.textColor ? { color: current.textColor } : undefined}
-            onClick={openLink}
-          >
-            [{current.linkText || "LINK"}]
-          </button>
-        )}
-      </div>
-      {announcements.length > 1 && (
-        <span className="ticker-count" title={`${active + 1}/${announcements.length}`}>
-          {active + 1}/{announcements.length}
-        </span>
+      {current && (
+        <>
+          <span className="ticker-icon">
+            <Megaphone size={15} />
+          </span>
+          <div className="ticker-content">
+            <span className={`ticker-tag ${current.type}`}>
+              {TAG_LABEL[current.type]}
+            </span>
+            <span
+              className="ticker-text"
+              style={current.textColor ? { color: current.textColor } : undefined}
+            >
+              <strong>{current.title}:</strong> {current.message}
+            </span>
+            {current.link && (
+              <button
+                type="button"
+                className="ticker-link"
+                style={current.textColor ? { color: current.textColor } : undefined}
+                onClick={() => openLinkFor(current)}
+              >
+                [{current.linkText || "LINK"}]
+              </button>
+            )}
+          </div>
+          {announcements.length > 1 && (
+            <span className="ticker-count" title={`${active + 1}/${announcements.length}`}>
+              {active + 1}/{announcements.length}
+            </span>
+          )}
+        </>
       )}
       <button
         type="button"
-        className="ticker-close"
-        title={t("announcement.close")}
-        aria-label={t("announcement.close")}
-        onClick={() => onDismiss(current.id)}
+        className="ticker-history"
+        title={t("announcement.history")}
+        aria-label={t("announcement.history")}
+        onClick={() => setShowHistory((v) => !v)}
       >
-        <X size={15} />
+        <History size={15} />
       </button>
+      {current && (
+        <button
+          type="button"
+          className="ticker-close"
+          title={t("announcement.close")}
+          aria-label={t("announcement.close")}
+          onClick={() => onDismiss(current.id)}
+        >
+          <X size={15} />
+        </button>
+      )}
+      {showHistory && (
+        <div className="announcement-history">
+          {allAnnouncements.length === 0 ? (
+            <div className="announcement-history__empty">
+              {t("announcement.historyEmpty")}
+            </div>
+          ) : (
+            allAnnouncements.map((a) => (
+              <div
+                key={a.id}
+                className={`announcement-history__item${
+                  historyIds.has(a.id) ? " is-read" : ""
+                }`}
+              >
+                <span className={`ticker-tag ${a.type}`}>
+                  {TAG_LABEL[a.type]}
+                </span>
+                <div className="announcement-history__body">
+                  <strong>{a.title}</strong>
+                  <p>{a.message}</p>
+                  {a.link && (
+                    <button
+                      type="button"
+                      className="ticker-link"
+                      onClick={() => openLinkFor(a)}
+                    >
+                      [{a.linkText || "LINK"}]
+                    </button>
+                  )}
+                </div>
+                {historyIds.has(a.id) && (
+                  <button
+                    type="button"
+                    className="announcement-history__restore"
+                    title={t("announcement.restore")}
+                    aria-label={t("announcement.restore")}
+                    onClick={() => onRestore(a.id)}
+                  >
+                    <RotateCcw size={13} />
+                  </button>
+                )}
+              </div>
+            ))
+          )}
+        </div>
+      )}
     </div>
   );
 }

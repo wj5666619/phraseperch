@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   X,
   Copy,
@@ -55,6 +55,16 @@ export default function DetailPane({ entry, onClose, onChanged, onDelete }: Prop
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const [pulling, setPulling] = useState(false);
+  // 输入法组词状态：组词期间拦截回车，避免中文上屏被误判为提交/残留杂字。
+  const composingRef = useRef(false);
+  const onCompositionStart = () => {
+    composingRef.current = true;
+  };
+  const onCompositionEnd = () => {
+    composingRef.current = false;
+  };
+  const isComposing = (e: React.KeyboardEvent) =>
+    composingRef.current || e.nativeEvent.isComposing;
   const [textPreview, setTextPreview] = useState<TextFilePreview | null>(null);
   const [videoThumb, setVideoThumb] = useState<string | null>(null);
 
@@ -261,6 +271,8 @@ export default function DetailPane({ entry, onClose, onChanged, onDelete }: Prop
               rows={8}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
+              onCompositionStart={onCompositionStart}
+              onCompositionEnd={onCompositionEnd}
               placeholder={tr("entry.textPlaceholder")}
             />
             <div className="detail-edit__actions">
@@ -333,7 +345,12 @@ export default function DetailPane({ entry, onClose, onChanged, onDelete }: Prop
               placeholder={tr("detail.addTagPlaceholder")}
               value={tagInput}
               onChange={(e) => setTagInput(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && addTag()}
+              onCompositionStart={onCompositionStart}
+              onCompositionEnd={onCompositionEnd}
+              onKeyDown={(e) => {
+                if (isComposing(e)) return;
+                if (e.key === "Enter") addTag();
+              }}
             />
           </div>
         </div>
@@ -347,7 +364,11 @@ export default function DetailPane({ entry, onClose, onChanged, onDelete }: Prop
             placeholder={tr("detail.notePlaceholder")}
             value={note}
             onChange={(e) => setNote(e.target.value)}
-            onBlur={saveNote}
+            onCompositionStart={onCompositionStart}
+            onCompositionEnd={onCompositionEnd}
+            onBlur={() => {
+              if (!composingRef.current) saveNote();
+            }}
           />
         </div>
       </div>

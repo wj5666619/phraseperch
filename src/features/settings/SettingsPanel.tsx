@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { X, ImagePlus, Trash2, Plus, ChevronRight } from "lucide-react";
+import { X, ImagePlus, Trash2, Plus, ChevronRight, File, Folder, Layers, MessageSquare } from "lucide-react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import type { Settings, AppCleanupPolicy, UpdateStatus, ImportResult, BackupResult, EncStatus, LanStatus, LanMessage, DeviceInfo, AutostartStatus, ClipboardHistoryStatus, ThemePack } from "../../shared/types";
@@ -92,6 +92,13 @@ const SECTIONS: SectionMeta[] = [
   { key: "about", titleKey: "settings.group.about", group: "data" },
 ];
 
+const LAN_MSG_ICON: Record<string, typeof MessageSquare> = {
+  text: MessageSquare,
+  file: File,
+  folder: Folder,
+  chunk: Layers,
+};
+
 const SKINS = [
   { value: "glass", labelKey: "settings.skin.glass" },
   { value: "paper", labelKey: "settings.skin.paper" },
@@ -101,6 +108,8 @@ const SKINS = [
   { value: "ink", labelKey: "settings.skin.ink" },
   { value: "sakura", labelKey: "settings.skin.sakura" },
   { value: "receipt", labelKey: "settings.skin.receipt" },
+  { value: "mica", labelKey: "settings.skin.mica" },
+  { value: "acrylic", labelKey: "settings.skin.acrylic" },
 ];
 
 const HOTKEY_FIELDS = [
@@ -255,6 +264,7 @@ function PolicyCard({
               placeholder={pt("settings.policyRegexPlaceholder")}
               onChange={(e) => setRuleInput(e.target.value)}
               onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing) return;
                 if (e.key === "Enter") addRule();
               }}
             />
@@ -323,6 +333,7 @@ export default function SettingsPanel({
   const [lanSend, setLanSend] = useState("");
   const [lanError, setLanError] = useState("");
   const [lanFileBusy, setLanFileBusy] = useState(false);
+  const lanChatRef = useRef<HTMLDivElement | null>(null);
   const [autoStatus, setAutoStatus] = useState<AutostartStatus | null>(null);
   const [clipHistory, setClipHistory] = useState<ClipboardHistoryStatus | null>(null);
   const [themePacks, setThemePacks] = useState<ThemePack[]>([]);
@@ -620,6 +631,23 @@ export default function SettingsPanel({
       setLanError(String(e));
     }
   };
+
+  // 局域网启用时轻量轮询消息流与设备状态，保持对话实时刷新。
+  const lanEnabled = settings?.lan_enabled ?? false;
+  useEffect(() => {
+    if (!lanEnabled) return;
+    const timer = setInterval(() => {
+      void refreshLan();
+    }, 3000);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lanEnabled]);
+
+  // 新消息到达后对话流滚动到底部。
+  useEffect(() => {
+    const el = lanChatRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [lanMsgList]);
 
   const toggleLan = async (on: boolean) => {
     update("lan_enabled", on);
@@ -1427,6 +1455,7 @@ export default function SettingsPanel({
                 placeholder={t("settings.ignoreAppPlaceholder")}
                 onChange={(e) => setAppInput(e.target.value)}
                 onKeyDown={(e) => {
+                  if (e.nativeEvent.isComposing) return;
                   if (e.key === "Enter") addIgnored();
                 }}
               />
@@ -1568,6 +1597,7 @@ export default function SettingsPanel({
                 placeholder={t("settings.policyRegexPlaceholder")}
                 onChange={(e) => setCustomInput(e.target.value)}
                 onKeyDown={(e) => {
+                  if (e.nativeEvent.isComposing) return;
                   if (e.key === "Enter") addCustomPattern();
                 }}
               />
@@ -1991,6 +2021,7 @@ export default function SettingsPanel({
               placeholder={t("settings.lanSendPlaceholder")}
               onChange={(e) => setLanSend(e.target.value)}
               onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing) return;
                 if (e.key === "Enter") doLanSend();
               }}
             />
@@ -2001,17 +2032,33 @@ export default function SettingsPanel({
         </Row>
         {lanMsgList.length > 0 && (
           <Row label={t("settings.lanHistory")}>
-            <div className="lan-history">
-              {lanMsgList.slice(-30).reverse().map((m) => (
-                <div key={m.id} className="lan-history__item">
-                  <span className="lan-history__meta">
-                    {m.direction === "out" ? t("settings.lanOut") : t("settings.lanIn")}
-                    {" · "}{m.senderName}
-                    {" · "}{formatRelative(m.timestamp, lang)}
-                  </span>
-                  <span className="lan-history__content">{m.content}</span>
-                </div>
-              ))}
+            <div className="lan-chat" ref={lanChatRef}>
+              {lanMsgList.slice(-30).map((m) => {
+                const Icon = LAN_MSG_ICON[m.msgType] ?? MessageSquare;
+                const out = m.direction === "out";
+                const fileBase = m.filePath
+                  ? m.filePath.split(/[\\/]/).pop() ?? m.content
+                  : "";
+                const body = fileBase || m.content;
+                return (
+                  <div
+                    key={m.id}
+                    className={`lan-chat__bubble ${out ? "out" : "in"}`}
+                  >
+                    <div className="lan-chat__msg">
+                      <Icon size={13} className="lan-chat__icon" />
+                      <span className="lan-chat__content">{body}</span>
+                    </div>
+                    <span className="lan-chat__meta">
+                      {out ? t("settings.lanOut") : t("settings.lanIn")}
+                      {" · "}
+                      {m.senderName}
+                      {" · "}
+                      {formatRelative(m.timestamp, lang)}
+                    </span>
+                  </div>
+                );
+              })}
             </div>
           </Row>
         )}
@@ -2075,7 +2122,10 @@ export default function SettingsPanel({
                 className="ignore-list__input"
                 value={encPw}
                 onChange={(e) => setEncPw(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && doUnlockEnc()}
+                onKeyDown={(e) => {
+                  if (e.nativeEvent.isComposing) return;
+                  if (e.key === "Enter") doUnlockEnc();
+                }}
               />
             </Row>
             <Row label={t("settings.encUnlock")}>

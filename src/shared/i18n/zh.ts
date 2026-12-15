@@ -61,6 +61,7 @@ export const zhDict: Record<string, string> = {
   "action.removeQueue": "移出队列",
   "action.pinUp": "置顶上移",
   "action.pinDown": "置顶下移",
+  "action.pinReorder": "拖拽调整置顶顺序",
   "action.cancel": "取消",
   "action.confirm": "确认",
   "action.add": "添加",
@@ -437,6 +438,8 @@ export const zhDict: Record<string, string> = {
   "settings.skin.ink": "水墨灰黑",
   "settings.skin.sakura": "樱花粉",
   "settings.skin.receipt": "票据米白",
+  "settings.skin.mica": "云母深蓝",
+  "settings.skin.acrylic": "亚克力乳白",
   "settings.palette": "强调色",
   "settings.palette.default": "默认蓝",
   "settings.palette.sakura": "樱花粉",
@@ -516,6 +519,9 @@ export const zhDict: Record<string, string> = {
   "sticker.loadFailed": "图片加载失败",
   // ===== 公告推送 =====
   "announcement.close": "关闭公告",
+  "announcement.history": "公告历史",
+  "announcement.historyEmpty": "暂无公告",
+  "announcement.restore": "重新查看",
   "settings.announcements": "推送公告",
   "settings.announcements.desc": "在主窗口底部展示版本提示与更新公告",
 };

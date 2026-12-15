@@ -68,10 +68,12 @@ async function persistDismissed(id: string): Promise<void> {
 
 export function useAnnouncements(enabled: boolean) {
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
+  const [history, setHistory] = useState<Announcement[]>([]);
 
   const refresh = useCallback(async () => {
     if (!enabled) {
       setAnnouncements([]);
+      setHistory([]);
       return;
     }
     try {
@@ -79,14 +81,19 @@ export function useAnnouncements(enabled: boolean) {
       setAnnouncements(
         BUILTIN_ANNOUNCEMENTS.filter((a) => !dismissed.includes(a.id))
       );
+      setHistory(
+        BUILTIN_ANNOUNCEMENTS.filter((a) => dismissed.includes(a.id))
+      );
     } catch {
       setAnnouncements([]);
+      setHistory([]);
     }
   }, [enabled]);
 
   useEffect(() => {
     if (!enabled) {
       setAnnouncements([]);
+      setHistory([]);
       return;
     }
     void refresh();
@@ -94,8 +101,26 @@ export function useAnnouncements(enabled: boolean) {
 
   const dismiss = useCallback((id: string) => {
     setAnnouncements((prev) => prev.filter((a) => a.id !== id));
+    setHistory((prev) =>
+      prev.some((a) => a.id === id)
+        ? prev
+        : [...BUILTIN_ANNOUNCEMENTS.filter((a) => a.id === id)]
+    );
     void persistDismissed(id);
   }, []);
 
-  return { announcements, dismiss };
+  // 重新查看：从已读列表移除，恢复为未读展示。
+  const restore = useCallback(async (id: string) => {
+    try {
+      const dismissed = await loadDismissed();
+      const next = dismissed.filter((x) => x !== id);
+      const settings = await api.getSettings();
+      await api.saveSettings({ ...settings, dismissed_announcements: next });
+    } catch {
+      /* 持久化失败仅保留本次会话状态 */
+    }
+    void refresh();
+  }, [refresh]);
+
+  return { announcements, history, dismiss, restore };
 }

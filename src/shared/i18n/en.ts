@@ -61,6 +61,7 @@ export const enDict: Record<string, string> = {
   "action.removeQueue": "Remove from queue",
   "action.pinUp": "Move up",
   "action.pinDown": "Move down",
+  "action.pinReorder": "Drag to reorder pinned",
   "action.cancel": "Cancel",
   "action.confirm": "Confirm",
   "action.add": "Add",
@@ -437,6 +438,8 @@ export const enDict: Record<string, string> = {
   "settings.skin.ink": "Ink",
   "settings.skin.sakura": "Sakura",
   "settings.skin.receipt": "Receipt",
+  "settings.skin.mica": "Mica",
+  "settings.skin.acrylic": "Acrylic",
   "settings.palette": "Accent color",
   "settings.palette.default": "Default blue",
   "settings.palette.sakura": "Sakura",
@@ -516,6 +519,9 @@ export const enDict: Record<string, string> = {
   "sticker.loadFailed": "Failed to load image",
   // ===== Announcements =====
   "announcement.close": "Dismiss announcement",
+  "announcement.history": "Announcement history",
+  "announcement.historyEmpty": "No announcements yet",
+  "announcement.restore": "Show again",
   "settings.announcements": "Announcements",
   "settings.announcements.desc": "Show version tips and update notices at the bottom of the main window",
 };

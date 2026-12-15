@@ -108,6 +108,7 @@ export default function TagManager({ entries, activeTag, onSelectTag, onChanged 
           placeholder={tr("tag.newPlaceholder")}
           onChange={(e) => setNewName(e.target.value)}
           onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return;
             if (e.key === "Enter") commitCreate();
           }}
         />
@@ -144,6 +145,7 @@ export default function TagManager({ entries, activeTag, onSelectTag, onChanged 
                 onChange={(e) => setRenameValue(e.target.value)}
                 onClick={(e) => e.stopPropagation()}
                 onKeyDown={(e) => {
+                  if (e.nativeEvent.isComposing) return;
                   if (e.key === "Enter") commitRename(t);
                   if (e.key === "Escape") setRenaming(null);
                 }}
