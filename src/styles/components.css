@@ -648,6 +648,12 @@
   color: var(--text-muted);
   margin-top: 2px;
 }
+.settings-source-note {
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--text-muted);
+  padding: 0 0 10px;
+}
 .settings-row > :not(.settings-row__text) {
   flex: 0 0 auto;
 }

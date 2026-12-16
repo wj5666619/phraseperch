@@ -3194,12 +3194,13 @@ dependencies = [
 
 [[package]]
 name = "phraseperch"
-version = "0.1.56"
+version = "0.1.57"
 dependencies = [
  "aes-gcm",
  "arboard",
  "axum",
  "base64 0.22.1",
+ "futures-util",
  "image",
  "pbkdf2",
  "regex",
@@ -3218,6 +3219,7 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tauri-plugin-updater",
  "tokio",
+ "url",
  "uuid",
  "window-vibrancy",
  "windows",

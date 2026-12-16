@@ -342,6 +342,7 @@ export const enDict: Record<string, string> = {
   "settings.autoUpdateCheck.desc": "Effective after configuring a channel",
   "settings.autoDownloadUpdate": "Auto-download updates",
   "settings.autoDownloadUpdate.desc": "Download the update package in the background when a new version is found; install still requires confirmation",
+  "settings.updateSource.desc": "Fallback between GitHub direct and a CN mirror; packages are always signature-verified",
   "settings.updateDownloadInstall": "Download and install",
   "settings.updateDownloading": "Downloading {p}%",
   "settings.updateDownloadReady": "Download complete, preparing to install",

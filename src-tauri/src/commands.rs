@@ -1551,8 +1551,25 @@ pub async fn get_update_status(
     })
 }
 
+/// 更新安装包的国内加速镜像前缀。直连 GitHub 为国外主源；
+/// 其后为传输加速镜像，仅做链路加速——下载字节统一经 minisign 签名校验，信任根不变。
+const UPDATE_MIRROR_PREFIXES: &[&str] = &["https://gh-proxy.org/"];
+
+/// 构造安装包候选下载地址：原始直连优先，其后追加各加速镜像前缀。
+fn candidate_download_urls(original: &url::Url) -> Vec<url::Url> {
+    let mut urls = vec![original.clone()];
+    let raw = original.as_str();
+    for prefix in UPDATE_MIRROR_PREFIXES {
+        if let Ok(u) = url::Url::parse(&format!("{prefix}{raw}")) {
+            urls.push(u);
+        }
+    }
+    urls
+}
+
 /// 下载并安装已检测到的更新。下载进度经 `update-download-progress` 事件推送，
 /// 下载完成推送 `update-download-finished`；Windows 下安装器启动后应用会自行退出。
+/// 安装包依次经直连与加速镜像下载，任一源成功且签名校验通过即安装。
 #[tauri::command]
 pub async fn download_and_install(app: tauri::AppHandle) -> Result<(), String> {
     let updater = app.updater().map_err(|e| classify_update_error(&e))?;
@@ -1560,25 +1577,72 @@ pub async fn download_and_install(app: tauri::AppHandle) -> Result<(), String> {
         return Err("no_update".to_string());
     };
 
-    let mut downloaded: u64 = 0;
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(30))
+        .user_agent("PhrasePerch-Updater")
+        .build()
+        .map_err(|e| classify_update_error(&e))?;
+
     let progress_app = app.clone();
     let finish_app = app.clone();
+    let candidates = candidate_download_urls(&update.download_url);
+    let mut last_error = "network".to_string();
+    let mut verified_bytes: Option<Vec<u8>> = None;
 
-    update
-        .download_and_install(
-            |chunk: usize, total: Option<u64>| {
-                downloaded = downloaded.saturating_add(chunk as u64);
-                let _ = progress_app.emit(
-                    "update-download-progress",
-                    serde_json::json!({ "downloaded": downloaded, "total": total }),
-                );
-            },
-            || {
-                let _ = finish_app.emit("update-download-finished", serde_json::json!({}));
-            },
-        )
-        .await
-        .map_err(|e| classify_update_error(&e))?;
+    for url in candidates {
+        let resp = match client.get(url).send().await {
+            Ok(r) => r,
+            Err(e) => {
+                last_error = classify_update_error(&e);
+                continue;
+            }
+        };
+        if !resp.status().is_success() {
+            last_error = format!("network: status {}", resp.status());
+            continue;
+        }
+        let total: Option<u64> = resp
+            .headers()
+            .get("Content-Length")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.parse().ok());
+
+        let mut buf: Vec<u8> = Vec::new();
+        let mut downloaded: u64 = 0;
+        let mut stream = resp.bytes_stream();
+        let mut source_failed = false;
+        while let Some(chunk) = futures_util::StreamExt::next(&mut stream).await {
+            match chunk {
+                Ok(c) => {
+                    downloaded = downloaded.saturating_add(c.len() as u64);
+                    buf.extend_from_slice(&c);
+                    let _ = progress_app.emit(
+                        "update-download-progress",
+                        serde_json::json!({ "downloaded": downloaded, "total": total }),
+                    );
+                }
+                Err(e) => {
+                    last_error = classify_update_error(&e);
+                    source_failed = true;
+                    break;
+                }
+            }
+        }
+        if source_failed {
+            continue;
+        }
+        // 签名校验：任何镜像下载的字节都必须通过同一 minisign 校验，防投毒与损坏。
+        if let Err(e) = update.verify(&buf) {
+            last_error = classify_update_error(&e);
+            continue;
+        }
+        verified_bytes = Some(buf);
+        break;
+    }
+
+    let bytes = verified_bytes.ok_or(last_error)?;
+    let _ = finish_app.emit("update-download-finished", serde_json::json!({}));
+    update.install(bytes).map_err(|e| classify_update_error(&e))?;
 
     Ok(())
 }

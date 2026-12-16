@@ -605,6 +605,7 @@ export default function SettingsPanel({
     } catch (e) {
       setUpdateBusy(false);
       setUpdatePhase("idle");
+      setUpdateProgress(null);
       setUpdateError(typeof e === "string" ? e : "unknown");
     }
   };
@@ -2293,6 +2294,7 @@ export default function SettingsPanel({
             onClick={() => update("auto_download_update", !settings.auto_download_update)}
           />
         </Row>
+        <div className="settings-source-note">{t("settings.updateSource.desc")}</div>
         <Row label={t("settings.checkUpdate")}>
           <button className="btn" disabled={updateChecking || updateBusy} onClick={refreshUpdate}>
             {t("settings.checkUpdate")}
