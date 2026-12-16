@@ -850,6 +850,8 @@ fn persist_settings(
     state: &AppStateState,
     settings: Settings,
 ) -> Result<(), String> {
+    let mut settings = settings;
+    settings.normalize();
     let old = state.settings.lock().unwrap().clone();
     // 落盘副本：启用凭据加密且已解锁时，把明文凭据加密为密文再写盘，内存保留明文。
     let mut disk = settings.clone();
@@ -914,7 +916,9 @@ pub fn import_settings(
     state: AppStateState,
     payload: String,
 ) -> Result<Settings, String> {
-    let settings: Settings = serde_json::from_str(&payload).map_err(|e| e.to_string())?;
+    let parsed: Settings = serde_json::from_str(&payload).map_err(|e| e.to_string())?;
+    let mut settings = parsed;
+    settings.normalize();
     persist_settings(&app, &state, settings.clone())?;
     Ok(settings)
 }
@@ -1520,7 +1524,9 @@ pub async fn get_update_status(
     let mut note = String::new();
     let mut status = "up_to_date".to_string();
 
-    match app.updater() {
+    let channel = settings.update_channel.clone();
+
+    match build_channel_updater(&app, &channel) {
         Ok(updater) => match updater.check().await {
             Ok(Some(update)) => {
                 available = true;
@@ -1535,7 +1541,7 @@ pub async fn get_update_status(
         },
         Err(e) => {
             status = "failed".to_string();
-            note = classify_update_error(&e);
+            note = e;
         }
     }
 
@@ -1567,12 +1573,50 @@ fn candidate_download_urls(original: &url::Url) -> Vec<url::Url> {
     urls
 }
 
+/// 清单文件名按渠道分流：stable → latest.json，beta → beta.json。
+fn channel_manifest(channel: &str) -> &'static str {
+    if channel.eq_ignore_ascii_case("beta") {
+        "beta.json"
+    } else {
+        "latest.json"
+    }
+}
+
+/// 构造某渠道的清单端点：GitHub 直连优先，其后追加加速镜像前缀回退。
+fn channel_endpoints(channel: &str) -> Vec<url::Url> {
+    let manifest = channel_manifest(channel);
+    let base = format!(
+        "https://github.com/wj5666619/phraseperch/releases/latest/download/{manifest}"
+    );
+    let proxy = format!("https://gh-proxy.org/{base}");
+    [base, proxy]
+        .into_iter()
+        .filter_map(|u| url::Url::parse(&u).ok())
+        .collect()
+}
+
+/// 按当前渠道构建 updater：用渠道端点覆盖配置中的固定清单，检查与下载共用同一渠道。
+fn build_channel_updater(
+    app: &tauri::AppHandle,
+    channel: &str,
+) -> Result<tauri_plugin_updater::Updater, String> {
+    app.updater_builder()
+        .endpoints(channel_endpoints(channel))
+        .map_err(|e| classify_update_error(&e))?
+        .build()
+        .map_err(|e| classify_update_error(&e))
+}
+
 /// 下载并安装已检测到的更新。下载进度经 `update-download-progress` 事件推送，
 /// 下载完成推送 `update-download-finished`；Windows 下安装器启动后应用会自行退出。
 /// 安装包依次经直连与加速镜像下载，任一源成功且签名校验通过即安装。
 #[tauri::command]
-pub async fn download_and_install(app: tauri::AppHandle) -> Result<(), String> {
-    let updater = app.updater().map_err(|e| classify_update_error(&e))?;
+pub async fn download_and_install(
+    app: tauri::AppHandle,
+    state: AppStateState<'_>,
+) -> Result<(), String> {
+    let channel = state.settings.lock().unwrap().update_channel.clone();
+    let updater = build_channel_updater(&app, &channel)?;
     let Some(update) = updater.check().await.map_err(|e| classify_update_error(&e))? else {
         return Err("no_update".to_string());
     };
@@ -1663,4 +1707,24 @@ pub fn play_beep() -> Result<(), String> {
         MessageBeep(0);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn channel_endpoints_split_by_channel() {
+        let stable = channel_endpoints("stable");
+        let beta = channel_endpoints("beta");
+        assert_eq!(stable.len(), 2);
+        assert_eq!(beta.len(), 2);
+        assert!(stable[0].as_str().contains("latest.json"));
+        assert!(beta[0].as_str().contains("beta.json"));
+        assert!(stable[1].as_str().starts_with("https://gh-proxy.org/"));
+
+        // 非法渠道回落 stable 清单
+        let fallback = channel_endpoints("bogus");
+        assert!(fallback[0].as_str().contains("latest.json"));
+    }
 }

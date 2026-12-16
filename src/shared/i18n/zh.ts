@@ -341,7 +341,7 @@ export const zhDict: Record<string, string> = {
   "settings.autoUpdateCheck": "启动时自动检查更新",
   "settings.autoUpdateCheck.desc": "配置更新渠道后生效",
   "settings.autoDownloadUpdate": "自动下载更新",
-  "settings.autoDownloadUpdate.desc": "检测到新版本后后台自动下载更新包，安装仍需确认",
+  "settings.autoDownloadUpdate.desc": "检测到新版本后后台自动下载更新包，安装仍需确认；需先开启启动时自动检查",
   "settings.updateSource.desc": "直连 GitHub 与国内加速镜像自动回退，安装包始终经签名校验",
   "settings.updateDownloadInstall": "下载并安装",
   "settings.updateDownloading": "正在下载 {p}%",

@@ -526,7 +526,7 @@ impl Default for Settings {
             show_time: true,
             show_type: true,
             show_thumbnail: true,
-            tag_size: 1,
+            tag_size: default_tag_size(),
             number_paste: false,
             takeover_win_v: false,
             show_scroll_top_button: true,
@@ -556,5 +556,98 @@ impl Default for Settings {
             lan_auto_copy: false,
             lan_auto_open: false,
         }
+    }
+}
+
+impl Settings {
+    /// 把外部传入 / 落盘读到的配置规范化：数值钳制到合法区间，枚举字段兜底默认值，
+    /// 避免损坏配置、导入异常值或绕过前端导致越界。
+    pub fn normalize(&mut self) {
+        self.sound_volume = self.sound_volume.clamp(0.0, 1.0);
+        self.background_opacity = self.background_opacity.clamp(0.30, 1.00);
+        self.background_image_opacity = self
+            .background_image_opacity
+            .clamp(0.0, 1.0);
+        self.mask_prefix_visible = self.mask_prefix_visible.clamp(0, 20);
+        self.mask_suffix_visible = self.mask_suffix_visible.clamp(0, 20);
+        self.cleanup_days = self.cleanup_days.max(0);
+        self.persistent_limit = self.persistent_limit.clamp(1, 10_000);
+        self.light_mode_idle_minutes = self.light_mode_idle_minutes.clamp(1, 1440);
+        self.lan_port = self.lan_port.clamp(1, 65535);
+        self.font_size = match self.font_size {
+            0 | 1 | 2 => self.font_size,
+            _ => 1,
+        };
+        self.tag_size = match self.tag_size {
+            0 | 1 | 2 => self.tag_size,
+            _ => 1,
+        };
+        self.click_paste_mode = match self.click_paste_mode.as_str() {
+            "left_rich" | "left_plain" => self.click_paste_mode.clone(),
+            _ => "left_rich".to_string(),
+        };
+        self.paste_method = match self.paste_method.as_str() {
+            "auto" | "ctrl_v" | "shift_insert" | "game_mode" => self.paste_method.clone(),
+            _ => "auto".to_string(),
+        };
+        self.quick_paste_modifier = match self.quick_paste_modifier.as_str() {
+            "disabled" | "ctrl" | "alt" | "shift" | "meta" => self.quick_paste_modifier.clone(),
+            _ => "alt".to_string(),
+        };
+        self.color_mode = match self.color_mode.as_str() {
+            "auto" | "light" | "dark" => self.color_mode.clone(),
+            _ => "auto".to_string(),
+        };
+        self.language = match self.language.as_str() {
+            "zh" | "en" => self.language.clone(),
+            _ => "zh".to_string(),
+        };
+        self.update_channel = match self.update_channel.as_str() {
+            "stable" | "beta" => self.update_channel.clone(),
+            _ => "stable".to_string(),
+        };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn normalize_clamps_out_of_range_and_falls_back_enums() {
+        let mut s = Settings::default();
+        s.sound_volume = 5.0;
+        s.background_opacity = 0.1;
+        s.background_image_opacity = -0.5;
+        s.cleanup_days = -3;
+        s.persistent_limit = 99_999;
+        s.light_mode_idle_minutes = 9999;
+        s.lan_port = 99_999;
+        s.font_size = 7;
+        s.tag_size = 9;
+        s.click_paste_mode = "bogus".to_string();
+        s.paste_method = "bogus".to_string();
+        s.quick_paste_modifier = "bogus".to_string();
+        s.color_mode = "bogus".to_string();
+        s.language = "bogus".to_string();
+        s.update_channel = "bogus".to_string();
+
+        s.normalize();
+
+        assert_eq!(s.sound_volume, 1.0);
+        assert_eq!(s.background_opacity, 0.30);
+        assert_eq!(s.background_image_opacity, 0.0);
+        assert_eq!(s.cleanup_days, 0);
+        assert_eq!(s.persistent_limit, 10_000);
+        assert_eq!(s.light_mode_idle_minutes, 1440);
+        assert_eq!(s.lan_port, 65535);
+        assert_eq!(s.font_size, 1);
+        assert_eq!(s.tag_size, 1);
+        assert_eq!(s.click_paste_mode, "left_rich");
+        assert_eq!(s.paste_method, "auto");
+        assert_eq!(s.quick_paste_modifier, "alt");
+        assert_eq!(s.color_mode, "auto");
+        assert_eq!(s.language, "zh");
+        assert_eq!(s.update_channel, "stable");
     }
 }

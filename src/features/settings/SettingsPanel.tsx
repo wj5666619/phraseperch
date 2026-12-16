@@ -521,7 +521,7 @@ export default function SettingsPanel({
     "accent_palette",
   ];
 
-  const update = <K extends keyof Settings>(key: K, value: Settings[K]) => {
+  const update = <K extends keyof Settings>(key: K, value: Settings[K]): Promise<void> => {
     const prev = settings;
     const next = { ...prev, [key]: value };
     setSettings(next);
@@ -529,7 +529,7 @@ export default function SettingsPanel({
     if (APPEARANCE_KEYS.includes(key as string)) {
       applyTheme(next);
     }
-    api
+    return api
       .saveSettings(next)
       .catch((e) => {
         setSettingsError(String(e));
@@ -1407,24 +1407,30 @@ export default function SettingsPanel({
             onClick={() => update("persistent", !settings.persistent)}
           />
         </Row>
-        <Row label={t("settings.limitEnabled")} desc={t("settings.limitEnabled.desc")}>
+        <Row
+          label={t("settings.limitEnabled")}
+          desc={t("settings.limitEnabled.desc")}
+          disabled={!settings.persistent}
+        >
           <button
             className={`switch ${settings.persistent_limit_enabled ? "on" : ""}`}
+            disabled={!settings.persistent}
             onClick={() => update("persistent_limit_enabled", !settings.persistent_limit_enabled)}
           />
         </Row>
-        {settings.persistent_limit_enabled && (
+        {settings.persistent && settings.persistent_limit_enabled && (
           <Row label={t("settings.limitCount")} desc={t("settings.limitCount.desc")}>
             <input
               type="number"
               min={1}
+              max={10000}
               step={100}
               className="number-input"
               value={settings.persistent_limit}
               onChange={(e) =>
                 update(
                   "persistent_limit",
-                  Math.max(1, Math.floor(Number(e.target.value) || 1))
+                  Math.min(10000, Math.max(1, Math.floor(Number(e.target.value) || 1)))
                 )
               }
             />
@@ -1441,13 +1447,14 @@ export default function SettingsPanel({
             <input
               type="number"
               min={1}
+              max={1440}
               step={1}
               className="number-input"
               value={settings.light_mode_idle_minutes}
               onChange={(e) =>
                 update(
                   "light_mode_idle_minutes",
-                  Math.max(1, Math.floor(Number(e.target.value) || 15))
+                  Math.min(1440, Math.max(1, Math.floor(Number(e.target.value) || 15)))
                 )
               }
             />
@@ -2276,7 +2283,11 @@ export default function SettingsPanel({
         <Row label={t("settings.updateChannel")}>
           <select
             value={settings.update_channel}
-            onChange={(e) => update("update_channel", e.target.value)}
+            onChange={(e) => {
+              void update("update_channel", e.target.value).then(() => {
+                if (!updateChecking) refreshUpdate();
+              });
+            }}
           >
             <option value="stable">{t("settings.channel.stable")}</option>
             <option value="beta">{t("settings.channel.beta")}</option>
@@ -2288,9 +2299,14 @@ export default function SettingsPanel({
             onClick={() => update("auto_update_check", !settings.auto_update_check)}
           />
         </Row>
-        <Row label={t("settings.autoDownloadUpdate")} desc={t("settings.autoDownloadUpdate.desc")}>
+        <Row
+          label={t("settings.autoDownloadUpdate")}
+          desc={t("settings.autoDownloadUpdate.desc")}
+          disabled={!settings.auto_update_check}
+        >
           <button
             className={`switch ${settings.auto_download_update ? "on" : ""}`}
+            disabled={!settings.auto_update_check}
             onClick={() => update("auto_download_update", !settings.auto_download_update)}
           />
         </Row>

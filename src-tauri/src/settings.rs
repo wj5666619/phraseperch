@@ -4,10 +4,12 @@ use std::path::Path;
 
 pub fn load(data_dir: &Path) -> Settings {
     let p = data_dir.join("settings.json");
-    match fs::read_to_string(p) {
+    let mut settings = match fs::read_to_string(p) {
         Ok(s) => serde_json::from_str(&s).unwrap_or_default(),
         Err(_) => Settings::default(),
-    }
+    };
+    settings.normalize();
+    settings
 }
 
 pub fn save(data_dir: &Path, settings: &Settings) -> Result<(), String> {
