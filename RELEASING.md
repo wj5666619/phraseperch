@@ -60,6 +60,24 @@
 }
 ```
 
+### beta（测试）渠道
+
+- 渠道清单：`beta.json`，挂在常驻 `beta` tag Release：
+  `https://github.com/wj5666619/phraseperch/releases/download/beta/beta.json`，与 stable 的 `latest` Release 分离，避免渠道资产混挂。
+- 后端 `channel_endpoints` 按渠道分流：stable → `/releases/latest/download/latest.json`；beta → `/releases/download/beta/beta.json`；两条渠道均追加 `https://gh-proxy.org/` 前缀作为下载回退源。
+- 暂无真实 beta 安装包时，占位 `beta.json` 的 `version` 与当前 stable 持平、`platforms: {}`：Tauri updater 在远端版本不高于当前版本时直接返回「无更新」，不会因缺平台条目抛 `TargetNotFound`。
+
+```json
+{
+  "version": "0.1.58",
+  "notes": "beta 渠道占位清单；当前无可用测试包。",
+  "pub_date": "2026-12-16T00:00:00Z",
+  "platforms": {}
+}
+```
+
+- 发布 beta 包：把 `beta` tag 移到对应 beta commit，在该常驻 Release 上传 beta 安装包、便携版与 `.sig`；再用**高于当前 stable** 的 beta 版本号生成 `beta.json`，`platforms.windows-x86_64` 填入安装包 `url` 与 `signature`。
+
 ### 私钥丢失与重新生成
 
 若配对私钥丢失，需重新生成密钥对并替换公钥：

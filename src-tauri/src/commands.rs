@@ -1573,21 +1573,16 @@ fn candidate_download_urls(original: &url::Url) -> Vec<url::Url> {
     urls
 }
 
-/// 清单文件名按渠道分流：stable → latest.json，beta → beta.json。
-fn channel_manifest(channel: &str) -> &'static str {
-    if channel.eq_ignore_ascii_case("beta") {
-        "beta.json"
-    } else {
-        "latest.json"
-    }
-}
-
 /// 构造某渠道的清单端点：GitHub 直连优先，其后追加加速镜像前缀回退。
+/// stable 走 `latest` Release 的 `latest.json`；beta 走常驻 `beta` tag Release 的 `beta.json`，
+/// 与稳定版 latest 资产分离，避免渠道混挂。
 fn channel_endpoints(channel: &str) -> Vec<url::Url> {
-    let manifest = channel_manifest(channel);
-    let base = format!(
-        "https://github.com/wj5666619/phraseperch/releases/latest/download/{manifest}"
-    );
+    let base: String = if channel.eq_ignore_ascii_case("beta") {
+        "https://github.com/wj5666619/phraseperch/releases/download/beta/beta.json"
+    } else {
+        "https://github.com/wj5666619/phraseperch/releases/latest/download/latest.json"
+    }
+    .to_string();
     let proxy = format!("https://gh-proxy.org/{base}");
     [base, proxy]
         .into_iter()
@@ -1719,12 +1714,13 @@ mod tests {
         let beta = channel_endpoints("beta");
         assert_eq!(stable.len(), 2);
         assert_eq!(beta.len(), 2);
-        assert!(stable[0].as_str().contains("latest.json"));
-        assert!(beta[0].as_str().contains("beta.json"));
+        assert!(stable[0].as_str().contains("/releases/latest/download/latest.json"));
+        assert!(beta[0].as_str().contains("/releases/download/beta/beta.json"));
         assert!(stable[1].as_str().starts_with("https://gh-proxy.org/"));
+        assert!(beta[1].as_str().starts_with("https://gh-proxy.org/"));
 
         // 非法渠道回落 stable 清单
         let fallback = channel_endpoints("bogus");
-        assert!(fallback[0].as_str().contains("latest.json"));
+        assert!(fallback[0].as_str().contains("/releases/latest/download/latest.json"));
     }
 }
