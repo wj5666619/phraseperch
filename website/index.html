@@ -3,10 +3,10 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>纳言 PhrasePerch · 本地优先的剪贴板管理器</title>
-<meta name="description" content="纳言 PhrasePerch 是一款开源的 Windows 剪贴板管理器，基于 Tauri 2 + Rust + React，自动留存文本、链接、图片与文件，检索、置顶、顺序粘贴，隐私不出本机。" />
-<meta property="og:title" content="纳言 PhrasePerch" />
-<meta property="og:description" content="本地优先的 Windows 剪贴板管理器，开源 GPL-3.0。" />
+<title>纳言 PhrasePerch · Windows 剪贴板管理器，复制过的随时找回来</title>
+<meta name="description" content="纳言 PhrasePerch 是一款开源免费的 Windows 剪贴板管理器：自动记住复制的文字、链接、图片和文件，搜索、置顶后点一下即可再粘贴，数据只留在本机。" />
+<meta property="og:title" content="纳言 PhrasePerch · Windows 剪贴板管理器" />
+<meta property="og:description" content="开源免费的 Windows 剪贴板管理器，复制过的内容随时找回来，隐私不出本机。" />
 <style>
   :root {
     --accent: #5b8cff;
@@ -124,6 +124,21 @@
   .feat h3 { font-size: 16px; margin-bottom: 8px; }
   .feat p { color: var(--text-2); font-size: 14px; }
 
+  /* 三步上手 */
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  .step {
+    position: relative; background: var(--panel); border: 1px solid var(--line);
+    border-radius: var(--radius); padding: 24px 22px; transition: border-color 0.15s, transform 0.15s;
+  }
+  .step:hover { border-color: var(--line-strong); transform: translateY(-3px); }
+  .step__num {
+    width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center;
+    font-weight: 800; font-size: 15px; color: #fff;
+    background: linear-gradient(135deg, #3d7be6, #9b5bd6); margin-bottom: 14px;
+  }
+  .step h3 { font-size: 16px; margin-bottom: 8px; }
+  .step p { color: var(--text-2); font-size: 13.5px; }
+
   /* 功能矩阵 */
   .matrix { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
   .group { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; }
@@ -154,12 +169,12 @@
   /* 响应式 */
   @media (max-width: 960px) {
     .hero-grid { grid-template-columns: 1fr; gap: 36px; }
-    .feat-grid { grid-template-columns: repeat(2, 1fr); }
+    .feat-grid, .steps { grid-template-columns: repeat(2, 1fr); }
     .matrix, .dl-grid { grid-template-columns: repeat(2, 1fr); }
   }
   @media (max-width: 600px) {
     .nav-links a.link { display: none; }
-    .feat-grid, .matrix, .dl-grid { grid-template-columns: 1fr; }
+    .feat-grid, .matrix, .dl-grid, .steps { grid-template-columns: 1fr; }
     .hero { padding: 48px 0; }
     section { padding: 44px 0; }
   }
@@ -180,6 +195,7 @@
       <span class="name">纳言 PhrasePerch<small>v0.1.58</small></span>
     </a>
     <div class="nav-links">
+      <a class="link" href="#how">上手</a>
       <a class="link" href="#features">亮点</a>
       <a class="link" href="#matrix">功能</a>
       <a class="link" href="#download">下载</a>
@@ -195,22 +211,23 @@
 <header class="hero" id="top">
   <div class="wrap hero-grid">
     <div>
-      <span class="eyebrow"><span class="dot"></span>开源 · Tauri 2 + Rust + React 19</span>
-      <h1>收集每一段复制，<br /><span class="grad">收纳字句与片段</span></h1>
+      <span class="eyebrow"><span class="dot"></span>Windows 剪贴板管理器 · 开源免费</span>
+      <h1>复制过的内容，<br /><span class="grad">随时找回来</span></h1>
       <p class="lead">
-        纳言 PhrasePerch 是一款本地优先的 Windows 剪贴板管理器：自动留存文本、链接、图片与文件，
-        随时检索、置顶、顺序粘贴，隐私不出本机。
+        纳言 PhrasePerch 自动记住你复制的文字、链接、图片和文件，搜一下、置顶常用内容，
+        点一下就能再粘贴回去；所有数据只留在本机，不上云。
       </p>
       <div class="cta-row">
         <a class="btn btn-primary" href="#download">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 21h16"/></svg>
-          立即下载
+          免费下载 Windows 版
         </a>
         <a class="btn btn-ghost" href="https://github.com/wj5666619/phraseperch" target="_blank" rel="noopener">查看源码</a>
       </div>
       <div class="hero-meta">
-        <span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2 4 6v6c0 5 3.4 8.5 8 10 4.6-1.5 8-5 8-10V6z"/></svg>GPL-3.0 开源</span>
-        <span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v6c0 1.7 4 3 9 3s9-1.3 9-3V5"/><path d="M3 11v6c0 1.7 4 3 9 3s9-1.3 9-3v-6"/></svg>本地 SQLite 存储</span>
+        <span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2 4 6v6c0 5 3.4 8.5 8 10 4.6-1.5 8-5 8-10V6z"/><path d="M9 12l2 2 4-4"/></svg>GPL-3.0 开源免费</span>
+        <span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v6c0 1.7 4 3 9 3s9-1.3 9-3V5"/><path d="M3 11v6c0 1.7 4 3 9 3s9-1.3 9-3v-6"/></svg>数据不出本机</span>
+        <span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 8 12 3 3 8v8l9 5 9-5V8z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg>轻量 3.45 MiB 起</span>
         <span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.7 3.8 9S14.5 18.4 12 21c-2.5-2.6-3.8-5.7-3.8-9S9.5 5.6 12 3z"/></svg>中 / 英文双语</span>
       </div>
     </div>
@@ -221,42 +238,70 @@
   </div>
 </header>
 
+<!-- ===== 三步上手 ===== -->
+<section id="how">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="tag">How it works</span>
+      <h2>三步上手，不用改变习惯</h2>
+      <p>装好后在后台安静运行，照常复制，需要时再打开找回。</p>
+    </div>
+    <div class="steps">
+      <div class="step">
+        <div class="step__num">1</div>
+        <h3>复制即自动留存</h3>
+        <p>后台静默记录每一次复制，文字、链接、图片、文件列表都会留下，无需手动收藏。</p>
+      </div>
+      <div class="step">
+        <div class="step__num">2</div>
+        <h3>搜索快速找回</h3>
+        <p>按关键词、类型、标签和时间筛选，常用条目置顶收藏，想要的内容一眼定位。</p>
+      </div>
+      <div class="step">
+        <div class="step__num">3</div>
+        <h3>点按即可粘贴</h3>
+        <p>单击复制或直接粘贴，纯文本 / 富文本可选；多条内容可排进队列，按顺序逐条粘贴。</p>
+      </div>
+    </div>
+  </div>
+</section>
+
 <!-- ===== 亮点 ===== -->
 <section id="features">
   <div class="wrap">
     <div class="sec-head">
       <span class="tag">Why PhrasePerch</span>
-      <h2>为日常复制而设计的四个核心</h2>
-      <p>不堆功能，把剪贴板最常用的留存、找回、粘贴与隐私做扎实。</p>
+      <h2>把最常用的留存、找回和粘贴做扎实</h2>
+      <p>不堆砌花哨功能，围绕日常复制粘贴这几件事，把隐私、效率和顺手程度做到位。</p>
     </div>
     <div class="feat-grid">
       <div class="feat">
         <div class="ico">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5b8cff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 4 6v6c0 5 3.4 8.5 8 10 4.6-1.5 8-5 8-10V6z"/><path d="M9 12l2 2 4-4"/></svg>
         </div>
-        <h3>本地优先 · 隐私脱敏</h3>
-        <p>历史存于本机 SQLite；预览自动遮蔽手机号、邮箱、身份证号等敏感信息，可选 AES-256-GCM 条目加密。</p>
+        <h3>隐私只留在本机</h3>
+        <p>历史记录只存到本机数据库，预览自动遮蔽手机号、邮箱、身份证等敏感信息，条目还可单独加密。</p>
       </div>
       <div class="feat">
         <div class="ico">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5b8cff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/><path d="M5 6h6M5 18h6"/></svg>
         </div>
-        <h3>局域网互传</h3>
-        <p>同网设备条目直传，配对令牌鉴权、二维码分享，图片文件随行同步，不依赖任何云服务器。</p>
+        <h3>同网络直传不过云</h3>
+        <p>同一局域网内设备之间直接发送条目，扫码配对即可，图片、文件随行，不经过任何云服务器。</p>
       </div>
       <div class="feat">
         <div class="ico">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5b8cff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="7" cy="6" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="17" cy="18" r="1.6"/></svg>
         </div>
-        <h3>顺序粘贴队列</h3>
-        <p>多条记录按序逐条粘贴，队列就绪推送系统通知；支持纯文本 / 富文本两种点击模式。</p>
+        <h3>多条内容按序粘贴</h3>
+        <p>把要粘贴的内容排进队列，再按顺序逐条粘贴；单击可选择只粘纯文本，或保留原格式。</p>
       </div>
       <div class="feat">
         <div class="ico">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5b8cff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18M3 12h18"/></svg>
         </div>
-        <h3>外观随心定制</h3>
-        <p>多套皮肤、明暗主题、自定义背景图、紧凑模式与字号档位，强调色支持自定义取色。</p>
+        <h3>界面按你的习惯来</h3>
+        <p>多套皮肤、明暗主题、自定义背景图、紧凑模式与字号档位，强调色也能自己挑选。</p>
       </div>
     </div>
   </div>
@@ -268,65 +313,65 @@
     <div class="sec-head">
       <span class="tag">Features</span>
       <h2>功能一览</h2>
-      <p>从采集、检索到粘贴与隐私保护，覆盖剪贴板管理的完整链路。</p>
+      <p>从自动记下、搜索找回，到粘贴、隐私保护与跨设备互传，日常用到的能力都覆盖到了。</p>
     </div>
     <div class="matrix">
       <div class="group">
-        <h3><span class="gico">●</span>采集与留存</h3>
+        <h3><span class="gico">●</span>自动记下</h3>
         <ul>
-          <li>自动采集文本、链接、图片、文件列表与 HTML 快照</li>
-          <li>图片缩略图与视频首帧封面抽帧缓存</li>
-          <li>按应用忽略名单，不收录指定程序</li>
-          <li>历史保留天数自动清理，超容缓存回收</li>
-          <li>手动新增一条剪贴板记录</li>
+          <li>自动记录文本、链接、图片、文件列表与网页格式快照</li>
+          <li>图片自动生成缩略图，视频抽帧作为封面</li>
+          <li>可把指定程序加入忽略名单，不收录它的内容</li>
+          <li>历史按保留天数自动清理，缓存超量自动回收</li>
+          <li>也可以手动补录一条剪贴板记录</li>
         </ul>
       </div>
       <div class="group">
-        <h3><span class="gico">●</span>检索与组织</h3>
+        <h3><span class="gico">●</span>查找与整理</h3>
         <ul>
-          <li>全局搜索内容、来源应用、标签与日期范围</li>
-          <li>文本 / 链接 / 图片 / 文件 / 代码 / 视频类型筛选</li>
-          <li>常用条目置顶、星标收藏</li>
-          <li>彩色标签组织，自动配色并支持手工覆盖与重命名</li>
-          <li>条目备注编辑，标签新建与全局重命名</li>
+          <li>按关键词、来源程序、标签和日期范围搜索</li>
+          <li>按文本 / 链接 / 图片 / 文件 / 代码 / 视频类型筛选</li>
+          <li>常用条目置顶，重要内容星标收藏</li>
+          <li>彩色标签归类，自动配色，可手动改色、重命名</li>
+          <li>给条目写备注，标签可新建并在全局统一改名</li>
         </ul>
       </div>
       <div class="group">
-        <h3><span class="gico">●</span>粘贴效率</h3>
+        <h3><span class="gico">●</span>粘贴更省事</h3>
         <ul>
-          <li>全局热键唤起 / 纯文本 / 队列 / 搜索，录制与冲突检测</li>
-          <li>点击即复制或即粘贴，纯文本 / 富文本模式可选</li>
-          <li>顺序粘贴队列，多条按序逐条粘贴</li>
-          <li>只读导入 Ditto（Windows）/ Maccy（macOS）历史库并去重</li>
-          <li>原生拖拽条目到外部应用，文件 / 文本 / 富文本随行</li>
+          <li>全局热键唤起、纯文本粘贴、入队与搜索，可录制并检测冲突</li>
+          <li>点击即复制或即粘贴，纯文本 / 保留格式两种模式可选</li>
+          <li>多条内容排进队列，按顺序逐条粘贴</li>
+          <li>可只读导入 Ditto（Windows）/ Maccy（macOS）历史库并自动去重</li>
+          <li>条目可直接拖到外部应用，文件、文本、格式一并带出</li>
         </ul>
       </div>
       <div class="group">
         <h3><span class="gico">●</span>隐私与安全</h3>
         <ul>
-          <li>手机号、邮箱、身份证、URL、密钥、口令分类掩码</li>
-          <li>前后缀可见位数与邮箱域名保留可配，自定义正则脱敏</li>
-          <li>条目内容 AES-256-GCM 本地加密，历史可批量迁移</li>
-          <li>备份包导出 / 导入，条目与图片原图离线交换</li>
+          <li>手机号、邮箱、身份证、链接、密钥、口令分类自动打码</li>
+          <li>前后缀保留位数、邮箱域名可配，也支持自定义正则脱敏</li>
+          <li>条目内容本地 AES-256-GCM 加密，历史可批量迁移</li>
+          <li>备份包可导出 / 导入，条目与图片原图离线交换</li>
         </ul>
       </div>
       <div class="group">
-        <h3><span class="gico">●</span>系统行为</h3>
+        <h3><span class="gico">●</span>后台与通知</h3>
         <ul>
-          <li>开机自启与提权任务计划自启</li>
-          <li>托盘显隐、窗口边缘停靠、跟随鼠标呼出</li>
-          <li>队列就绪等事件系统通知</li>
-          <li>复制 / 粘贴提示音反馈，音量可调</li>
-          <li>贴图钉桌面、局域网配对二维码分享</li>
+          <li>开机自启，支持提权任务计划方式自启</li>
+          <li>托盘显隐、窗口贴边停靠、跟随鼠标位置呼出</li>
+          <li>队列就绪等事件通过系统通知提醒</li>
+          <li>复制 / 粘贴有提示音反馈，音量可调</li>
+          <li>贴图可钉在桌面，局域网配对扫码分享</li>
         </ul>
       </div>
       <div class="group">
-        <h3><span class="gico">●</span>外部打开</h3>
+        <h3><span class="gico">●</span>用别的软件打开</h3>
         <ul>
           <li>用系统默认应用打开条目（图片 / 文件 / 文本）</li>
-          <li>外部编辑器保存文本后自动回写条目</li>
+          <li>外部编辑器改完文本后自动写回条目</li>
           <li>批量另存所选条目</li>
-          <li>右键在资源管理器中定位文件</li>
+          <li>右键在资源管理器中定位对应文件</li>
         </ul>
       </div>
     </div>
@@ -338,16 +383,16 @@
   <div class="wrap">
     <div class="sec-head">
       <span class="tag">Download</span>
-      <h2>下载与开源</h2>
-      <p>提供 NSIS 安装包与免安装便携版；源码以 GPL-3.0 协议独立实现。</p>
+      <h2>下载安装，立刻能用</h2>
+      <p>提供 Windows 安装包与免安装便携版，二选一即可；源码以 GPL-3.0 协议公开，可自行查看与二次开发。</p>
     </div>
     <div class="dl-grid">
       <div class="dl-card">
         <div class="ico">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5b8cff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 21h16"/></svg>
         </div>
-        <h3>NSIS 安装包</h3>
-        <p>标准安装到系统，开始菜单与快捷方式随装随用。</p>
+        <h3>Windows 安装包</h3>
+        <p>标准安装到系统，开始菜单和快捷方式随装随用，适合长期日常使用。</p>
         <div class="meta"><span>x64</span><span>约 3.45 MiB</span></div>
         <a class="btn btn-primary" href="https://github.com/wj5666619/phraseperch/releases/latest" target="_blank" rel="noopener">下载安装包</a>
       </div>
@@ -356,7 +401,7 @@
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5b8cff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8 12 3 3 8v8l9 5 9-5V8z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg>
         </div>
         <h3>免安装便携版</h3>
-        <p>单个 exe 解压即用，不写注册表，适合 U 盘与临时环境。</p>
+        <p>单个 exe 解压即用，不写注册表，适合 U 盘和临时电脑环境。</p>
         <div class="meta"><span>x64</span><span>约 8.76 MiB</span></div>
         <a class="btn btn-ghost" href="https://github.com/wj5666619/phraseperch/releases/latest" target="_blank" rel="noopener">下载便携版</a>
       </div>
@@ -365,7 +410,7 @@
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5b8cff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 4 6v6c0 5 3.4 8.5 8 10 4.6-1.5 8-5 8-10V6z"/><path d="M9 12l2 2 4-4"/></svg>
         </div>
         <h3>源码仓库</h3>
-        <p>完整源码、Issue 反馈与路线图均在 GitHub；协议 GPL-3.0。</p>
+        <p>完整源码、Issue 反馈与路线图都在 GitHub；协议 GPL-3.0，可自由查看与改进。</p>
         <div class="meta"><span>Rust</span><span>React 19</span><span>Tauri 2</span></div>
         <a class="btn btn-ghost" href="https://github.com/wj5666619/phraseperch" target="_blank" rel="noopener">访问 GitHub</a>
       </div>
@@ -373,19 +418,16 @@
     <div class="stack-row">
       <span class="stack-chip">Tauri 2</span>
       <span class="stack-chip">React 19 + TypeScript</span>
-      <span class="stack-chip">Vite</span>
       <span class="stack-chip">Rust</span>
-      <span class="stack-chip">rusqlite</span>
-      <span class="stack-chip">windows-sys</span>
-      <span class="stack-chip">arboard</span>
-      <span class="stack-chip">lucide-react</span>
+      <span class="stack-chip">轻量本地数据库</span>
+      <span class="stack-chip">Windows 原生集成</span>
     </div>
   </div>
 </section>
 
 <footer>
   <div class="wrap foot-inner">
-    <div>纳言 PhrasePerch · 本地优先的剪贴板管理器</div>
+    <div>纳言 PhrasePerch · Windows 剪贴板管理器，复制过的内容随时找回来</div>
     <div>独立实现，未复制任何参照项目源码 · © 2026 <a href="https://github.com/wj5666619" target="_blank" rel="noopener">wj5666619</a></div>
   </div>
 </footer>
