@@ -72,6 +72,17 @@ fn history() -> &'static Mutex<Vec<LanMessage>> {
     HISTORY.get_or_init(|| Mutex::new(Vec::new()))
 }
 
+/// 取锁时容忍中毒：某次处理若发生 panic，局域网通道仍可继续使用，不会连环崩溃。
+trait MutexExt<T> {
+    fn lock_ok(&self) -> std::sync::MutexGuard<'_, T>;
+}
+
+impl<T> MutexExt<T> for Mutex<T> {
+    fn lock_ok(&self) -> std::sync::MutexGuard<'_, T> {
+        self.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
 /// 刷新最近活动时间戳（接入 / 收发消息时调用）。
 fn touch_active() {
     LAST_ACTIVE.store(now() as u64, Ordering::Relaxed);
@@ -132,7 +143,7 @@ fn now() -> i64 {
 }
 
 fn push_history(msg: LanMessage) {
-    let mut guard = history().lock().unwrap();
+    let mut guard = history().lock_ok();
     guard.push(msg);
     if guard.len() > MAX_HISTORY {
         guard.remove(0);
@@ -159,7 +170,7 @@ fn local_ip() -> String {
 }
 
 fn save_dir(state: &Arc<AppState>) -> PathBuf {
-    let s = state.settings.lock().unwrap();
+    let s = state.settings.lock_ok();
     let dir = s.lan_save_dir.trim().to_string();
     drop(s);
     if dir.is_empty() {
@@ -273,7 +284,7 @@ fn ingest_text(ctx: &LanCtx, payload: TextPayload) -> LanMessage {
 
     let mut inserted = false;
     if !content.is_empty() {
-        let conn = ctx.state.db.lock().unwrap();
+        let conn = ctx.state.db.lock_ok();
         // 加密开启时库内为密文，跳过失效的库内查重，避免重复入库。
         let dup = !crypto::entries_encryption_enabled()
             && db::exists(&conn, "text", &content).unwrap_or(false);
@@ -285,7 +296,7 @@ fn ingest_text(ctx: &LanCtx, payload: TextPayload) -> LanMessage {
     push_history(msg.clone());
 
     let (notify, auto_copy) = {
-        let s = ctx.state.settings.lock().unwrap();
+        let s = ctx.state.settings.lock_ok();
         (s.lan_notify, s.lan_auto_copy)
     };
     if inserted && auto_copy {
@@ -306,7 +317,7 @@ fn ingest_file_entry(
     sender_name: &str,
     sender_id: &str,
 ) -> bool {
-    let conn = state.db.lock().unwrap();
+    let conn = state.db.lock_ok();
     let dup = db::exists(&conn, "file", path_str).unwrap_or(false);
     if dup {
         return false;
@@ -320,7 +331,7 @@ fn maybe_auto_open(ctx: &LanCtx, path: &str, inserted: bool) {
     if !inserted {
         return;
     }
-    let auto_open = ctx.state.settings.lock().unwrap().lan_auto_open;
+    let auto_open = ctx.state.settings.lock_ok().lan_auto_open;
     if !auto_open {
         return;
     }
@@ -388,7 +399,7 @@ async fn ingest_upload(
     };
     push_history(msg.clone());
 
-    let notify = ctx.state.settings.lock().unwrap().lan_notify;
+    let notify = ctx.state.settings.lock_ok().lan_notify;
     if inserted && notify {
         crate::notify::show(&ctx.state, &ctx.app, "局域网互传", &format!("收到来自 {} 的文件", sender_name));
     }
@@ -487,14 +498,14 @@ async fn upload_chunk_handler(
             let _ = std::fs::remove_file(&part);
         }
         let _ = std::fs::remove_dir(&cdir);
-        chunks().lock().unwrap().remove(&file_name);
+        chunks().lock_ok().remove(&file_name);
 
         let path_str = dest.to_string_lossy().to_string();
         let inserted = ingest_file_entry(&ctx.state, &path_str, &sender_name, &sender_id);
         maybe_auto_open(&ctx, &path_str, inserted);
         Some((path_str, inserted))
     } else {
-        chunks().lock().unwrap().insert(file_name.clone());
+        chunks().lock_ok().insert(file_name.clone());
         None
     };
 
@@ -513,7 +524,7 @@ async fn upload_chunk_handler(
     };
     push_history(msg.clone());
 
-    let notify = ctx.state.settings.lock().unwrap().lan_notify;
+    let notify = ctx.state.settings.lock_ok().lan_notify;
     if let Some((_, true)) = merged {
         if notify {
             crate::notify::show(
@@ -628,7 +639,7 @@ async fn download_handler(
 ) -> Result<(StatusCode, Vec<u8>), (StatusCode, String)> {
     check_auth(&ctx.state, &headers, &query)?;
     let entry = {
-        let conn = ctx.state.db.lock().unwrap();
+        let conn = ctx.state.db.lock_ok();
         db::get_entry(&conn, id)
             .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
             .ok_or((StatusCode::NOT_FOUND, "条目不存在".to_string()))?
@@ -660,7 +671,7 @@ async fn pull_handler(
         return Err((StatusCode::BAD_REQUEST, "缺少文件名".to_string()));
     }
     let target = {
-        let conn = ctx.state.db.lock().unwrap();
+        let conn = ctx.state.db.lock_ok();
         db::list_entries(
             &conn,
             None,
@@ -702,7 +713,7 @@ async fn pull_handler(
 
 async fn status_handler(AxumState(ctx): AxumState<LanCtx>) -> Json<LanStatus> {
     let save_dir = save_dir(&ctx.state);
-    let online = online_map().lock().unwrap().len();
+    let online = online_map().lock_ok().len();
     Json(LanStatus {
         enabled: ACTIVE.load(Ordering::Relaxed),
         port: PORT.load(Ordering::Relaxed),
@@ -759,7 +770,7 @@ async fn handle_socket(
     let label = if device_id.len() >= 6 { &device_id[..6] } else { &device_id[..] };
     let name = format!("设备 {label}");
     {
-        let mut online = online_map().lock().unwrap();
+        let mut online = online_map().lock_ok();
         online.insert(
             device_id.clone(),
             DeviceInfo {
@@ -784,23 +795,27 @@ async fn handle_socket(
             }
         }
     }
-    online_map().lock().unwrap().remove(&device_id);
+    online_map().lock_ok().remove(&device_id);
 }
 
 // ---- 服务启停 ----
 
-fn build_router(state: Arc<AppState>, app: AppHandle) -> Router {
-    let ctx = LanCtx { state, app };
+/// 路由表（不含状态）。单独成函数，便于单测直接构建以校验路径合法性：
+/// axum 0.8 对 `:id` 这类旧写法会在建表时 panic，而本项目 release 档 panic=abort，会直接崩进程。
+fn routes() -> Router<LanCtx> {
     Router::new()
         .route("/status", get(status_handler))
         .route("/send_text", post(send_text_handler))
         .route("/upload", post(upload_handler))
         .route("/upload_chunk", post(upload_chunk_handler))
         .route("/upload_folder", post(upload_folder_handler))
-        .route("/download/:id", get(download_handler))
+        .route("/download/{id}", get(download_handler))
         .route("/pull", get(pull_handler))
         .route("/ws", get(ws_handler))
-        .with_state(ctx)
+}
+
+fn build_router(state: Arc<AppState>, app: AppHandle) -> Router {
+    routes().with_state(LanCtx { state, app })
 }
 
 /// 启动局域网服务；返回实际监听端口。
@@ -808,7 +823,7 @@ pub async fn lan_start(app: AppHandle, state: Arc<AppState>) -> Result<i32, Stri
     if ACTIVE.load(Ordering::Relaxed) {
         return Ok(PORT.load(Ordering::Relaxed));
     }
-    let port = state.settings.lock().unwrap().lan_port.clamp(1, 65535);
+    let port = state.settings.lock_ok().lan_port.clamp(1, 65535);
     let listener = TcpListener::bind(("0.0.0.0", port as u16))
         .await
         .map_err(|e| format!("绑定端口 {port} 失败：{e}"))?;
@@ -829,10 +844,10 @@ pub async fn lan_start(app: AppHandle, state: Arc<AppState>) -> Result<i32, Stri
         loop {
             interval.tick().await;
             let auto_close = {
-                let s = state.settings.lock().unwrap();
+                let s = state.settings.lock_ok();
                 s.lan_auto_close
             };
-            if !auto_close || !online_map().lock().unwrap().is_empty() {
+            if !auto_close || !online_map().lock_ok().is_empty() {
                 continue;
             }
             let idle = now() as i64 - LAST_ACTIVE.load(Ordering::Relaxed) as i64;
@@ -843,9 +858,9 @@ pub async fn lan_start(app: AppHandle, state: Arc<AppState>) -> Result<i32, Stri
         }
     });
 
-    *SERVER.lock().unwrap() = Some(handle);
-    *WATCHDOG.lock().unwrap() = Some(watchdog);
-    *SHUTDOWN.lock().unwrap() = Some(tx);
+    *SERVER.lock_ok() = Some(handle);
+    *WATCHDOG.lock_ok() = Some(watchdog);
+    *SHUTDOWN.lock_ok() = Some(tx);
     PORT.store(actual, Ordering::Relaxed);
     ACTIVE.store(true, Ordering::Relaxed);
     Ok(actual)
@@ -853,19 +868,19 @@ pub async fn lan_start(app: AppHandle, state: Arc<AppState>) -> Result<i32, Stri
 
 /// 停止局域网服务。
 pub fn lan_stop() {
-    if let Some(tx) = SHUTDOWN.lock().unwrap().take() {
+    if let Some(tx) = SHUTDOWN.lock_ok().take() {
         let _ = tx.send(true);
     }
-    if let Some(handle) = SERVER.lock().unwrap().take() {
+    if let Some(handle) = SERVER.lock_ok().take() {
         handle.abort();
     }
-    if let Some(watchdog) = WATCHDOG.lock().unwrap().take() {
+    if let Some(watchdog) = WATCHDOG.lock_ok().take() {
         watchdog.abort();
     }
     ACTIVE.store(false, Ordering::Relaxed);
     PORT.store(0, Ordering::Relaxed);
     LAST_ACTIVE.store(0, Ordering::Relaxed);
-    online_map().lock().unwrap().clear();
+    online_map().lock_ok().clear();
 }
 
 #[tauri::command]
@@ -875,7 +890,7 @@ pub async fn lan_status(state: tauri::State<'_, Arc<AppState>>) -> Result<LanSta
         enabled: ACTIVE.load(Ordering::Relaxed),
         port: PORT.load(Ordering::Relaxed),
         ip: local_ip(),
-        online: online_map().lock().unwrap().len(),
+        online: online_map().lock_ok().len(),
         save_dir: save_dir.to_string_lossy().to_string(),
         token: local_token(&state),
     })
@@ -896,7 +911,7 @@ pub fn lan_stop_command() {
 
 #[tauri::command]
 pub fn lan_messages() -> Vec<LanMessage> {
-    history().lock().unwrap().clone()
+    history().lock_ok().clone()
 }
 
 #[tauri::command]
@@ -924,7 +939,7 @@ fn normalize_target(target: &str) -> String {
 
 /// 本机配对令牌：首次使用生成随机 uuid 并回写配置持久化。
 fn local_token(state: &Arc<AppState>) -> String {
-    let mut s = state.settings.lock().unwrap();
+    let mut s = state.settings.lock_ok();
     if s.lan_token.trim().is_empty() {
         let t = uuid::Uuid::new_v4().simple().to_string();
         s.lan_token = t.clone();
@@ -963,14 +978,14 @@ fn check_auth(
 
 /// 读取本机设备标识与名称。
 fn local_device(state: &Arc<AppState>) -> (String, String) {
-    let s = state.settings.lock().unwrap();
+    let s = state.settings.lock_ok();
     (s.device_id.clone(), s.device_name.clone())
 }
 
 /// 在线设备明细列表。
 #[tauri::command]
 pub fn lan_devices() -> Vec<DeviceInfo> {
-    online_map().lock().unwrap().values().cloned().collect()
+    online_map().lock_ok().values().cloned().collect()
 }
 
 /// 本机可用局域网地址（当前返回默认出口 IPv4；完整网卡枚举后置）。
@@ -990,7 +1005,7 @@ pub async fn lan_send_text(
     state: tauri::State<'_, Arc<AppState>>,
     content: String,
 ) -> Result<LanMessage, String> {
-    let settings = state.settings.lock().unwrap().clone();
+    let settings = state.settings.lock_ok().clone();
     let target = normalize_target(&settings.lan_target);
     let (sender_id, sender_name) = local_device(&state);
 
@@ -1036,14 +1051,14 @@ pub async fn lan_send_file(
     state: tauri::State<'_, Arc<AppState>>,
     entry_id: i64,
 ) -> Result<LanMessage, String> {
-    let settings = state.settings.lock().unwrap().clone();
+    let settings = state.settings.lock_ok().clone();
     let target = normalize_target(&settings.lan_target);
     if target.is_empty() {
         return Err("未设置目标设备地址".to_string());
     }
 
     let entry = {
-        let conn = state.db.lock().unwrap();
+        let conn = state.db.lock_ok();
         db::get_entry(&conn, entry_id)
             .map_err(|e| e.to_string())?
             .ok_or("条目不存在")?
@@ -1108,14 +1123,14 @@ pub async fn lan_pull_file(
     state: tauri::State<'_, Arc<AppState>>,
     entry_id: i64,
 ) -> Result<ClipboardEntry, String> {
-    let settings = state.settings.lock().unwrap().clone();
+    let settings = state.settings.lock_ok().clone();
     let target = normalize_target(&settings.lan_target);
     if target.is_empty() {
         return Err("未设置目标设备地址".to_string());
     }
 
     let entry = {
-        let conn = state.db.lock().unwrap();
+        let conn = state.db.lock_ok();
         db::get_entry(&conn, entry_id)
             .map_err(|e| e.to_string())?
             .ok_or("条目不存在")?
@@ -1172,7 +1187,7 @@ pub async fn lan_pull_file(
         .collect::<Vec<_>>()
         .join("\n");
     {
-        let conn = state.db.lock().unwrap();
+        let conn = state.db.lock_ok();
         db::update_content(&conn, entry_id, &new_content, &entry.preview)
             .map_err(|e| e.to_string())?;
     }
@@ -1181,4 +1196,33 @@ pub async fn lan_pull_file(
     updated.content = new_content;
     updated.file_preview_exists = true;
     Ok(updated)
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 路由表必须能在 axum 0.8 下构建成功。
+    /// 旧式 `:id` 写法会在建表时 panic，而 release 档 panic=abort，会直接终止整个应用。
+    #[test]
+    fn route_table_builds() {
+        let _router: Router<LanCtx> = routes();
+    }
+
+    #[test]
+    fn normalize_target_fills_scheme() {
+        assert_eq!(normalize_target("192.168.1.5:12345"), "http://192.168.1.5:12345");
+        assert_eq!(normalize_target(" http://a.b "), "http://a.b");
+        assert_eq!(normalize_target("https://a.b"), "https://a.b");
+        assert_eq!(normalize_target("   "), "");
+    }
+
+    #[test]
+    fn sanitize_name_strips_illegal_chars() {
+        let safe = sanitize_name(r#"a/b\c:d*e?f"g<h>i|j"#);
+        assert!(!safe.contains('/') && !safe.contains('\\') && !safe.contains(':'));
+        assert!(!safe.contains('*') && !safe.contains('?') && !safe.contains('"'));
+        assert!(safe.starts_with('a'));
+    }
 }

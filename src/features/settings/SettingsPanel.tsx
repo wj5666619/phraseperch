@@ -652,17 +652,21 @@ export default function SettingsPanel({
   };
 
   const toggleLan = async (on: boolean) => {
-    update("lan_enabled", on);
     setLanError("");
     try {
       if (on) {
+        // 先起服务、成功后再落盘开关，避免“开关已开但服务没起来”在下次启动反复重试。
         await api.lanStart();
+        await update("lan_enabled", true);
       } else {
         await api.lanStop();
+        await update("lan_enabled", false);
       }
       await refreshLan();
     } catch (e) {
       setLanError(String(e));
+      await update("lan_enabled", false).catch(() => {});
+      await refreshLan();
     }
   };
 

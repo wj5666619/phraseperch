@@ -95,4 +95,5 @@ jobs:
           path: |
             src-tauri/target/release/bundle/nsis/*.exe
             src-tauri/target/release/bundle/msi/*.msi.zip
+            src-tauri/target/release/phraseperch.exe
           retention-days: 14
