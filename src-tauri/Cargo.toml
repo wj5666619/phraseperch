@@ -1,6 +1,6 @@
 [package]
 name = "phraseperch"
-version = "0.1.60"
+version = "0.1.61"
 description = "纳言 PhrasePerch - Windows 剪贴板管理器"
 authors = ["PhrasePerch"]
 edition = "2021"
@@ -74,8 +74,9 @@ lto = "fat"
 codegen-units = 1
 opt-level = "z"
 strip = true
-# 用 unwind 而非 abort：单个功能 panic 时应用仍可存活并提示，避免整窗直接崩退。
-panic = "unwind"
+# abort 而非 unwind：省掉 unwind 展开表（exe 约小 5 MB）。代价是 panic 会终止进程，
+# 因此启动自启的逻辑改为「先落盘关闭、成功后再写回」，避免开关残留导致崩溃循环。
+panic = "abort"
 debug = false
 overflow-checks = false
 incremental = false

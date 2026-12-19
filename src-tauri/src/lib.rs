@@ -162,29 +162,33 @@ pub fn run() {
             let handle = app.handle().clone();
             collector::spawn_collector(handle, state.clone());
             light::spawn_light_watcher(app.handle().clone(), state.clone());
-            // 局域网自启：任何失败（含 panic）都只降级为“开关置灰关闭”，绝不拖垮启动流程。
+            // 局域网自启：发布档用 panic = "abort"（省下 unwind 表的体积），panic 无法被捕获。
+            // 因此先把磁盘上的开关暂存为关闭，启动成功后再写回：即便本模块异常退出进程，
+            // 下次启动也不会因为开关仍为 true 而反复崩溃，窗口总能打开。
             if state.settings.lock().map(|s| s.lan_enabled).unwrap_or(false) {
-                let lan_app = app.handle().clone();
-                let lan_state = state.clone();
-                let attempt = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    tauri::async_runtime::block_on(lan::lan_start(lan_app, lan_state))
-                }));
-                let failure = match attempt {
-                    Ok(Ok(_)) => None,
-                    Ok(Err(e)) => Some(e),
-                    Err(_) => Some("局域网服务启动时发生异常".to_string()),
-                };
-                if let Some(err) = failure {
-                    if let Ok(mut s) = state.settings.lock() {
-                        s.lan_enabled = false;
-                        let _ = settings::save(&data_dir, &s);
+                if let Ok(mut s) = state.settings.lock() {
+                    s.lan_enabled = false;
+                    let _ = settings::save(&data_dir, &s);
+                }
+                let attempt = tauri::async_runtime::block_on(lan::lan_start(
+                    app.handle().clone(),
+                    state.clone(),
+                ));
+                match attempt {
+                    Ok(_) => {
+                        if let Ok(mut s) = state.settings.lock() {
+                            s.lan_enabled = true;
+                            let _ = settings::save(&data_dir, &s);
+                        }
                     }
-                    notify::show(
-                        &state,
-                        app.handle(),
-                        "局域网互传未启动",
-                        &format!("{err}；已自动关闭该开关，可在设置中重新开启。"),
-                    );
+                    Err(err) => {
+                        notify::show(
+                            &state,
+                            app.handle(),
+                            "局域网互传未启动",
+                            &format!("{err}；已自动关闭该开关，可在设置中重新开启。"),
+                        );
+                    }
                 }
             }
 
