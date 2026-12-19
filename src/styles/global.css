@@ -39,6 +39,11 @@
 
   --duration-fast: 120ms;
   --duration-base: 180ms;
+
+  /* 玻璃层级：各皮肤可覆盖，保证同一套面板在不同皮肤下手感一致 */
+  --panel-blur: 16px;
+  --panel-saturate: 140%;
+  --panel-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
 /* ===== 皮肤 · 琉璃蓝紫（默认深色） ===== */
@@ -236,8 +241,12 @@ body[data-skin="mica"] {
   --text-muted: #7c869d;
   --line-soft: rgba(255, 255, 255, 0.1);
   --line-strong: rgba(255, 255, 255, 0.18);
-  --glass-border: 1px solid rgba(255, 255, 255, 0.12);
+  --glass-border: 1px solid rgba(255, 255, 255, 0.14);
   --popover-bg: rgba(28, 32, 45, 0.92);
+  /* 云母：更厚的雾面 + 更强的顶部高光，像 Windows 11 的 Mica 底 */
+  --panel-blur: 24px;
+  --panel-saturate: 150%;
+  --panel-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.11);
 }
 
 /* ===== 皮肤 · 亚克力乳白（浅色） ===== */
@@ -248,19 +257,23 @@ body[data-skin="acrylic"] {
   --accent-2: #6d5df0;
   --scrim-alpha: 0.5;
   --accent-soft: rgba(var(--accent-rgb), 0.14);
-  --bg-window-rgb: 238, 242, 250;
-  --bg-panel: rgba(255, 255, 255, 0.5);
+  --bg-window-rgb: 228, 234, 246;
+  --bg-panel: rgba(255, 255, 255, 0.42);
   --bg-input: rgba(30, 44, 80, 0.06);
-  --bg-element: rgba(255, 255, 255, 0.6);
-  --bg-button: rgba(255, 255, 255, 0.72);
+  --bg-element: rgba(255, 255, 255, 0.56);
+  --bg-button: rgba(255, 255, 255, 0.78);
   --card-selected: rgba(var(--accent-rgb), 0.12);
   --text-primary: #1b2540;
   --text-secondary: #52607e;
   --text-muted: #687189;
   --line-soft: rgba(30, 44, 80, 0.12);
   --line-strong: rgba(30, 44, 80, 0.22);
-  --glass-border: 1px solid rgba(255, 255, 255, 0.5);
+  --glass-border: 1px solid rgba(255, 255, 255, 0.62);
   --popover-bg: rgba(255, 255, 255, 0.94);
+  /* 亚克力：模糊更重、饱和度更高，边框用白色高光把面板「托」起来 */
+  --panel-blur: 26px;
+  --panel-saturate: 170%;
+  --panel-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.7);
 }
 
 body[data-skin="sticky"] {
@@ -373,6 +386,48 @@ body {
   filter: blur(30px);
   pointer-events: none;
   z-index: 0;
+}
+
+/* ===== 云母 / 亚克力：更克制的底光，避免彩色光斑盖住雾面层 ===== */
+body[data-skin="mica"] .app-shell::before {
+  background:
+    radial-gradient(44% 40% at 16% 10%, rgba(110, 168, 254, 0.18), transparent 70%),
+    radial-gradient(40% 36% at 88% 16%, rgba(139, 124, 246, 0.16), transparent 70%),
+    radial-gradient(48% 44% at 50% 100%, rgba(64, 180, 190, 0.1), transparent 72%);
+}
+
+body[data-skin="acrylic"] .app-shell::before {
+  background:
+    radial-gradient(40% 34% at 14% 8%, rgba(79, 110, 247, 0.16), transparent 68%),
+    radial-gradient(38% 32% at 88% 14%, rgba(109, 93, 240, 0.14), transparent 68%),
+    radial-gradient(44% 40% at 50% 100%, rgba(56, 189, 248, 0.12), transparent 70%);
+  filter: blur(26px);
+}
+
+/* 亚克力：面板顶部再叠一层极淡的白雾，像压在玻璃下的乳白层 */
+body[data-skin="acrylic"] .entry-card,
+body[data-skin="acrylic"] .detail-pane,
+body[data-skin="acrylic"] .announcement-ticker,
+body[data-skin="acrylic"] .queue-bar {
+  background-image: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.38),
+    rgba(255, 255, 255, 0.1) 42%,
+    rgba(255, 255, 255, 0) 100%
+  );
+}
+
+/* 云母：深色面板底部压一点暗部，让卡片有「沉下去」的层次 */
+body[data-skin="mica"] .entry-card,
+body[data-skin="mica"] .detail-pane,
+body[data-skin="mica"] .announcement-ticker,
+body[data-skin="mica"] .queue-bar {
+  background-image: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.05),
+    rgba(255, 255, 255, 0) 34%,
+    rgba(8, 10, 18, 0.16) 100%
+  );
 }
 
 /* ===== 贴纸便签底板：暖黄纸面、暖柔光（自定义壁纸在所有皮肤下均可透出） ===== */
