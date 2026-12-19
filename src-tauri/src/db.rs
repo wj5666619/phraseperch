@@ -258,7 +258,9 @@ pub fn list_entries(
         let start = offset.max(0) as usize;
         Ok(filtered.into_iter().skip(start).take(limit.max(0) as usize).collect())
     } else {
-        sql.push_str(&format!("{order_clause} LIMIT ?1 OFFSET ?2"));
+        // 用匿名占位符：前面的筛选条件也是匿名 `?`，混用 `?1/?2` 会让 SQLite 参数下标错位
+        // （带任一筛选条件时就会报 "Wrong number of parameters passed to query"）。
+        sql.push_str(&format!("{order_clause} LIMIT ? OFFSET ?"));
         let params: Vec<rusqlite::types::Value> =
             args.into_iter().chain([limit.into(), offset.into()]).collect();
         let mut stmt = conn.prepare(&sql)?;
