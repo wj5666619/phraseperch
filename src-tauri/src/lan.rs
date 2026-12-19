@@ -614,7 +614,10 @@ async fn upload_chunk_handler(
         sender_name: sender_name.clone(),
         file_path: merged.as_ref().map(|(p, _)| p.clone()),
     };
-    push_history(msg.clone());
+    // 只在文件集齐时记入历史；中间分片不落历史，否则互传列表会被「分片 3/7」刷满
+    if merged.is_some() {
+        push_history(msg.clone());
+    }
 
     let notify = ctx.state.settings.lock_ok().lan_notify;
     if let Some((_, true)) = merged {
