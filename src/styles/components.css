@@ -57,6 +57,8 @@
   min-height: 0;
   padding: 4px 4px 8px;
   outline: none;
+  /* 列表内的浮动按钮（回到顶部）锚定在列表自身，避免压到详情栏头部 */
+  position: relative;
 }
 .entry-list .virtuoso {
   height: 100%;
