@@ -1178,6 +1178,10 @@ export default function SettingsPanel({
     token: lanStatus?.token ?? "",
   });
 
+  // 手机浏览器地址：在同一 Wi-Fi 下打开就能收发文本/文件
+  const lanWebUrl =
+    lanStatus?.enabled && lanStatus.ip ? `http://${lanStatus.ip}:${lanStatus.port}/` : "";
+
   const addCustomPattern = () => {
     const raw = customInput.trim();
     if (!raw) return;
@@ -1993,6 +1997,29 @@ export default function SettingsPanel({
               ? `${lanStatus.ip || "—"} :${lanStatus.port} · ${t("settings.lanOnline")} ${lanStatus.online}`
               : t("settings.lanOff")}
           </span>
+        </Row>
+        <Row label={t("settings.lanWeb")} desc={t("settings.lanWeb.desc")}>
+          <div className="ignore-list__row">
+            <span className="settings-value">{lanWebUrl || "—"}</span>
+            <button
+              className="btn"
+              onClick={() => {
+                if (lanWebUrl) void api.openExternalUrl(lanWebUrl);
+              }}
+              disabled={!lanWebUrl}
+            >
+              {t("settings.lanWebOpen")}
+            </button>
+            <button
+              className="btn"
+              onClick={() => {
+                if (lanWebUrl) void api.copyText(lanWebUrl);
+              }}
+              disabled={!lanWebUrl}
+            >
+              {t("settings.lanWebCopy")}
+            </button>
+          </div>
         </Row>
         <Row label={t("settings.lanLocalAddrs")}>
           <span className="settings-value">

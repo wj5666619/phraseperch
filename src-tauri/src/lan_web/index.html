@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<meta name="theme-color" content="#1b1526" />
+<title>纳言 · 局域网互传</title>
+<style>
+  :root {
+    --bg: #17121f;
+    --bg2: #241a33;
+    --card: rgba(255, 255, 255, 0.075);
+    --card-2: rgba(255, 255, 255, 0.12);
+    --line: rgba(255, 255, 255, 0.13);
+    --text: #f4f0ff;
+    --dim: rgba(238, 232, 255, 0.62);
+    --accent: #b48cff;
+    --accent-2: #7f5bff;
+    --ok: #5ee6a8;
+    --bad: #ff7a90;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    min-height: 100vh;
+    color: var(--text);
+    background:
+      radial-gradient(120% 80% at 12% 0%, #3a2a58 0%, transparent 55%),
+      radial-gradient(100% 70% at 92% 8%, #4a2f52 0%, transparent 52%),
+      linear-gradient(180deg, var(--bg) 0%, var(--bg2) 100%);
+    font: 15px/1.55 "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+    padding: max(14px, env(safe-area-inset-top)) 14px calc(18px + env(safe-area-inset-bottom));
+  }
+  .wrap { max-width: 560px; margin: 0 auto; }
+  header { display: flex; align-items: center; gap: 10px; margin: 4px 2px 16px; }
+  .logo {
+    width: 40px; height: 40px; border-radius: 13px; flex: none;
+    background: linear-gradient(150deg, var(--accent) 0%, var(--accent-2) 100%);
+    display: grid; place-items: center; font-size: 20px;
+    box-shadow: 0 8px 22px rgba(127, 91, 255, 0.38);
+  }
+  .title { font-size: 17px; font-weight: 600; letter-spacing: 0.2px; }
+  .sub { font-size: 12px; color: var(--dim); margin-top: 1px; }
+  .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); margin-right: 5px; vertical-align: 1px; }
+  .dot.off { background: var(--bad); }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    padding: 14px;
+    margin-bottom: 12px;
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+  }
+  .card h2 { font-size: 13px; font-weight: 600; color: var(--dim); margin: 0 0 10px; letter-spacing: 0.4px; }
+  textarea {
+    width: 100%; min-height: 104px; resize: vertical;
+    background: rgba(0, 0, 0, 0.24); color: var(--text);
+    border: 1px solid var(--line); border-radius: 13px;
+    padding: 11px 12px; font: inherit; outline: none;
+  }
+  textarea:focus { border-color: rgba(180, 140, 255, 0.7); box-shadow: 0 0 0 3px rgba(127, 91, 255, 0.16); }
+  textarea::placeholder { color: rgba(238, 232, 255, 0.4); }
+  .row { display: flex; gap: 9px; margin-top: 10px; }
+  button {
+    flex: 1; border: 0; border-radius: 13px; padding: 12px 14px;
+    font: inherit; font-weight: 600; color: #fff; cursor: pointer;
+    background: linear-gradient(150deg, var(--accent) 0%, var(--accent-2) 100%);
+    box-shadow: 0 8px 20px rgba(127, 91, 255, 0.3);
+  }
+  button:active { transform: translateY(1px); }
+  button.ghost {
+    background: var(--card-2); box-shadow: none; border: 1px solid var(--line); color: var(--text);
+  }
+  button:disabled { opacity: 0.5; }
+  .file-line { display: flex; align-items: center; gap: 10px; }
+  .file-line .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--dim); }
+  input[type="file"] { display: none; }
+  .bar { height: 4px; border-radius: 999px; background: rgba(255, 255, 255, 0.14); overflow: hidden; margin-top: 10px; display: none; }
+  .bar.on { display: block; }
+  .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), var(--ok)); transition: width 0.15s; }
+  .list { display: flex; flex-direction: column; gap: 8px; max-height: 46vh; overflow: auto; }
+  .msg { border-radius: 13px; padding: 9px 11px; background: rgba(255, 255, 255, 0.055); border: 1px solid rgba(255, 255, 255, 0.07); min-width: 0; }
+  .msg .meta { font-size: 11px; color: var(--dim); display: flex; justify-content: space-between; gap: 8px; margin-bottom: 3px; }
+  .msg .meta span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .msg .body { font-size: 13.5px; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
+  .msg.file .body { color: var(--accent); }
+  .msg .copy { font-size: 11px; color: var(--dim); background: none; border: 1px solid var(--line);
+    border-radius: 8px; padding: 2px 7px; flex: none; box-shadow: none; font-weight: 500; }
+  .empty { text-align: center; color: var(--dim); font-size: 13px; padding: 18px 0; }
+  .hint { font-size: 12.5px; color: var(--dim); line-height: 1.7; }
+  .hint b { color: var(--text); font-weight: 600; }
+  .toast {
+    position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translate(-50%, 16px);
+    background: rgba(28, 20, 42, 0.96); border: 1px solid var(--line); color: var(--text);
+    padding: 9px 16px; border-radius: 999px; font-size: 13px; opacity: 0; pointer-events: none;
+    transition: 0.22s; z-index: 9; max-width: 82vw; text-align: center;
+  }
+  .toast.on { opacity: 1; transform: translate(-50%, 0); }
+  .foot { text-align: center; font-size: 11.5px; color: rgba(238, 232, 255, 0.36); margin-top: 6px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo">🪶</div>
+    <div>
+      <div class="title">纳言 · 局域网互传</div>
+      <div class="sub" id="sub"><span class="dot off" id="dot"></span><span id="subText">正在连接电脑…</span></div>
+    </div>
+  </header>
+
+  <!-- 未配对：等电脑放行 -->
+  <section class="card" id="bond" hidden>
+    <h2>第一次连接</h2>
+    <p class="hint" id="bondHint">
+      在电脑上打开 <b>纳言 → 设置 → 局域网互传</b>，点一下 <b>「允许配对」</b>，然后回来点下面的按钮即可配对。
+    </p>
+    <div class="row">
+      <button id="btnBond">连接电脑</button>
+    </div>
+    <p class="hint" id="bondState" style="margin:10px 0 0"></p>
+  </section>
+
+  <section id="main" hidden>
+    <div class="card">
+      <h2>发送文字到电脑</h2>
+      <textarea id="text" placeholder="粘贴或输入内容，点「发送」即可进入电脑剪贴板…"></textarea>
+      <div class="row">
+        <button id="btnSend">发送</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>发送文件</h2>
+      <div class="file-line">
+        <div class="name" id="fileName">未选择文件</div>
+        <button class="ghost" id="btnPick" style="flex:none">选择</button>
+        <button id="btnUpload" style="flex:none" disabled>上传</button>
+      </div>
+      <div class="bar" id="bar"><i></i></div>
+      <input type="file" id="file" multiple />
+    </div>
+
+    <div class="card">
+      <h2>最近互传</h2>
+      <div class="list" id="list"><div class="empty">暂无记录</div></div>
+    </div>
+  </section>
+
+  <div class="foot">纳言 PhrasePerch · 同一局域网内直接传输，不经过服务器</div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  var $ = function (s) { return document.querySelector(s); };
+  var params = new URLSearchParams(location.search);
+  var token = params.get("token") || localStorage.getItem("pp_lan_token") || "";
+  var deviceName = "";
+  var timer = null;
+  var msgCount = 0;
+
+  function toast(text) {
+    var t = $("#toast");
+    t.textContent = text;
+    t.classList.add("on");
+    clearTimeout(t._h);
+    t._h = setTimeout(function () { t.classList.remove("on"); }, 1900);
+  }
+
+  function saveToken(t) {
+    token = t || "";
+    if (token) localStorage.setItem("pp_lan_token", token);
+    else localStorage.removeItem("pp_lan_token");
+    if (params.get("token")) {
+      params.delete("token");
+      var q = params.toString();
+      history.replaceState(null, "", location.pathname + (q ? "?" + q : ""));
+    }
+  }
+
+  function headers(extra) {
+    var h = extra || {};
+    if (token) h["X-Lan-Token"] = token;
+    return h;
+  }
+
+  function setStatus(ok, text) {
+    $("#dot").className = "dot" + (ok ? "" : " off");
+    $("#subText").textContent = text;
+  }
+
+  function showBond(show) {
+    $("#bond").hidden = !show;
+    $("#main").hidden = show;
+  }
+
+  function fmt(ts) {
+    var d = new Date(ts);
+    var p = function (n) { return n < 10 ? "0" + n : "" + n; };
+    return p(d.getHours()) + ":" + p(d.getMinutes());
+  }
+
+  async function api(path, opt) {
+    var o = opt || {};
+    o.headers = Object.assign(headers(), o.headers || {});
+    var r = await fetch(path, o);
+    if (r.status === 401) { throw new Error("unauthorized"); }
+    if (!r.ok) { throw new Error((await r.text()) || ("HTTP " + r.status)); }
+    return r.json();
+  }
+
+  function render(messages) {
+    var list = $("#list");
+    if (!messages || !messages.length) {
+      list.innerHTML = '<div class="empty">暂无记录</div>';
+      return;
+    }
+    var lastId = msgCount;
+    msgCount = messages.length ? messages[messages.length - 1].id : lastId;
+    var html = "";
+    messages.forEach(function (m) {
+      var inbound = m.direction === "in";
+      var isFile = m.msgType === "file";
+      var body = isFile ? ("📎 " + (m.content.split(/[\\\\/]/).pop() || "文件")) : m.content;
+      html += '<div class="msg' + (isFile ? " file" : "") + '">' +
+        '<div class="meta"><span>' + (inbound ? "手机 → 电脑" : "电脑 → 手机") + " · " + (m.senderName || "设备") +
+        '</span><span>' + fmt(m.timestamp) + "</span></div>" +
+        '<div class="body">' + escapeHtml(body) + "</div>" +
+        (isFile ? "" : '<div style="text-align:right;margin-top:4px"><button class="copy" data-copy="' +
+          encodeURIComponent(m.content) + '">复制</button></div>') +
+        "</div>";
+    });
+    list.innerHTML = html;
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  async function refresh() {
+    try {
+      var data = await api("/messages");
+      deviceName = data.deviceName || "";
+      setStatus(true, (deviceName ? "已连接 " + deviceName : "已连接电脑") + " · 收发正常");
+      render((data.messages || []).slice(-40));
+    } catch (e) {
+      if (e.message === "unauthorized") {
+        saveToken("");
+        showBond(true);
+        setStatus(false, "未配对：需要在电脑上允许配对");
+      } else {
+        setStatus(false, "连不上电脑，检查是否同一 Wi-Fi、互传是否开启");
+      }
+    }
+  }
+
+  async function bond() {
+    var btn = $("#btnBond");
+    btn.disabled = true;
+    $("#bondState").textContent = "正在向电脑申请…";
+    try {
+      var r = await fetch("/pair");
+      if (r.status === 403) {
+        $("#bondState").textContent = "电脑还没放行。请在电脑上点「允许配对」，2 分钟内回来再点一次。";
+        return;
+      }
+      if (!r.ok) { throw new Error("HTTP " + r.status); }
+      var data = await r.json();
+      saveToken(data.token);
+      deviceName = data.deviceName || "";
+      $("#bondState").textContent = "";
+      showBond(false);
+      toast("配对成功");
+      refresh();
+    } catch (e) {
+      $("#bondState").textContent = "连接失败：" + e.message;
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  async function sendText() {
+    var box = $("#text");
+    var content = box.value.trim();
+    if (!content) { toast("先写点内容"); box.focus(); return; }
+    var btn = $("#btnSend");
+    btn.disabled = true;
+    try {
+      await api("/send_text", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content: content, senderName: "手机", senderId: "" }),
+      });
+      box.value = "";
+      toast("已发送到电脑");
+      refresh();
+    } catch (e) {
+      if (e.message === "unauthorized") { showBond(true); toast("需要重新配对"); }
+      else toast("发送失败：" + e.message);
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  function pickFile() { $("#file").click(); }
+
+  function uploadFile() {
+    var input = $("#file");
+    if (!input.files || !input.files.length) { toast("先选择文件"); return; }
+    var files = Array.from(input.files);
+    var fd = new FormData();
+    files.forEach(function (f) { fd.append("file", f, f.name); });
+    fd.append("sender_name", "手机");
+    var btn = $("#btnUpload");
+    btn.disabled = true;
+    var bar = $("#bar");
+    bar.classList.add("on");
+    bar.querySelector("i").style.width = "8%";
+    var xhr = new XMLHttpRequest();
+    xhr.open("POST", "/upload");
+    if (token) xhr.setRequestHeader("X-Lan-Token", token);
+    xhr.upload.onprogress = function (ev) {
+      if (ev.lengthComputable) {
+        bar.querySelector("i").style.width = Math.max(8, Math.round((ev.loaded / ev.total) * 100)) + "%";
+      }
+    };
+    xhr.onload = function () {
+      btn.disabled = false;
+      bar.classList.remove("on");
+      bar.querySelector("i").style.width = "0";
+      if (xhr.status >= 200 && xhr.status < 300) {
+        toast("已传到电脑");
+        input.value = "";
+        $("#fileName").textContent = "未选择文件";
+        refresh();
+      } else if (xhr.status === 401) {
+        showBond(true);
+        toast("需要重新配对");
+      } else {
+        toast("上传失败：" + (xhr.responseText || xhr.status));
+      }
+    };
+    xhr.onerror = function () {
+      btn.disabled = false;
+      bar.classList.remove("on");
+      toast("上传失败：网络中断");
+    };
+    xhr.send(fd);
+  }
+
+  $("#btnBond").addEventListener("click", bond);
+  $("#btnSend").addEventListener("click", sendText);
+  $("#btnPick").addEventListener("click", pickFile);
+  $("#btnUpload").addEventListener("click", uploadFile);
+  $("#file").addEventListener("change", function () {
+    var f = this.files;
+    $("#fileName").textContent = !f || !f.length
+      ? "未选择文件"
+      : (f.length === 1 ? f[0].name : f.length + " 个文件");
+    $("#btnUpload").disabled = !f || !f.length;
+  });
+  $("#list").addEventListener("click", function (e) {
+    var b = e.target.closest("[data-copy]");
+    if (!b) return;
+    var text = decodeURIComponent(b.getAttribute("data-copy"));
+    if (navigator.clipboard) navigator.clipboard.writeText(text).then(function () { toast("已复制"); });
+    else toast("长按文字手动复制");
+  });
+  $("#text").addEventListener("keydown", function (e) {
+    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") sendText();
+  });
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) { clearInterval(timer); timer = null; }
+    else if (!timer) { timer = setInterval(refresh, 3000); refresh(); }
+  });
+
+  if (token) {
+    showBond(false);
+    refresh();
+    timer = setInterval(refresh, 3000);
+  } else {
+    showBond(true);
+    setStatus(false, "未配对：需要在电脑上允许配对");
+  }
+})();
+</script>
+</body>
+</html>

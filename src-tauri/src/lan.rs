@@ -13,7 +13,7 @@ use crate::state::AppState;
 use axum::{
     extract::{Multipart, Path, Query, State as AxumState, WebSocketUpgrade},
     http::{HeaderMap, StatusCode},
-    response::IntoResponse,
+    response::{Html, IntoResponse},
     routing::{get, post},
     Json, Router,
 };
@@ -33,6 +33,11 @@ use tokio::task::JoinHandle;
 
 const MAX_HISTORY: usize = 500;
 const PREVIEW_LEN: usize = 200;
+
+/// 手机浏览器访问页面：`http://本机IP:端口/` 直接打开就能互传，
+/// 以前根路径没有路由，手机上只会看到 404。页面为静态单文件，无外部依赖。
+const WEB_INDEX: &str = include_str!("lan_web/index.html");
+
 
 /// 空闲多久（毫秒）无在线设备后自动关闭服务；5 分钟。
 const IDLE_CLOSE_MS: i64 = 5 * 60 * 1000;
@@ -762,6 +767,42 @@ async fn pull_handler(
     Ok((StatusCode::OK, bytes))
 }
 
+/// 根路径：给手机浏览器看的互传页面。页面本身不含任何内容数据，
+/// 配对与收发都要令牌，所以公开静态页不会泄露剪贴板内容。
+async fn index_handler() -> Html<&'static str> {
+    Html(WEB_INDEX)
+}
+
+/// 网页版读取「最近互传」：只回传局域网通道历史，不是整份剪贴板，
+/// 且必须带令牌，避免同一网段的人直接翻看。
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WebState {
+    device_id: String,
+    device_name: String,
+    messages: Vec<LanMessage>,
+}
+
+async fn web_state_handler(
+    AxumState(ctx): AxumState<LanCtx>,
+    headers: HeaderMap,
+    Query(query): Query<HashMap<String, String>>,
+) -> Result<Json<WebState>, (StatusCode, String)> {
+    check_auth(&ctx.state, &headers, &query)?;
+    touch_active();
+    let (device_id, device_name) = local_device(&ctx.state);
+    let mut messages = history().lock_ok().clone();
+    // 历史按时间正序存，网页只取最近 60 条
+    if messages.len() > 60 {
+        messages = messages.split_off(messages.len() - 60);
+    }
+    Ok(Json(WebState {
+        device_id,
+        device_name,
+        messages,
+    }))
+}
+
 async fn status_handler(AxumState(ctx): AxumState<LanCtx>) -> Json<LanStatus> {
     let save_dir = save_dir(&ctx.state);
     let online = online_map().lock_ok().len();
@@ -876,6 +917,10 @@ async fn handle_socket(
 /// axum 0.8 对 `:id` 这类旧写法会在建表时 panic，而本项目 release 档 panic=abort，会直接崩进程。
 fn routes() -> Router<LanCtx> {
     Router::new()
+        .route("/", get(index_handler))
+        .route("/index.html", get(index_handler))
+        .route("/favicon.ico", get(|| async { StatusCode::NO_CONTENT }))
+        .route("/messages", get(web_state_handler))
         .route("/status", get(status_handler))
         .route("/send_text", post(send_text_handler))
         .route("/upload", post(upload_handler))
