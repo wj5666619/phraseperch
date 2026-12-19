@@ -124,6 +124,11 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
   const [activeIndex, setActiveIndex] = useState(-1);
   const [queue, setQueue] = useState<ClipboardEntry[]>([]);
   const [detailWidth, setDetailWidth] = useState(320);
+  // 主体可用宽度：窄窗时详情栏改为覆盖式抽屉，避免把列表压成细条。
+  // 判定同时看"窗口够不够窄"和"扣掉详情栏后列表还剩多少"——详情栏被拖到 480 时也要让位。
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  const [bodyWidth, setBodyWidth] = useState(0);
+  const narrow = bodyWidth > 0 && (bodyWidth < 600 || bodyWidth - detailWidth < 300);
   const [settings, setSettings] = useState<Settings | null>(null);
   const settingsRef = useRef<Settings | null>(null);
   const announcementsEnabled = settings?.announcements_enabled ?? true;
@@ -169,6 +174,19 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
 
   useEffect(() => {
     bindAudioWarmup();
+  }, []);
+
+  // 监听主体宽度：窗口拉窄/贴边窄条时自动切到单栏布局
+  useEffect(() => {
+    const el = bodyRef.current;
+    if (!el) return;
+    setBodyWidth(el.clientWidth);
+    const ro = new ResizeObserver((entries) => {
+      const w = entries[0]?.contentRect.width ?? 0;
+      if (w > 0) setBodyWidth(w);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
   }, []);
 
   useEffect(() => {
@@ -1084,7 +1102,7 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
 
   return (
     <div
-      className={`app-shell${docked ? " docked" : ""}`}
+      className={`app-shell${docked ? " docked" : ""}${narrow ? " narrow" : ""}`}
       onMouseEnter={handleDockEnter}
       onMouseLeave={handleDockLeave}
       onMouseDown={onShellMouseDown}
@@ -1131,7 +1149,7 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
         }}
       />
 
-      <div className="app-body">
+      <div className={`app-body${narrow ? " app-body--narrow" : ""}`} ref={bodyRef}>
         <main
           className={`entry-list${selectedIds.size > 0 ? " multi-active" : ""}`}
           tabIndex={0}
@@ -1249,7 +1267,7 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
           )}
         </main>
 
-        {settings?.split_view !== false && (
+        {settings?.split_view !== false && !narrow && (
           <aside className="detail-split" style={{ width: detailWidth }}>
             <div
               className="detail-resizer"
@@ -1274,6 +1292,21 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
               </div>
             )}
           </aside>
+        )}
+
+        {/* 窄窗单栏：详情浮在列表之上，可关闭返回列表，不再与列表抢宽度 */}
+        {settings?.split_view !== false && narrow && selected && (
+          <div className="detail-sheet" role="dialog" aria-modal="true">
+            <DetailPane
+              entry={selected}
+              onClose={() => setSelected(null)}
+              onChanged={reload}
+              onDelete={(id) => {
+                const target = entries.find((x) => x.id === id);
+                if (target) requestDelete(target);
+              }}
+            />
+          </div>
         )}
       </div>
 

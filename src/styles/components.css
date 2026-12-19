@@ -5,6 +5,50 @@
   gap: var(--gap-md);
   padding: 0 var(--gap-md) var(--gap-md);
   min-height: 0;
+  position: relative;
+}
+/* 窄窗单栏：列表吃满宽度，详情以覆盖层出现 */
+.app-body--narrow {
+  gap: 0;
+  padding: 0 8px 8px;
+}
+.app-body--narrow .entry-list {
+  padding: 4px 0 6px;
+}
+.app-body--narrow .batch-bar {
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 10px;
+}
+.app-body--narrow .batch-bar__actions {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.app-body--narrow .batch-bar__actions .btn {
+  padding: 5px 9px;
+  font-size: 11px;
+}
+.detail-sheet {
+  position: absolute;
+  inset: 0;
+  z-index: 24;
+  display: flex;
+  padding: 0 8px 8px;
+  animation: detail-sheet-in 0.18s ease;
+}
+.detail-sheet .detail-pane {
+  width: 100%;
+  height: 100%;
+}
+@keyframes detail-sheet-in {
+  from {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 .entry-list {
@@ -109,6 +153,33 @@
   align-items: center;
   flex: none;
   gap: 4px;
+}
+/* 窄窗头部：搜索单独占一行，品牌与图标行收紧，过滤条横向可滚 */
+.app-shell.narrow .app-header {
+  padding: 8px 10px 6px;
+  gap: 6px;
+}
+.app-shell.narrow .brand__text span {
+  display: none;
+}
+.app-shell.narrow .brand__mark {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  font-size: 15px;
+}
+.app-shell.narrow .search-box {
+  order: 9;
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.app-shell.narrow .header-filters {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.app-shell.narrow .type-filters {
+  padding-bottom: 2px;
 }
 .actions-group {
   display: flex;
