@@ -79,14 +79,36 @@
     flex: 1; min-width: 0; background: transparent; border: 0; border-bottom: 1px dashed var(--line);
     color: var(--text); font: inherit; padding: 3px 2px; outline: none;
   }
-  .file-line { display: flex; align-items: center; gap: 10px; }
-  .file-line .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--dim); }
   input[type="file"] { display: none; }
   .bar { height: 4px; border-radius: 999px; background: rgba(255, 255, 255, 0.14); overflow: hidden; margin-top: 10px; display: none; }
   .bar.on { display: block; }
   .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), var(--ok)); transition: width 0.15s; }
   .bar-text { font-size: 11.5px; color: var(--dim); margin-top: 5px; display: none; }
   .bar-text.on { display: block; }
+  .drop {
+    display: flex; align-items: center; gap: 10px;
+    padding: 12px; border-radius: 14px;
+    border: 1px dashed var(--line);
+    background: rgba(0, 0, 0, 0.18);
+    transition: border-color 0.16s, background 0.16s;
+  }
+  .drop.hover { border-color: var(--accent); background: rgba(127, 91, 255, 0.14); }
+  .drop__text { flex: 1; min-width: 0; font-size: 12.5px; color: var(--dim); line-height: 1.55; }
+  .previews { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .previews:empty { display: none; }
+  .thumb {
+    position: relative; width: 62px; height: 62px; flex: none;
+    border-radius: 12px; overflow: hidden;
+    border: 1px solid var(--line); background: rgba(255, 255, 255, 0.07);
+  }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .thumb .ext { width: 100%; height: 100%; display: grid; place-items: center; font-size: 10.5px; color: var(--dim); }
+  .thumb .x {
+    position: absolute; top: 2px; right: 2px; width: 18px; height: 18px;
+    border: 0; padding: 0; border-radius: 50%;
+    background: rgba(0, 0, 0, 0.62); color: #fff; font-size: 11px; line-height: 18px; text-align: center;
+    box-shadow: none;
+  }
   .list { display: flex; flex-direction: column; gap: 8px; max-height: 46vh; overflow: auto; }
   .msg { border-radius: 13px; padding: 9px 11px; background: rgba(255, 255, 255, 0.055); border: 1px solid rgba(255, 255, 255, 0.07); min-width: 0; }
   .msg .meta { font-size: 11px; color: var(--dim); display: flex; justify-content: space-between; gap: 8px; margin-bottom: 3px; }
@@ -144,15 +166,18 @@
     </div>
 
     <div class="card">
-      <h2>发送文件</h2>
-      <div class="file-line">
-        <div class="name" id="fileName">未选择文件</div>
+      <h2>发送图片 / 文件</h2>
+      <div class="drop" id="drop">
+        <div class="drop__text" id="fileName">截图或复制图片后直接 <b>粘贴</b>，也可以点「选择」或把文件拖进来</div>
         <button class="ghost" id="btnPick" style="flex:none">选择</button>
-        <button id="btnUpload" style="flex:none" disabled>上传</button>
+      </div>
+      <div class="previews" id="previews"></div>
+      <div class="row">
+        <button id="btnUpload" disabled>上传到电脑</button>
       </div>
       <div class="bar" id="bar"><i></i></div>
       <div class="bar-text" id="barText"></div>
-      <input type="file" id="file" multiple />
+      <input type="file" id="file" multiple accept="image/*,video/*,.pdf,.txt,.zip,.doc,.docx,.xls,.xlsx,.ppt,.pptx" />
     </div>
 
     <div class="card">
@@ -375,6 +400,49 @@
     }
   }
 
+  var pendingFiles = [];
+  var previewUrls = [];
+
+  function clearPreviews() {
+    previewUrls.forEach(function (u) { URL.revokeObjectURL(u); });
+    previewUrls = [];
+    $("#previews").innerHTML = "";
+  }
+
+  function fmtSize(bytes) {
+    if (bytes >= 1048576) return (bytes / 1048576).toFixed(1) + " MB";
+    if (bytes >= 1024) return Math.max(1, Math.round(bytes / 1024)) + " KB";
+    return Math.max(1, bytes) + " B";
+  }
+
+  function setPendingFiles(list) {
+    pendingFiles = list.slice(0, 12);
+    clearPreviews();
+    var box = $("#previews");
+    var html = "";
+    pendingFiles.forEach(function (f, i) {
+      var isImg = /^image\//.test(f.type);
+      var url = "";
+      if (isImg) {
+        url = URL.createObjectURL(f);
+        previewUrls.push(url);
+      }
+      html += '<div class="thumb" title="' + escapeHtml(f.name) + '">' +
+        (isImg
+          ? '<img src="' + url + '" alt="" />'
+          : '<div class="ext">' + escapeHtml((f.name.split(".").pop() || "文件").slice(0, 6).toUpperCase()) + "</div>") +
+        '<button class="x" data-rm="' + i + '" aria-label="移除">×</button></div>';
+    });
+    box.innerHTML = html;
+    var total = pendingFiles.reduce(function (s, f) { return s + f.size; }, 0);
+    $("#fileName").textContent = pendingFiles.length
+      ? (pendingFiles.length === 1
+        ? pendingFiles[0].name + " · " + fmtSize(total)
+        : pendingFiles.length + " 个文件 · " + fmtSize(total))
+      : "截图或复制图片后直接粘贴，也可以点「选择」或把文件拖进来";
+    $("#btnUpload").disabled = !pendingFiles.length;
+  }
+
   function pickFile() { $("#file").click(); }
 
   function postChunk(file, index, total, onProgress) {
@@ -410,9 +478,8 @@
   }
 
   async function uploadFiles() {
-    var input = $("#file");
-    if (!input.files || !input.files.length) { toast("先选择文件"); return; }
-    var files = Array.from(input.files);
+    if (!pendingFiles.length) { toast("先粘贴或选择图片/文件"); return; }
+    var files = pendingFiles.slice();
     var totalBytes = files.reduce(function (s, f) { return s + f.size; }, 0);
     var doneBytes = 0;
     var btn = $("#btnUpload");
@@ -424,7 +491,7 @@
     function report(sent) {
       var pct = totalBytes ? Math.min(100, Math.round(((doneBytes + sent) / totalBytes) * 100)) : 0;
       bar.querySelector("i").style.width = Math.max(4, pct) + "%";
-      barText.textContent = "已上传 " + pct + "% · " + (totalBytes / 1048576).toFixed(1) + " MB";
+      barText.textContent = "已上传 " + pct + "% · " + fmtSize(totalBytes);
     }
     report(0);
     try {
@@ -438,15 +505,15 @@
         report(0);
       }
       toast("已传到电脑（" + files.length + " 个文件）");
-      input.value = "";
-      $("#fileName").textContent = "未选择文件";
+      $("#file").value = "";
+      setPendingFiles([]);
       refresh();
       loadClips();
     } catch (e) {
       if (e.message === "unauthorized") { showBond(true); toast("需要重新配对"); }
       else toast("上传失败：" + e.message, 3200);
     } finally {
-      btn.disabled = !(input.files && input.files.length);
+      btn.disabled = !pendingFiles.length;
       bar.classList.remove("on");
       barText.classList.remove("on");
       bar.querySelector("i").style.width = "0";
@@ -463,15 +530,56 @@
     setStatus(false, "已断开这台电脑");
   });
   $("#file").addEventListener("change", function () {
-    var f = this.files;
-    var name = !f || !f.length
-      ? "未选择文件"
-      : (f.length === 1
-        ? f[0].name + " · " + (f[0].size / 1048576).toFixed(1) + " MB"
-        : f.length + " 个文件");
-    $("#fileName").textContent = name;
-    $("#btnUpload").disabled = !f || !f.length;
+    setPendingFiles(Array.prototype.slice.call(this.files || []));
   });
+  // 粘贴即发：手机截图 / 复制图片后直接 Ctrl+V，自动上传
+  document.addEventListener("paste", function (e) {
+    if (!e.clipboardData) return;
+    var items = e.clipboardData.items || [];
+    var files = [];
+    for (var i = 0; i < items.length; i++) {
+      if (items[i].kind === "file") {
+        var f = items[i].getAsFile();
+        if (f) {
+          if (!f.name || f.name === "image.png") {
+            var ext = (f.type.split("/")[1] || "png").replace("jpeg", "jpg");
+            f = new File([f], "截图-" + new Date().toTimeString().slice(0, 8).replace(/:/g, "") + "." + ext, { type: f.type });
+          }
+          files.push(f);
+        }
+      }
+    }
+    if (!files.length) return;
+    // 若焦点在「发送文字」输入框里且里面有文字，让粘贴保持原意
+    var ta = document.getElementById("text");
+    if (ta && document.activeElement === ta && ta.value.trim()) return;
+    e.preventDefault();
+    setPendingFiles(files);
+    toast("已取到 " + files.length + " 个文件，正在上传…");
+    uploadFiles();
+  });
+  // 拖拽（桌面浏览器）与点击空白处选择
+  (function () {
+    var drop = $("#drop");
+    ["dragenter", "dragover"].forEach(function (t) {
+      drop.addEventListener(t, function (e) { e.preventDefault(); drop.classList.add("hover"); });
+    });
+    ["dragleave", "drop"].forEach(function (t) {
+      drop.addEventListener(t, function (e) { e.preventDefault(); drop.classList.remove("hover"); });
+    });
+    drop.addEventListener("drop", function (e) {
+      var f = e.dataTransfer && e.dataTransfer.files;
+      if (f && f.length) setPendingFiles(Array.prototype.slice.call(f));
+    });
+    $("#previews").addEventListener("click", function (e) {
+      var b = e.target.closest("[data-rm]");
+      if (!b) return;
+      var idx = parseInt(b.getAttribute("data-rm"), 10);
+      var next = pendingFiles.slice();
+      next.splice(idx, 1);
+      setPendingFiles(next);
+    });
+  })();
   $("#sender").addEventListener("input", function () {
     localStorage.setItem("pp_sender", this.value);
   });
