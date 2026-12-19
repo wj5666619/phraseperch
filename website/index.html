@@ -156,7 +156,30 @@
   .feat h3 { font-size: 16px; margin-bottom: 8px; }
   .feat p { color: var(--text-2); font-size: 14px; }
 
-  /* 三步上手 */
+  /* 手机页演示 */
+  .phone-split {
+    display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 40px; align-items: center;
+  }
+  .phone-split ul { margin: 22px 0 0; padding: 0; list-style: none; display: grid; gap: 14px; }
+  .phone-split li { display: flex; gap: 12px; color: var(--text-2); font-size: 14.5px; }
+  .phone-split li b { color: var(--text-1); font-weight: 650; }
+  .phone-split .dot-ico {
+    flex: none; width: 26px; height: 26px; border-radius: 9px; margin-top: 1px;
+    background: rgba(var(--accent-rgb), 0.16); border: 1px solid rgba(var(--accent-rgb), 0.26);
+    color: var(--accent); display: flex; align-items: center; justify-content: center; font-size: 13px;
+  }
+  .phone {
+    margin: 0 auto; width: 100%; max-width: 300px; border-radius: 34px; padding: 9px;
+    background: linear-gradient(160deg, rgba(255,255,255,0.16), rgba(255,255,255,0.04));
+    border: 1px solid var(--line-strong);
+    box-shadow: 0 26px 60px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  }
+  .phone img { width: 100%; display: block; border-radius: 26px; }
+  @media (max-width: 860px) {
+    .phone-split { grid-template-columns: 1fr; gap: 26px; }
+    .phone { order: -1; max-width: 260px; }
+  }
+
   .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
   .step {
     position: relative; background: var(--glass); border: 1px solid var(--line-2);
@@ -236,7 +259,7 @@
         <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>
         <path d="M9 12h6M9 16h4"/>
       </svg>
-      <span class="name">纳言 PhrasePerch<small>v0.1.63</small></span>
+      <span class="name">纳言 PhrasePerch<small>v0.1.64</small></span>
     </a>
     <div class="nav-links">
       <a class="link" href="#how">上手</a>
@@ -352,7 +375,29 @@
 </section>
 
 <!-- ===== 功能矩阵 ===== -->
-<section id="matrix">
+<section id="phone">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="tag">No app needed</span>
+      <h2>手机不用装 App，打开浏览器就能互传</h2>
+      <p>电脑上开启局域网互传，手机连同一个 Wi-Fi 扫一下设置页的二维码，就能收发文字和大文件。</p>
+    </div>
+    <div class="phone-split">
+      <div>
+        <ul>
+          <li><span class="dot-ico">1</span><div><b>扫码即用</b>：设置页出示二维码，手机浏览器直接打开，不用记 IP、不用输端口。</div></li>
+          <li><span class="dot-ico">2</span><div><b>大文件也能传</b>：手机照片动辄几 MB，按 1.5 MB 分片上传并显示进度，不再卡在 2 MB 上限。</div></li>
+          <li><span class="dot-ico">3</span><div><b>双向看得见</b>：手机能读电脑最近的文字并一键复制回手机，互传记录两边同步显示。</div></li>
+          <li><span class="dot-ico">4</span><div><b>断线会自己回来</b>：切后台、锁屏回来显示倒计时并自动重连，30 分钟无人使用才自动关闭服务。</div></li>
+        </ul>
+      </div>
+      <figure class="phone">
+        <img src="assets/lan-web-phone.png" alt="手机浏览器打开纳言局域网互传页面：发送文字、发送文件、电脑剪贴板与最近互传" />
+      </figure>
+    </div>
+  </div>
+</section>
+
   <div class="wrap">
     <div class="sec-head">
       <span class="tag">Features</span>

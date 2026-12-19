@@ -1181,6 +1181,10 @@ export default function SettingsPanel({
   // 手机浏览器地址：在同一 Wi-Fi 下打开就能收发文本/文件
   const lanWebUrl =
     lanStatus?.enabled && lanStatus.ip ? `http://${lanStatus.ip}:${lanStatus.port}/` : "";
+  // 扫码直接带上令牌，省掉「电脑上点允许配对」这一步；二维码默认隐藏，含凭据
+  const lanWebQrValue = lanWebUrl
+    ? lanWebUrl + (lanStatus?.token ? "?token=" + encodeURIComponent(lanStatus.token) : "")
+    : "";
 
   const addCustomPattern = () => {
     const raw = customInput.trim();
@@ -2020,6 +2024,17 @@ export default function SettingsPanel({
               {t("settings.lanWebCopy")}
             </button>
           </div>
+        </Row>
+        <Row label={t("settings.qr.lanWebTitle")} desc={t("settings.qr.lanWebHint")}>
+          <ConfigQrBlock
+            value={lanWebQrValue}
+            ready={!!lanWebQrValue}
+            title={t("settings.qr.lanWebTitle")}
+            hint={t("settings.qr.lanHint")}
+            emptyHint={t("settings.lanWeb.desc")}
+            revealLabel={t("settings.qr.reveal")}
+            revealHint={t("settings.qr.lanWebReveal")}
+          />
         </Row>
         <Row label={t("settings.lanLocalAddrs")}>
           <span className="settings-value">

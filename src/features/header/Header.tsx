@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   Search,
@@ -102,6 +102,31 @@ export default function Header({
   const toggleMaximize = () => {
     getCurrentWindow().toggleMaximize().catch(() => {});
   };
+
+  // 类型筛选条在窄窗会横向溢出：溢出时两侧加渐隐，提示「还能往这滑」
+  const filtersRef = useRef<HTMLDivElement>(null);
+  const [filterFade, setFilterFade] = useState({ left: false, right: false });
+
+  useEffect(() => {
+    const el = filtersRef.current;
+    if (!el) return;
+    const sync = () => {
+      const max = el.scrollWidth - el.clientWidth;
+      setFilterFade({
+        left: el.scrollLeft > 4,
+        right: max > 4 && el.scrollLeft < max - 4,
+      });
+    };
+    sync();
+    el.addEventListener("scroll", sync, { passive: true });
+    const ro = new ResizeObserver(sync);
+    ro.observe(el);
+    return () => {
+      el.removeEventListener("scroll", sync);
+      ro.disconnect();
+    };
+  }, []);
+
   return (
     <header className="app-header">
       <div className="app-header__row">
@@ -212,7 +237,14 @@ export default function Header({
         </div>
       </div>
       <div className="app-header__row">
-        <div className="type-filters">
+        <div
+          ref={filtersRef}
+          className={
+            "type-filters" +
+            (filterFade.left ? " fade-left" : "") +
+            (filterFade.right ? " fade-right" : "")
+          }
+        >
           {TYPE_FILTERS.map((f) => (
             <button
               key={f.value}

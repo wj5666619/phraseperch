@@ -33,7 +33,7 @@
   inset: 0;
   z-index: 24;
   display: flex;
-  padding: 0 8px 8px;
+  padding: 8px 8px 8px;
   animation: detail-sheet-in 0.18s ease;
 }
 .detail-sheet .detail-pane {
@@ -245,6 +245,31 @@
   background: var(--accent-soft);
   color: var(--accent);
   border-color: transparent;
+}
+/* 溢出时左右渐隐，提示还有内容可以滑 */
+.type-filters.fade-right {
+  mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent);
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent);
+}
+.type-filters.fade-left {
+  mask-image: linear-gradient(to left, #000 calc(100% - 22px), transparent);
+  -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 22px), transparent);
+}
+.type-filters.fade-left.fade-right {
+  mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    #000 22px,
+    #000 calc(100% - 22px),
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    #000 22px,
+    #000 calc(100% - 22px),
+    transparent 100%
+  );
 }
 
 /* ===== 条目卡片 ===== */

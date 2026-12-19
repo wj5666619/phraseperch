@@ -361,6 +361,9 @@ export const enDict: Record<string, string> = {
   "settings.qr.lanEmpty": "Start the LAN service to generate the pairing QR",
   "settings.qr.reveal": "Show QR code",
   "settings.qr.revealHint": "The QR carries credentials; it appears only after clicking",
+  "settings.qr.lanWebTitle": "Open on phone",
+  "settings.qr.lanWebHint": "Scan with your phone to open the transfer page, no typing needed",
+  "settings.qr.lanWebReveal": "Tap to show the page QR",
   "settings.group.lan": "LAN Transfer",
   "settings.lanEnabled": "Enable LAN transfer",
   "settings.lanEnabled.desc": "Exchange text and files with other devices on the same network via a local HTTP/WebSocket service",
@@ -408,7 +411,7 @@ export const enDict: Record<string, string> = {
   "settings.lanAutoOpen": "Auto-open on receive",
   "settings.lanAutoOpen.desc": "Open incoming remote files with the default app",
   "settings.lanAutoClose": "Auto-close when idle",
-  "settings.lanAutoClose.desc": "Stop the LAN service after idle time with no online devices to avoid background residency",
+  "settings.lanAutoClose.desc": "Stop the LAN service after 30 minutes idle with no online devices to avoid background residency",
 
   "settings.group.security": "Security",
   "settings.encStatus": "Credential encryption",

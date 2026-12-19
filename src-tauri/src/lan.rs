@@ -11,7 +11,7 @@ use crate::db;
 use crate::models::{self, ClipboardEntry};
 use crate::state::AppState;
 use axum::{
-    extract::{Multipart, Path, Query, State as AxumState, WebSocketUpgrade},
+    extract::{DefaultBodyLimit, Multipart, Path, Query, State as AxumState, WebSocketUpgrade},
     http::{HeaderMap, StatusCode},
     response::{Html, IntoResponse},
     routing::{get, post},
@@ -39,8 +39,14 @@ const PREVIEW_LEN: usize = 200;
 const WEB_INDEX: &str = include_str!("lan_web/index.html");
 
 
-/// 空闲多久（毫秒）无在线设备后自动关闭服务；5 分钟。
-const IDLE_CLOSE_MS: i64 = 5 * 60 * 1000;
+/// 空闲多久（毫秒）无在线设备后自动关闭服务；30 分钟。
+/// 以前是 5 分钟，手机锁屏一会儿再打开就连不上，容易被当成「坏了」。
+const IDLE_CLOSE_MS: i64 = 30 * 60 * 1000;
+/// 单个请求体上限（字节）：手机拍一张照片就可能 5–8 MB，
+/// axum 默认 2 MB 会让 `/upload` 直接 400。分片接口按 1.5 MB 切片，留足余量即可。
+const MAX_BODY_BYTES: usize = 1024 * 1024 * 1024;
+/// 网页会话存活窗口（毫秒）：这段时间内有访问就算「在线」，只是让界面别老显示 0。
+const WEB_TTL_MS: i64 = 60_000;
 
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 static PORT: AtomicI32 = AtomicI32::new(0);
@@ -120,6 +126,38 @@ fn chunk_dir(state: &Arc<AppState>, file_name: &str) -> PathBuf {
 
 fn online_map() -> &'static Mutex<HashMap<String, DeviceInfo>> {
     ONLINE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// 手机网页会话：浏览器不会开 WebSocket，单独记一份「最近 N 秒访问过的网页」，
+/// 既让「在线设备」不再是 0，也让空闲自动关闭不会在页面正在用时把服务关掉。
+static WEB_SESS: OnceLock<Mutex<HashMap<String, DeviceInfo>>> = OnceLock::new();
+
+fn web_sessions() -> &'static Mutex<HashMap<String, DeviceInfo>> {
+    WEB_SESS.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// 登记一次网页访问，并顺手清掉过期的会话。
+fn mark_web_session(cid: &str) {
+    let key = if cid.trim().is_empty() { "web".to_string() } else { cid.trim().to_string() };
+    let ts = now();
+    let mut map = web_sessions().lock_ok();
+    map.retain(|_, d| ts - d.last_seen <= WEB_TTL_MS);
+    map.insert(
+        format!("web:{key}"),
+        DeviceInfo {
+            id: format!("web:{key}"),
+            name: "手机网页".to_string(),
+            last_seen: ts,
+        },
+    );
+}
+
+/// 当前仍在访问的网页数量（顺带清过期会话）。
+fn web_session_count() -> usize {
+    let ts = now();
+    let mut map = web_sessions().lock_ok();
+    map.retain(|_, d| ts - d.last_seen <= WEB_TTL_MS);
+    map.len()
 }
 
 fn history() -> &'static Mutex<Vec<LanMessage>> {
@@ -790,6 +828,8 @@ async fn web_state_handler(
 ) -> Result<Json<WebState>, (StatusCode, String)> {
     check_auth(&ctx.state, &headers, &query)?;
     touch_active();
+    // 网页每次轮询都算一次「在线」心跳
+    mark_web_session(query.get("cid").map(|s| s.as_str()).unwrap_or(""));
     let (device_id, device_name) = local_device(&ctx.state);
     let mut messages = history().lock_ok().clone();
     // 历史按时间正序存，网页只取最近 60 条
@@ -803,9 +843,62 @@ async fn web_state_handler(
     }))
 }
 
+/// 网页读取电脑最近的文字条目（只读、需令牌），让互传变成双向：
+/// 手机不仅能把内容推过来，也能把电脑上的内容复制回手机。
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WebClip {
+    id: i64,
+    content: String,
+    source_app: String,
+    timestamp: i64,
+    is_pinned: bool,
+    is_favorite: bool,
+}
+
+async fn clips_handler(
+    AxumState(ctx): AxumState<LanCtx>,
+    headers: HeaderMap,
+    Query(query): Query<HashMap<String, String>>,
+) -> Result<Json<Vec<WebClip>>, (StatusCode, String)> {
+    check_auth(&ctx.state, &headers, &query)?;
+    touch_active();
+    mark_web_session(query.get("cid").map(|s| s.as_str()).unwrap_or(""));
+    let limit: i64 = query
+        .get("limit")
+        .and_then(|v| v.parse::<i64>().ok())
+        .unwrap_or(20)
+        .clamp(1, 60);
+    let rows = {
+        let conn = ctx.state.db.lock_ok();
+        db::list_entries(&conn, None, Some("text"), None, false, None, None, None, true, limit, 0)
+            .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+    };
+    let out = rows
+        .into_iter()
+        .map(|e| {
+            let mut content = e.content;
+            // 网页单条上限 4000 字，避免长文把手机页面卡住
+            if content.chars().count() > 4000 {
+                content = content.chars().take(4000).collect::<String>() + "…";
+            }
+            WebClip {
+                id: e.id,
+                content,
+                source_app: e.source_app,
+                timestamp: e.timestamp,
+                is_pinned: e.is_pinned,
+                is_favorite: e.is_favorite,
+            }
+        })
+        .collect();
+    Ok(Json(out))
+}
+
 async fn status_handler(AxumState(ctx): AxumState<LanCtx>) -> Json<LanStatus> {
     let save_dir = save_dir(&ctx.state);
-    let online = online_map().lock_ok().len();
+    // 在线数 = WebSocket 设备 + 最近一分钟访问过网页的手机
+    let online = online_map().lock_ok().len() + web_session_count();
     // 令牌绝不经 HTTP 下发：能读到 /status 的人本来就在同一网段，
     // 若把令牌带出去，等于把「读剪贴板 / 写内容」的钥匙公开在局域网里。
     // 界面需要的令牌走 Tauri 命令 lan_status（仅本进程可调）。
@@ -921,6 +1014,7 @@ fn routes() -> Router<LanCtx> {
         .route("/index.html", get(index_handler))
         .route("/favicon.ico", get(|| async { StatusCode::NO_CONTENT }))
         .route("/messages", get(web_state_handler))
+        .route("/clips", get(clips_handler))
         .route("/status", get(status_handler))
         .route("/send_text", post(send_text_handler))
         .route("/upload", post(upload_handler))
@@ -930,6 +1024,8 @@ fn routes() -> Router<LanCtx> {
         .route("/pull", get(pull_handler))
         .route("/pair", get(pair_handler))
         .route("/ws", get(ws_handler))
+        // 放宽请求体上限：axum 默认 2 MB，手机照片/大文件会直接被拒（400）
+        .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
 }
 
 fn build_router(state: Arc<AppState>, app: AppHandle) -> Router {
@@ -1147,7 +1243,7 @@ pub async fn lan_start(app: AppHandle, state: Arc<AppState>) -> Result<i32, Stri
                 let s = state.settings.lock_ok();
                 s.lan_auto_close
             };
-            if !auto_close || !online_map().lock_ok().is_empty() {
+            if !auto_close || !online_map().lock_ok().is_empty() || web_session_count() > 0 {
                 continue;
             }
             let idle = now() as i64 - LAST_ACTIVE.load(Ordering::Relaxed) as i64;
@@ -1289,7 +1385,12 @@ fn local_device(state: &Arc<AppState>) -> (String, String) {
 /// 在线设备明细列表。
 #[tauri::command]
 pub fn lan_devices() -> Vec<DeviceInfo> {
-    online_map().lock_ok().values().cloned().collect()
+    let ts = now();
+    let mut out: Vec<DeviceInfo> = online_map().lock_ok().values().cloned().collect();
+    let mut web = web_sessions().lock_ok();
+    web.retain(|_, d| ts - d.last_seen <= WEB_TTL_MS);
+    out.extend(web.values().cloned());
+    out
 }
 
 /// 本机可用局域网地址（当前返回默认出口 IPv4；完整网卡枚举后置）。

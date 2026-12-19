@@ -361,6 +361,9 @@ export const zhDict: Record<string, string> = {
   "settings.qr.lanEmpty": "启动局域网服务后可生成配对二维码",
   "settings.qr.reveal": "显示二维码",
   "settings.qr.revealHint": "二维码含凭据，点击后才显示",
+  "settings.qr.lanWebTitle": "手机扫码打开",
+  "settings.qr.lanWebHint": "手机扫一下就能打开互传网页，不用手输地址",
+  "settings.qr.lanWebReveal": "点此显示网页二维码",
   "settings.group.lan": "局域网互传",
   "settings.lanEnabled": "启用局域网互传",
   "settings.lanEnabled.desc": "在同一局域网内通过本机 HTTP/WebSocket 服务与其他设备互传文本与文件",
@@ -408,7 +411,7 @@ export const zhDict: Record<string, string> = {
   "settings.lanAutoOpen": "收到自动打开",
   "settings.lanAutoOpen.desc": "收到远端文件后用默认程序自动打开",
   "settings.lanAutoClose": "空闲自动关闭",
-  "settings.lanAutoClose.desc": "无在线设备且空闲一段时间后自动关闭局域网传输服务，避免后台常驻",
+  "settings.lanAutoClose.desc": "无在线设备且空闲 30 分钟后自动关闭局域网传输服务，避免后台常驻",
 
   "settings.group.security": "数据安全",
   "settings.encStatus": "凭据加密",

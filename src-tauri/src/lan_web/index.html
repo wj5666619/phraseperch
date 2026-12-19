@@ -32,7 +32,7 @@
     padding: max(14px, env(safe-area-inset-top)) 14px calc(18px + env(safe-area-inset-bottom));
   }
   .wrap { max-width: 560px; margin: 0 auto; }
-  header { display: flex; align-items: center; gap: 10px; margin: 4px 2px 16px; }
+  header { display: flex; align-items: center; gap: 10px; margin: 4px 2px 14px; }
   .logo {
     width: 40px; height: 40px; border-radius: 13px; flex: none;
     background: linear-gradient(150deg, var(--accent) 0%, var(--accent-2) 100%);
@@ -53,8 +53,9 @@
     -webkit-backdrop-filter: blur(18px);
   }
   .card h2 { font-size: 13px; font-weight: 600; color: var(--dim); margin: 0 0 10px; letter-spacing: 0.4px; }
+  .card h2 .count { color: rgba(238, 232, 255, 0.38); font-weight: 500; margin-left: 6px; }
   textarea {
-    width: 100%; min-height: 104px; resize: vertical;
+    width: 100%; min-height: 96px; resize: vertical;
     background: rgba(0, 0, 0, 0.24); color: var(--text);
     border: 1px solid var(--line); border-radius: 13px;
     padding: 11px 12px; font: inherit; outline: none;
@@ -73,12 +74,19 @@
     background: var(--card-2); box-shadow: none; border: 1px solid var(--line); color: var(--text);
   }
   button:disabled { opacity: 0.5; }
+  .name-line { display: flex; align-items: center; gap: 8px; margin-bottom: 9px; font-size: 12.5px; color: var(--dim); }
+  .name-line input {
+    flex: 1; min-width: 0; background: transparent; border: 0; border-bottom: 1px dashed var(--line);
+    color: var(--text); font: inherit; padding: 3px 2px; outline: none;
+  }
   .file-line { display: flex; align-items: center; gap: 10px; }
   .file-line .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--dim); }
   input[type="file"] { display: none; }
   .bar { height: 4px; border-radius: 999px; background: rgba(255, 255, 255, 0.14); overflow: hidden; margin-top: 10px; display: none; }
   .bar.on { display: block; }
   .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), var(--ok)); transition: width 0.15s; }
+  .bar-text { font-size: 11.5px; color: var(--dim); margin-top: 5px; display: none; }
+  .bar-text.on { display: block; }
   .list { display: flex; flex-direction: column; gap: 8px; max-height: 46vh; overflow: auto; }
   .msg { border-radius: 13px; padding: 9px 11px; background: rgba(255, 255, 255, 0.055); border: 1px solid rgba(255, 255, 255, 0.07); min-width: 0; }
   .msg .meta { font-size: 11px; color: var(--dim); display: flex; justify-content: space-between; gap: 8px; margin-bottom: 3px; }
@@ -87,7 +95,7 @@
   .msg.file .body { color: var(--accent); }
   .msg .copy { font-size: 11px; color: var(--dim); background: none; border: 1px solid var(--line);
     border-radius: 8px; padding: 2px 7px; flex: none; box-shadow: none; font-weight: 500; }
-  .empty { text-align: center; color: var(--dim); font-size: 13px; padding: 18px 0; }
+  .empty { text-align: center; color: var(--dim); font-size: 13px; padding: 16px 0; }
   .hint { font-size: 12.5px; color: var(--dim); line-height: 1.7; }
   .hint b { color: var(--text); font-weight: 600; }
   .toast {
@@ -98,6 +106,8 @@
   }
   .toast.on { opacity: 1; transform: translate(-50%, 0); }
   .foot { text-align: center; font-size: 11.5px; color: rgba(238, 232, 255, 0.36); margin-top: 6px; }
+  .foot button { background: none; box-shadow: none; color: rgba(238, 232, 255, 0.5); font-size: 11.5px; font-weight: 500; padding: 4px 6px; }
+  .pin { color: #ffcf6b; font-size: 11px; margin-right: 4px; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -126,6 +136,7 @@
   <section id="main" hidden>
     <div class="card">
       <h2>发送文字到电脑</h2>
+      <div class="name-line">发送者 <input id="sender" maxlength="16" placeholder="手机" /></div>
       <textarea id="text" placeholder="粘贴或输入内容，点「发送」即可进入电脑剪贴板…"></textarea>
       <div class="row">
         <button id="btnSend">发送</button>
@@ -140,7 +151,13 @@
         <button id="btnUpload" style="flex:none" disabled>上传</button>
       </div>
       <div class="bar" id="bar"><i></i></div>
+      <div class="bar-text" id="barText"></div>
       <input type="file" id="file" multiple />
+    </div>
+
+    <div class="card">
+      <h2>电脑剪贴板<span class="count" id="clipCount"></span></h2>
+      <div class="list" id="clips" style="max-height:34vh"><div class="empty">连接后显示电脑最近的文字</div></div>
     </div>
 
     <div class="card">
@@ -149,7 +166,10 @@
     </div>
   </section>
 
-  <div class="foot">纳言 PhrasePerch · 同一局域网内直接传输，不经过服务器</div>
+  <div class="foot">
+    纳言 PhrasePerch · 同一局域网内直接传输，不经过服务器
+    <div><button id="btnForget" hidden>断开这台电脑</button></div>
+  </div>
 </div>
 <div class="toast" id="toast"></div>
 
@@ -158,16 +178,28 @@
   var $ = function (s) { return document.querySelector(s); };
   var params = new URLSearchParams(location.search);
   var token = params.get("token") || localStorage.getItem("pp_lan_token") || "";
+  var cid = localStorage.getItem("pp_cid");
+  if (!cid) {
+    cid = Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+    localStorage.setItem("pp_cid", cid);
+  }
   var deviceName = "";
   var timer = null;
-  var msgCount = 0;
+  var clipTimer = null;
+  var retryLeft = 0;
+  var CHUNK = 1.5 * 1024 * 1024;
 
-  function toast(text) {
+  function senderName() {
+    var v = ($("#sender").value || "").trim();
+    return v || "手机";
+  }
+
+  function toast(text, ms) {
     var t = $("#toast");
     t.textContent = text;
     t.classList.add("on");
     clearTimeout(t._h);
-    t._h = setTimeout(function () { t.classList.remove("on"); }, 1900);
+    t._h = setTimeout(function () { t.classList.remove("on"); }, ms || 1900);
   }
 
   function saveToken(t) {
@@ -179,6 +211,7 @@
       var q = params.toString();
       history.replaceState(null, "", location.pathname + (q ? "?" + q : ""));
     }
+    $("#btnForget").hidden = !token;
   }
 
   function headers(extra) {
@@ -195,12 +228,19 @@
   function showBond(show) {
     $("#bond").hidden = !show;
     $("#main").hidden = show;
+    $("#btnForget").hidden = show || !token;
   }
 
   function fmt(ts) {
     var d = new Date(ts);
     var p = function (n) { return n < 10 ? "0" + n : "" + n; };
     return p(d.getHours()) + ":" + p(d.getMinutes());
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
   }
 
   async function api(path, opt) {
@@ -212,21 +252,19 @@
     return r.json();
   }
 
-  function render(messages) {
+  function renderMessages(messages) {
     var list = $("#list");
     if (!messages || !messages.length) {
       list.innerHTML = '<div class="empty">暂无记录</div>';
       return;
     }
-    var lastId = msgCount;
-    msgCount = messages.length ? messages[messages.length - 1].id : lastId;
     var html = "";
     messages.forEach(function (m) {
       var inbound = m.direction === "in";
       var isFile = m.msgType === "file";
-      var body = isFile ? ("📎 " + (m.content.split(/[\\\\/]/).pop() || "文件")) : m.content;
+      var body = isFile ? ("📎 " + (m.content.split(/[\\/]/).pop() || "文件")) : m.content;
       html += '<div class="msg' + (isFile ? " file" : "") + '">' +
-        '<div class="meta"><span>' + (inbound ? "手机 → 电脑" : "电脑 → 手机") + " · " + (m.senderName || "设备") +
+        '<div class="meta"><span>' + (inbound ? "手机 → 电脑" : "电脑 → 手机") + " · " + escapeHtml(m.senderName || "设备") +
         '</span><span>' + fmt(m.timestamp) + "</span></div>" +
         '<div class="body">' + escapeHtml(body) + "</div>" +
         (isFile ? "" : '<div style="text-align:right;margin-top:4px"><button class="copy" data-copy="' +
@@ -236,26 +274,55 @@
     list.innerHTML = html;
   }
 
-  function escapeHtml(s) {
-    return String(s).replace(/[&<>"']/g, function (c) {
-      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+  function renderClips(clips) {
+    var box = $("#clips");
+    $("#clipCount").textContent = clips && clips.length ? clips.length + " 条" : "";
+    if (!clips || !clips.length) {
+      box.innerHTML = '<div class="empty">电脑最近没有文字记录</div>';
+      return;
+    }
+    var html = "";
+    clips.forEach(function (c) {
+      var text = c.content || "";
+      var short = text.length > 400 ? text.slice(0, 400) + "…" : text;
+      html += '<div class="msg">' +
+        '<div class="meta"><span>' + (c.isPinned ? '<span class="pin">📌</span>' : "") +
+        escapeHtml(c.sourceApp || "剪贴板") + "</span><span>" + fmt(c.timestamp) + "</span></div>" +
+        '<div class="body">' + escapeHtml(short) + "</div>" +
+        '<div style="text-align:right;margin-top:4px"><button class="copy" data-copy="' +
+        encodeURIComponent(text) + '">复制到手机</button></div>' +
+        "</div>";
     });
+    box.innerHTML = html;
+  }
+
+  async function loadClips() {
+    try {
+      var clips = await api("/clips?limit=20");
+      renderClips(clips);
+    } catch (e) {
+      $("#clips").innerHTML = '<div class="empty">读取失败：' + escapeHtml(e.message) + "</div>";
+    }
   }
 
   async function refresh() {
     try {
-      var data = await api("/messages");
+      var data = await api("/messages?cid=" + encodeURIComponent(cid));
       deviceName = data.deviceName || "";
+      retryLeft = 0;
       setStatus(true, (deviceName ? "已连接 " + deviceName : "已连接电脑") + " · 收发正常");
-      render((data.messages || []).slice(-40));
+      renderMessages((data.messages || []).slice(-40));
+      return true;
     } catch (e) {
       if (e.message === "unauthorized") {
         saveToken("");
         showBond(true);
         setStatus(false, "未配对：需要在电脑上允许配对");
       } else {
-        setStatus(false, "连不上电脑，检查是否同一 Wi-Fi、互传是否开启");
+        retryLeft = retryLeft > 1 ? retryLeft - 1 : 5;
+        setStatus(false, "连不上电脑，" + retryLeft + " 秒后重试（检查同一 Wi-Fi、互传是否开启）");
       }
+      return false;
     }
   }
 
@@ -277,6 +344,7 @@
       showBond(false);
       toast("配对成功");
       refresh();
+      loadClips();
     } catch (e) {
       $("#bondState").textContent = "连接失败：" + e.message;
     } finally {
@@ -294,7 +362,7 @@
       await api("/send_text", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content: content, senderName: "手机", senderId: "" }),
+        body: JSON.stringify({ content: content, senderName: senderName(), senderId: cid }),
       });
       box.value = "";
       toast("已发送到电脑");
@@ -309,80 +377,136 @@
 
   function pickFile() { $("#file").click(); }
 
-  function uploadFile() {
+  function postChunk(file, index, total, onProgress) {
+    return new Promise(function (resolve, reject) {
+      var start = index * CHUNK;
+      var blob = file.slice(start, Math.min(start + CHUNK, file.size));
+      var fd = new FormData();
+      fd.append("file_name", file.name);
+      fd.append("chunk_index", String(index));
+      fd.append("chunk_total", String(total));
+      fd.append("sender_name", senderName());
+      fd.append("sender_id", cid);
+      fd.append("file", blob, file.name);
+      var xhr = new XMLHttpRequest();
+      xhr.open("POST", "/upload_chunk");
+      if (token) xhr.setRequestHeader("X-Lan-Token", token);
+      xhr.upload.onprogress = function (ev) {
+        if (onProgress && ev.lengthComputable) onProgress(ev.loaded || 0);
+      };
+      xhr.onload = function () {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          if (onProgress) onProgress(blob.size);
+          try { resolve(JSON.parse(xhr.responseText)); } catch (e) { resolve({}); }
+        } else if (xhr.status === 401) {
+          reject(new Error("unauthorized"));
+        } else {
+          reject(new Error(xhr.responseText || ("HTTP " + xhr.status)));
+        }
+      };
+      xhr.onerror = function () { reject(new Error("网络中断")); };
+      xhr.send(fd);
+    });
+  }
+
+  async function uploadFiles() {
     var input = $("#file");
     if (!input.files || !input.files.length) { toast("先选择文件"); return; }
     var files = Array.from(input.files);
-    var fd = new FormData();
-    files.forEach(function (f) { fd.append("file", f, f.name); });
-    fd.append("sender_name", "手机");
+    var totalBytes = files.reduce(function (s, f) { return s + f.size; }, 0);
+    var doneBytes = 0;
     var btn = $("#btnUpload");
     btn.disabled = true;
     var bar = $("#bar");
+    var barText = $("#barText");
     bar.classList.add("on");
-    bar.querySelector("i").style.width = "8%";
-    var xhr = new XMLHttpRequest();
-    xhr.open("POST", "/upload");
-    if (token) xhr.setRequestHeader("X-Lan-Token", token);
-    xhr.upload.onprogress = function (ev) {
-      if (ev.lengthComputable) {
-        bar.querySelector("i").style.width = Math.max(8, Math.round((ev.loaded / ev.total) * 100)) + "%";
+    barText.classList.add("on");
+    function report(sent) {
+      var pct = totalBytes ? Math.min(100, Math.round(((doneBytes + sent) / totalBytes) * 100)) : 0;
+      bar.querySelector("i").style.width = Math.max(4, pct) + "%";
+      barText.textContent = "已上传 " + pct + "% · " + (totalBytes / 1048576).toFixed(1) + " MB";
+    }
+    report(0);
+    try {
+      for (var i = 0; i < files.length; i++) {
+        var f = files[i];
+        var total = Math.max(1, Math.ceil(f.size / CHUNK));
+        for (var k = 0; k < total; k++) {
+          await postChunk(f, k, total, function (sent) { report(sent); });
+        }
+        doneBytes += f.size;
+        report(0);
       }
-    };
-    xhr.onload = function () {
-      btn.disabled = false;
+      toast("已传到电脑（" + files.length + " 个文件）");
+      input.value = "";
+      $("#fileName").textContent = "未选择文件";
+      refresh();
+      loadClips();
+    } catch (e) {
+      if (e.message === "unauthorized") { showBond(true); toast("需要重新配对"); }
+      else toast("上传失败：" + e.message, 3200);
+    } finally {
+      btn.disabled = !(input.files && input.files.length);
       bar.classList.remove("on");
+      barText.classList.remove("on");
       bar.querySelector("i").style.width = "0";
-      if (xhr.status >= 200 && xhr.status < 300) {
-        toast("已传到电脑");
-        input.value = "";
-        $("#fileName").textContent = "未选择文件";
-        refresh();
-      } else if (xhr.status === 401) {
-        showBond(true);
-        toast("需要重新配对");
-      } else {
-        toast("上传失败：" + (xhr.responseText || xhr.status));
-      }
-    };
-    xhr.onerror = function () {
-      btn.disabled = false;
-      bar.classList.remove("on");
-      toast("上传失败：网络中断");
-    };
-    xhr.send(fd);
+    }
   }
 
   $("#btnBond").addEventListener("click", bond);
   $("#btnSend").addEventListener("click", sendText);
   $("#btnPick").addEventListener("click", pickFile);
-  $("#btnUpload").addEventListener("click", uploadFile);
+  $("#btnUpload").addEventListener("click", uploadFiles);
+  $("#btnForget").addEventListener("click", function () {
+    saveToken("");
+    showBond(true);
+    setStatus(false, "已断开这台电脑");
+  });
   $("#file").addEventListener("change", function () {
     var f = this.files;
-    $("#fileName").textContent = !f || !f.length
+    var name = !f || !f.length
       ? "未选择文件"
-      : (f.length === 1 ? f[0].name : f.length + " 个文件");
+      : (f.length === 1
+        ? f[0].name + " · " + (f[0].size / 1048576).toFixed(1) + " MB"
+        : f.length + " 个文件");
+    $("#fileName").textContent = name;
     $("#btnUpload").disabled = !f || !f.length;
   });
-  $("#list").addEventListener("click", function (e) {
+  $("#sender").addEventListener("input", function () {
+    localStorage.setItem("pp_sender", this.value);
+  });
+  document.addEventListener("click", function (e) {
     var b = e.target.closest("[data-copy]");
     if (!b) return;
     var text = decodeURIComponent(b.getAttribute("data-copy"));
-    if (navigator.clipboard) navigator.clipboard.writeText(text).then(function () { toast("已复制"); });
-    else toast("长按文字手动复制");
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { toast("已复制到手机"); },
+        function () { toast("长按文字手动复制"); });
+    } else {
+      toast("长按文字手动复制");
+    }
   });
   $("#text").addEventListener("keydown", function (e) {
     if ((e.ctrlKey || e.metaKey) && e.key === "Enter") sendText();
   });
   document.addEventListener("visibilitychange", function () {
-    if (document.hidden) { clearInterval(timer); timer = null; }
-    else if (!timer) { timer = setInterval(refresh, 3000); refresh(); }
+    if (document.hidden) {
+      clearInterval(timer); timer = null;
+      clearInterval(clipTimer); clipTimer = null;
+    } else if (token && !timer) {
+      timer = setInterval(refresh, 3000);
+      clipTimer = setInterval(loadClips, 8000);
+      refresh();
+      loadClips();
+    }
   });
 
+  $("#sender").value = localStorage.getItem("pp_sender") || "手机";
   if (token) {
     showBond(false);
-    refresh();
+    refresh().then(function (ok) { if (ok) loadClips(); });
     timer = setInterval(refresh, 3000);
+    clipTimer = setInterval(loadClips, 8000);
   } else {
     showBond(true);
     setStatus(false, "未配对：需要在电脑上允许配对");
