@@ -658,8 +658,10 @@ async fn download_handler(
 async fn pull_handler(
     AxumState(ctx): AxumState<LanCtx>,
     headers: HeaderMap,
+    Query(query): Query<HashMap<String, String>>,
 ) -> Result<(StatusCode, Vec<u8>), (StatusCode, String)> {
-    check_auth(&ctx.state, &headers, &HashMap::new())?;
+    // 与其它入站接口一致：请求头优先，其次 token 查询参数（对端用 URL 携带令牌时也能拉取）。
+    check_auth(&ctx.state, &headers, &query)?;
     touch_active();
     let name = headers
         .get("X-File-Name")
@@ -714,13 +716,16 @@ async fn pull_handler(
 async fn status_handler(AxumState(ctx): AxumState<LanCtx>) -> Json<LanStatus> {
     let save_dir = save_dir(&ctx.state);
     let online = online_map().lock_ok().len();
+    // 令牌绝不经 HTTP 下发：能读到 /status 的人本来就在同一网段，
+    // 若把令牌带出去，等于把「读剪贴板 / 写内容」的钥匙公开在局域网里。
+    // 界面需要的令牌走 Tauri 命令 lan_status（仅本进程可调）。
     Json(LanStatus {
         enabled: ACTIVE.load(Ordering::Relaxed),
         port: PORT.load(Ordering::Relaxed),
         ip: local_ip(),
         online,
         save_dir: save_dir.to_string_lossy().to_string(),
-        token: local_token(&ctx.state),
+        token: String::new(),
     })
 }
 
@@ -1007,6 +1012,10 @@ pub async fn lan_send_text(
 ) -> Result<LanMessage, String> {
     let settings = state.settings.lock_ok().clone();
     let target = normalize_target(&settings.lan_target);
+    // 没配目标地址就直接拒绝：以前会“假装成功”只写本地历史，用户以为发出去了。
+    if target.is_empty() {
+        return Err("未设置目标设备地址".to_string());
+    }
     let (sender_id, sender_name) = local_device(&state);
 
     let msg = LanMessage {
@@ -1020,7 +1029,7 @@ pub async fn lan_send_text(
         file_path: None,
     };
 
-    if !target.is_empty() {
+    {
         let client = reqwest::Client::builder()
             .timeout(std::time::Duration::from_secs(15))
             .build()
