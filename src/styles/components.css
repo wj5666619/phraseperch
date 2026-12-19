@@ -1119,6 +1119,29 @@
   color: var(--text-secondary);
   white-space: nowrap;
 }
+/* 附近设备（同网段自动发现）区块 */
+.lan-peer-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  max-width: 340px;
+}
+.lan-peer-block .lan-device-list__name {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.lan-peer-block .lan-device-list__item .btn {
+  flex: 0 0 auto;
+  padding: 4px 10px;
+  font-size: 11px;
+}
+.settings-hint {
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  opacity: 0.85;
+}
 .theme-pack-list {
   display: flex;
   flex-direction: column;

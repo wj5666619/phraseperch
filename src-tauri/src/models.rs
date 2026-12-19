@@ -387,6 +387,10 @@ pub struct Settings {
     /// 收到文件后用默认程序自动打开
     #[serde(default)]
     pub lan_auto_open: bool,
+    /// 「允许同网段设备自助配对」窗口的截止时间（毫秒时间戳，0 = 未开启）。
+    /// 只有在这个窗口内，/pair 才会把本机令牌交给请求方，窗口一过立即失效。
+    #[serde(default)]
+    pub lan_pair_until: i64,
 }
 
 fn default_true() -> bool {
@@ -555,6 +559,7 @@ impl Default for Settings {
             lan_target_token: String::new(),
             lan_auto_copy: false,
             lan_auto_open: false,
+            lan_pair_until: 0,
         }
     }
 }
@@ -574,6 +579,7 @@ impl Settings {
         self.persistent_limit = self.persistent_limit.clamp(1, 10_000);
         self.light_mode_idle_minutes = self.light_mode_idle_minutes.clamp(1, 1440);
         self.lan_port = self.lan_port.clamp(1, 65535);
+        self.lan_pair_until = self.lan_pair_until.max(0);
         self.font_size = match self.font_size {
             0 | 1 | 2 => self.font_size,
             _ => 1,

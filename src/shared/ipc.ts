@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { ClipboardEntry, Settings, UpdateStatus, ImportResult, BackupResult, StickerInfo, EncStatus, LanStatus, LanMessage, DeviceInfo, AutostartStatus, ClipboardHistoryStatus, ThemePack, TextFilePreview } from "./types";
+import type { ClipboardEntry, Settings, UpdateStatus, ImportResult, BackupResult, StickerInfo, EncStatus, LanStatus, LanMessage, DeviceInfo, LanPeer, AutostartStatus, ClipboardHistoryStatus, ThemePack, TextFilePreview } from "./types";
 
 export interface ListParams {
   [key: string]: unknown;
@@ -226,6 +226,15 @@ export const api = {
   },
   lanDevices(): Promise<DeviceInfo[]> {
     return invoke("lan_devices");
+  },
+  lanPeers(): Promise<LanPeer[]> {
+    return invoke("lan_peers");
+  },
+  lanPairOpen(seconds?: number): Promise<number> {
+    return invoke("lan_pair_open", { seconds: seconds ?? 120 });
+  },
+  lanPairApply(target: string): Promise<LanPeer> {
+    return invoke("lan_pair_apply", { target });
   },
   lanLocalAddrs(): Promise<string[]> {
     return invoke("lan_local_addrs");

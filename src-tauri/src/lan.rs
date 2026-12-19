@@ -48,6 +48,55 @@ static SERVER: Mutex<Option<JoinHandle<()>>> = Mutex::new(None);
 static WATCHDOG: Mutex<Option<JoinHandle<()>>> = Mutex::new(None);
 static SHUTDOWN: Mutex<Option<watch::Sender<bool>>> = Mutex::new(None);
 
+/// 设备发现用的 UDP 广播端口（与 HTTP 业务端口解耦，改端口不影响发现）。
+const DISCOVERY_PORT: u16 = 48620;
+/// 广播间隔（秒）与对端存活窗口（毫秒）：12 秒没再听到广播就当作离线。
+const BEACON_EVERY_SECS: u64 = 3;
+const PEER_TTL_MS: i64 = 12_000;
+/// 自助配对窗口：点一次给 2 分钟，过期立即失效。
+const PAIR_WINDOW_MS: i64 = 120_000;
+
+/// 发现到的同网段设备（广播里只有名称/地址/版本，不含令牌）。
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct LanPeer {
+    pub id: String,
+    pub name: String,
+    pub ip: String,
+    pub port: i32,
+    pub version: String,
+    /// `ip:port`，可直接填进「目标设备地址」
+    pub host: String,
+    /// 完整地址 `http://ip:port`
+    pub address: String,
+    pub last_seen: i64,
+}
+
+#[derive(Serialize)]
+struct Beacon {
+    app: &'static str,
+    id: String,
+    name: String,
+    port: i32,
+    ip: String,
+    ver: &'static str,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PairReply {
+    token: String,
+    device_id: String,
+    device_name: String,
+}
+
+static PEERS: OnceLock<Mutex<HashMap<String, LanPeer>>> = OnceLock::new();
+static DISCOVERY: Mutex<Option<JoinHandle<()>>> = Mutex::new(None);
+
+fn peers() -> &'static Mutex<HashMap<String, LanPeer>> {
+    PEERS.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
 /// 在途分片上传的文件名集合（到齐判定以 part 文件存在性为准，此处仅作在途标记）。
 static CHUNKS: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
 
@@ -729,6 +778,24 @@ async fn status_handler(AxumState(ctx): AxumState<LanCtx>) -> Json<LanStatus> {
     })
 }
 
+/// 自助配对：只有在「允许配对」窗口内才把本机令牌交给请求方。
+/// 窗口由用户在本机点开（最长 10 分钟），过期即失效，令牌不再有其它外部出口。
+async fn pair_handler(
+    AxumState(ctx): AxumState<LanCtx>,
+) -> Result<Json<PairReply>, (StatusCode, String)> {
+    let until = ctx.state.settings.lock_ok().lan_pair_until;
+    if until <= 0 || now() > until {
+        return Err((StatusCode::FORBIDDEN, "对方未允许配对".to_string()));
+    }
+    touch_active();
+    let (device_id, device_name) = local_device(&ctx.state);
+    Ok(Json(PairReply {
+        token: local_token(&ctx.state),
+        device_id,
+        device_name,
+    }))
+}
+
 async fn send_text_handler(
     AxumState(ctx): AxumState<LanCtx>,
     headers: HeaderMap,
@@ -816,11 +883,186 @@ fn routes() -> Router<LanCtx> {
         .route("/upload_folder", post(upload_folder_handler))
         .route("/download/{id}", get(download_handler))
         .route("/pull", get(pull_handler))
+        .route("/pair", get(pair_handler))
         .route("/ws", get(ws_handler))
 }
 
 fn build_router(state: Arc<AppState>, app: AppHandle) -> Router {
     routes().with_state(LanCtx { state, app })
+}
+
+// ---- 设备发现（UDP 广播，不含令牌）----
+
+/// 广播自己 + 收取同网段广播；只暴露名称/地址/版本，令牌必须经 `/pair` 在配对窗口内换。
+async fn discovery_loop(state: Arc<AppState>) {
+    let sock = match tokio::net::UdpSocket::bind(("0.0.0.0", DISCOVERY_PORT)).await {
+        Ok(s) => s,
+        // 端口被占（例如同机第二次启动）时静默退出：发现失败不影响互传本身。
+        Err(_) => return,
+    };
+    let _ = sock.set_broadcast(true);
+    let mut ticker = tokio::time::interval(Duration::from_secs(BEACON_EVERY_SECS));
+    let mut buf = [0u8; 2048];
+    loop {
+        tokio::select! {
+            _ = ticker.tick() => {
+                let (own_id, own_name) = local_device(&state);
+                if !own_id.is_empty() {
+                    let beacon = Beacon {
+                        app: "phraseperch",
+                        id: own_id.clone(),
+                        name: own_name,
+                        port: PORT.load(Ordering::Relaxed),
+                        ip: local_ip(),
+                        ver: env!("CARGO_PKG_VERSION"),
+                    };
+                    if let Ok(bytes) = serde_json::to_vec(&beacon) {
+                        let _ = sock
+                            .send_to(&bytes, ("255.255.255.255", DISCOVERY_PORT))
+                            .await;
+                    }
+                }
+                let now_ms = now();
+                peers()
+                    .lock_ok()
+                    .retain(|_, p| now_ms - p.last_seen <= PEER_TTL_MS);
+            }
+            recv = sock.recv_from(&mut buf) => {
+                let Ok((len, from)) = recv else { continue };
+                let Ok(v) = serde_json::from_slice::<serde_json::Value>(&buf[..len]) else {
+                    continue;
+                };
+                if v.get("app").and_then(|x| x.as_str()) != Some("phraseperch") {
+                    continue;
+                }
+                let id = v.get("id").and_then(|x| x.as_str()).unwrap_or("").to_string();
+                let (own_id, _) = local_device(&state);
+                if id.is_empty() || id == own_id {
+                    continue;
+                }
+                let port = v.get("port").and_then(|x| x.as_i64()).unwrap_or(0) as i32;
+                if !(1..=65535).contains(&port) {
+                    continue;
+                }
+                // 以广播包的源地址为准（多网卡/虚拟网卡时比对方自报的 ip 更可靠）。
+                let ip = from.ip().to_string();
+                let name = v
+                    .get("name")
+                    .and_then(|x| x.as_str())
+                    .unwrap_or("陌生设备")
+                    .to_string();
+                let version = v
+                    .get("ver")
+                    .and_then(|x| x.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                peers().lock_ok().insert(
+                    id.clone(),
+                    LanPeer {
+                        id,
+                        name,
+                        ip: ip.clone(),
+                        port,
+                        version,
+                        host: format!("{ip}:{port}"),
+                        address: format!("http://{ip}:{port}"),
+                        last_seen: now(),
+                    },
+                );
+            }
+        }
+    }
+}
+
+/// 本机发现到的同网段设备，按名称排序。
+#[tauri::command]
+pub fn lan_peers() -> Vec<LanPeer> {
+    let mut list: Vec<LanPeer> = peers().lock_ok().values().cloned().collect();
+    list.sort_by(|a, b| a.name.cmp(&b.name));
+    list
+}
+
+/// 打开自助配对窗口：窗口内对端请求 `/pair` 才会拿到本机令牌。
+#[tauri::command]
+pub fn lan_pair_open(state: tauri::State<'_, Arc<AppState>>, seconds: Option<i64>) -> Result<i64, String> {
+    let secs = seconds.unwrap_or(PAIR_WINDOW_MS / 1000).clamp(30, 600);
+    let until = now() + secs * 1000;
+    {
+        let mut s = state.settings.lock_ok();
+        s.lan_pair_until = until;
+        crate::settings::save(&state.data_dir, &s)?;
+    }
+    Ok(until)
+}
+
+/// 一键配对：把某个发现到的设备设为推送目标，并向它换取令牌。
+#[tauri::command]
+pub async fn lan_pair_apply(
+    state: tauri::State<'_, Arc<AppState>>,
+    target: String,
+) -> Result<LanPeer, String> {
+    let addr = normalize_target(&target);
+    if addr.is_empty() {
+        return Err("目标设备地址为空".to_string());
+    }
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(8))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let resp = client
+        .get(format!("{addr}/pair"))
+        .send()
+        .await
+        .map_err(|e| format!("连接对方失败：{e}"))?;
+    if resp.status() == reqwest::StatusCode::FORBIDDEN {
+        return Err("对方还没允许配对：请在那台设备的设置里点『允许配对』".to_string());
+    }
+    if !resp.status().is_success() {
+        return Err(format!("对方返回 {}", resp.status()));
+    }
+    let reply: serde_json::Value = resp.json().await.map_err(|e| e.to_string())?;
+    let token = reply
+        .get("token")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    if token.is_empty() {
+        return Err("对方没有返回令牌".to_string());
+    }
+    let peer = LanPeer {
+        id: reply
+            .get("deviceId")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string(),
+        name: reply
+            .get("deviceName")
+            .and_then(|v| v.as_str())
+            .unwrap_or("目标设备")
+            .to_string(),
+        ip: addr
+            .trim_start_matches("http://")
+            .trim_start_matches("https://")
+            .split(':')
+            .next()
+            .unwrap_or("")
+            .to_string(),
+        port: 0,
+        version: String::new(),
+        host: addr
+            .trim_start_matches("http://")
+            .trim_start_matches("https://")
+            .to_string(),
+        address: addr.clone(),
+        last_seen: now(),
+    };
+    {
+        let mut s = state.settings.lock_ok();
+        s.lan_target = peer.host.clone();
+        s.lan_target_token = token;
+        crate::settings::save(&state.data_dir, &s)?;
+    }
+    Ok(peer)
 }
 
 /// 启动局域网服务；返回实际监听端口。
@@ -844,6 +1086,14 @@ pub async fn lan_start(app: AppHandle, state: Arc<AppState>) -> Result<i32, Stri
     });
 
     touch_active();
+    // 设备发现与 HTTP 服务同生命周期：服务关了就不再广播。
+    {
+        let mut guard = DISCOVERY.lock_ok();
+        if let Some(old) = guard.take() {
+            old.abort();
+        }
+        *guard = Some(tokio::spawn(discovery_loop(state.clone())));
+    }
     let watchdog = tokio::spawn(async move {
         let mut interval = tokio::time::interval(std::time::Duration::from_secs(30));
         loop {
@@ -882,6 +1132,10 @@ pub fn lan_stop() {
     if let Some(watchdog) = WATCHDOG.lock_ok().take() {
         watchdog.abort();
     }
+    if let Some(disc) = DISCOVERY.lock_ok().take() {
+        disc.abort();
+    }
+    peers().lock_ok().clear();
     ACTIVE.store(false, Ordering::Relaxed);
     PORT.store(0, Ordering::Relaxed);
     LAST_ACTIVE.store(0, Ordering::Relaxed);

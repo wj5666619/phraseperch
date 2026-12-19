@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { X, ImagePlus, Trash2, Plus, ChevronRight, File, Folder, Layers, MessageSquare } from "lucide-react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import type { Settings, AppCleanupPolicy, UpdateStatus, ImportResult, BackupResult, EncStatus, LanStatus, LanMessage, DeviceInfo, AutostartStatus, ClipboardHistoryStatus, ThemePack } from "../../shared/types";
+import type { Settings, AppCleanupPolicy, UpdateStatus, ImportResult, BackupResult, EncStatus, LanStatus, LanMessage, DeviceInfo, LanPeer, AutostartStatus, ClipboardHistoryStatus, ThemePack } from "../../shared/types";
 import { api } from "../../shared/ipc";
 import { playTick } from "../../shared/sound";
 import pkg from "../../../package.json";
@@ -330,6 +330,9 @@ export default function SettingsPanel({
   const [lanStatus, setLanStatus] = useState<LanStatus | null>(null);
   const [lanMsgList, setLanMsgList] = useState<LanMessage[]>([]);
   const [lanDevices, setLanDevices] = useState<DeviceInfo[]>([]);
+  const [lanPeers, setLanPeers] = useState<LanPeer[]>([]);
+  const [lanPairBusy, setLanPairBusy] = useState("");
+  const [lanPairMsg, setLanPairMsg] = useState("");
   const [lanAddrs, setLanAddrs] = useState<string[]>([]);
   const [lanSend, setLanSend] = useState("");
   const [lanError, setLanError] = useState("");
@@ -375,6 +378,7 @@ export default function SettingsPanel({
     api.lanMessages().then(setLanMsgList);
     api.lanDevices().then(setLanDevices);
     api.lanLocalAddrs().then(setLanAddrs);
+    api.lanPeers().then(setLanPeers).catch(() => {});
     api.adminStatus().then(setAutoStatus);
     api.clipboardHistory().then(setClipHistory);
     api.listThemes().then(setThemePacks);
@@ -395,6 +399,30 @@ export default function SettingsPanel({
       unlistenFinished.then((fn) => fn());
     };
   }, []);
+
+  // 附近设备轮询：局域网服务开启时每 4 秒刷新一次；发现失败保持静默，不打扰设置页。
+  const lanEnabledForPeers = settings?.lan_enabled ?? false;
+  useEffect(() => {
+    if (!lanEnabledForPeers) {
+      setLanPeers([]);
+      return;
+    }
+    let stopped = false;
+    const tick = () => {
+      api
+        .lanPeers()
+        .then((list) => {
+          if (!stopped) setLanPeers(list);
+        })
+        .catch(() => {});
+    };
+    tick();
+    const timer = window.setInterval(tick, 4000);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+    };
+  }, [lanEnabledForPeers]);
 
   // 已安装主题（store-*）：拉取包内 CSS 注入 <style>，并在 body 挂作用域类。
   // 注意：hooks 必须在任何 early return 之前无条件调用，否则首屏 settings=null 与
@@ -693,6 +721,39 @@ export default function SettingsPanel({
   const copyLanToken = async () => {
     if (lanStatus?.token) {
       await api.copyText(lanStatus.token);
+    }
+  };
+
+  // 一键配对：把发现到的设备设为推送目标，并向它换取令牌（对方需在配对窗口内）。
+  const pairWithPeer = async (peer: LanPeer) => {
+    setLanError("");
+    setLanPairMsg("");
+    setLanPairBusy(peer.id);
+    try {
+      const applied = await api.lanPairApply(peer.host);
+      const fresh = await api.getSettings();
+      setSettings(fresh);
+      setLanPairMsg(
+        t("settings.lanPairDone").replace("{name}", applied.name || peer.name)
+      );
+    } catch (e) {
+      setLanError(String(e));
+    } finally {
+      setLanPairBusy("");
+    }
+  };
+
+  // 打开本机的自助配对窗口：窗口内对端才能取走令牌，过期自动失效。
+  const openPairWindow = async () => {
+    setLanError("");
+    try {
+      const until = await api.lanPairOpen(120);
+      const fresh = await api.getSettings();
+      setSettings(fresh);
+      const mins = Math.max(1, Math.round((until - Date.now()) / 60000));
+      setLanPairMsg(t("settings.lanPairOpened").replace("{m}", String(mins)));
+    } catch (e) {
+      setLanError(String(e));
     }
   };
 
@@ -1938,6 +1999,35 @@ export default function SettingsPanel({
             {lanAddrs.length > 0 ? lanAddrs.join(" · ") : "—"}
           </span>
         </Row>
+        <Row label={t("settings.lanPeers")} desc={t("settings.lanPeers.desc")}>
+          <div className="lan-peer-block">
+            {lanPeers.length > 0 ? (
+              <div className="lan-device-list">
+                {lanPeers.map((p) => (
+                  <div key={p.id} className="lan-device-list__item">
+                    <span className="lan-device-list__name">
+                      {p.name}
+                      {p.version ? ` · v${p.version}` : ""}
+                    </span>
+                    <span className="lan-device-list__meta">{p.host}</span>
+                    <button
+                      className="btn"
+                      onClick={() => pairWithPeer(p)}
+                      disabled={lanPairBusy === p.id}
+                    >
+                      {lanPairBusy === p.id
+                        ? t("settings.lanPairBusy")
+                        : t("settings.lanPair")}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <span className="settings-value">{t("settings.lanPeers.empty")}</span>
+            )}
+            {lanPairMsg ? <div className="settings-hint">{lanPairMsg}</div> : null}
+          </div>
+        </Row>
         <Row label={t("settings.lanDevices")}>
           {lanDevices.length > 0 ? (
             <div className="lan-device-list">
@@ -2016,7 +2106,11 @@ export default function SettingsPanel({
             <button className="btn" onClick={copyLanToken} disabled={!lanStatus?.token}>
               {t("settings.lanCopyToken")}
             </button>
+            <button className="btn" onClick={openPairWindow}>
+              {t("settings.lanPairOpen")}
+            </button>
           </div>
+          <div className="settings-hint">{t("settings.lanPairOpenDesc")}</div>
         </Row>
         <Row label={t("settings.lanAutoCopy")} desc={t("settings.lanAutoCopy.desc")}>
           <button

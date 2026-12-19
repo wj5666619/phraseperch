@@ -135,6 +135,7 @@ export interface Settings {
   lan_target_token: string;
   lan_auto_copy: boolean;
   lan_auto_open: boolean;
+  lan_pair_until: number;
 }
 
 export interface UpdateStatus {
@@ -162,6 +163,18 @@ export interface LanStatus {
   online: number;
   saveDir: string;
   token: string;
+}
+
+/** 同网段广播发现到的设备（不含令牌，令牌需在对方开启配对窗口后换取）。 */
+export interface LanPeer {
+  id: string;
+  name: string;
+  ip: string;
+  port: number;
+  version: string;
+  host: string;
+  address: string;
+  lastSeen: number;
 }
 
 export interface LanMessage {
