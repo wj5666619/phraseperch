@@ -161,6 +161,24 @@
   padding: 8px 10px 6px;
   gap: 6px;
 }
+/* 图标按钮收到 30px、组间距收到 2px：360–430px 宽时品牌和 7 个按钮能并在一行，
+   不再出现「品牌孤零零一行、图标掉到第二行」的断层 */
+.app-shell.narrow .icon-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+}
+.app-shell.narrow .app-header__actions {
+  margin-left: auto;
+  gap: 2px;
+}
+.app-shell.narrow .actions-group {
+  gap: 2px;
+}
+.app-shell.narrow .actions-divider {
+  margin: 0 2px;
+  height: 16px;
+}
 .app-shell.narrow .brand__text span {
   display: none;
 }
