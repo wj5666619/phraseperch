@@ -263,6 +263,40 @@ fn local_ip() -> String {
     }
 }
 
+/// 历史存量修正：早前手机传进来的哈希名文件（`ffeb3abe….webp`）在列表里仍是一串乱码。
+/// 启动时扫一遍保存目录，把这类文件改成可读名，并把以它为内容的条目路径一并改掉。
+/// 只动「名字确实无信息量」的文件，正常文件名一律跳过；改名失败就保留原样，不影响启动。
+pub fn migrate_hash_file_names(state: &Arc<AppState>) {
+    let dir = save_dir(state);
+    let Ok(items) = std::fs::read_dir(&dir) else {
+        return;
+    };
+    {
+        let conn = state.db.lock_ok();
+        for item in items.flatten() {
+            let old_path = item.path();
+            if !old_path.is_file() {
+                continue;
+            }
+            let old_name = item.file_name().to_string_lossy().to_string();
+            let friendly = friendly_incoming_name(&old_name);
+            if friendly == old_name {
+                continue;
+            }
+            let target = unique_dest(&dir, &friendly);
+            if std::fs::rename(&old_path, &target).is_err() {
+                continue;
+            }
+            let old_str = old_path.to_string_lossy().to_string();
+            let new_str = target.to_string_lossy().to_string();
+            let _ = conn.execute(
+                "UPDATE entries SET content = ?1 WHERE content = ?2",
+                rusqlite::params![new_str, old_str],
+            );
+        }
+    }
+}
+
 fn save_dir(state: &Arc<AppState>) -> PathBuf {
     let s = state.settings.lock_ok();
     let dir = s.lan_save_dir.trim().to_string();

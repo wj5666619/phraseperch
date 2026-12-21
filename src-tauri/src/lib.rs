@@ -154,6 +154,9 @@ pub fn run() {
                 std::thread::spawn(move || video_thumb::prune_video_cache(&data_dir_c));
             }
 
+            // 历史存量修正：把手机传来的哈希名文件改成可读名，并同步条目路径
+            lan::migrate_hash_file_names(&state);
+
             // 启动时同步条目加密运行时槽：密钥待解锁后载入，条目开关按设置落盘值。
             crypto::sync_runtime(None, entry_enc);
 
