@@ -747,6 +747,9 @@ body[data-bg="none"] .entry-card:hover {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+  /* 不给收缩：分组只能整体换行，不会挤在同一行把最后一个胶囊切掉 */
+  flex: 0 0 auto;
+  max-width: 100%;
 }
 .settings-nav__title {
   display: none;
@@ -1286,6 +1289,94 @@ body[data-bg="none"] .entry-card:hover {
   color: var(--text-secondary);
   white-space: nowrap;
 }
+.lan-device-list__dot {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+.lan-device-list__dot[data-on="1"] {
+  background: #2fb36b;
+  box-shadow: 0 0 0 3px rgba(47, 179, 107, 0.16);
+}
+.lan-device-list__badge {
+  flex: 0 0 auto;
+  font-size: 10.5px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  color: var(--text-muted);
+  border: 1px solid var(--line-soft);
+}
+.lan-device-list__item:has(.lan-device-list__dot[data-on="1"]) .lan-device-list__badge {
+  color: #2fb36b;
+  border-color: rgba(47, 179, 107, 0.35);
+}
+/* 顶部状态卡：一眼看清开没开、地址、在线数 */
+.lan-status-card {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line-soft);
+  background: var(--bg-element);
+}
+.lan-status-card__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+.lan-status-card[data-on="1"] .lan-status-card__dot {
+  background: #2fb36b;
+  box-shadow: 0 0 0 3px rgba(47, 179, 107, 0.16);
+}
+.lan-status-card__label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.lan-status-card__addr {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+.lan-status-card__online {
+  font-size: 11px;
+  color: #2fb36b;
+}
+.lan-status-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: auto;
+}
+.lan-status-card__actions .btn {
+  padding: 4px 10px;
+  font-size: 11px;
+}
+.lan-qr-wrap {
+  display: flex;
+  justify-content: center;
+  padding: 4px 0 12px;
+}
+.lan-history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  margin-bottom: 6px;
+}
+.settings-value--ellipsis {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 /* 附近设备（同网段自动发现）区块 */
 .lan-peer-block {
   display: flex;
@@ -1748,15 +1839,63 @@ body[data-font="2"] .entry-card__preview {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  max-height: 72px;
+  max-height: 86px;
   overflow: hidden;
+  min-width: 0;
+  position: relative;
 }
+/* 文件名当主行、完整路径当次行：远端传过来的文件不会只剩一串路径或只露一张图 */
 .file-preview__path {
-  font-size: 12px;
-  color: var(--text-secondary);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  position: relative;
+}
+.file-preview__name {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.file-preview__dir {
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  direction: rtl;
+  text-align: left;
+  unicode-bidi: plaintext;
+}
+.file-preview__more {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.file-preview__copy {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: 1px solid var(--line-soft);
+  background: var(--bg-element);
+  color: var(--text-secondary);
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.entry-card:hover .file-preview__copy {
+  opacity: 1;
+}
+.file-preview__copy:hover {
+  color: var(--accent);
+  border-color: var(--accent);
 }
 .video-thumb {
   display: flex;
@@ -1782,7 +1921,9 @@ body[data-font="2"] .entry-card__preview {
   gap: 6px;
 }
 .file-list__item {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
   font-size: 12px;
   line-height: 1.5;
   color: var(--text-primary);
@@ -1791,6 +1932,28 @@ body[data-font="2"] .entry-card__preview {
   border-radius: var(--radius-control);
   padding: 8px 10px;
   word-break: break-all;
+}
+.file-list__item .file-list__name {
+  font-weight: 600;
+}
+.file-list__item .file-list__path {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.file-list__copy {
+  align-self: flex-start;
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--text-secondary);
+  border: 1px solid var(--line-soft);
+  background: var(--bg-element);
+  border-radius: 6px;
+  padding: 2px 8px;
+}
+.file-list__copy:hover {
+  color: var(--accent);
+  border-color: var(--accent);
 }
 .file-missing-badge {
   align-self: flex-start;

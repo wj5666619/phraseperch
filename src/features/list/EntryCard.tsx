@@ -342,12 +342,30 @@ export default function EntryCard({
           )
         ) : filePaths.length > 0 ? (
           <span className="file-preview">
-            {filePaths.map((p, i) => (
+            {filePaths.slice(0, 3).map((p, i) => (
               <span className="file-preview__path" key={i} title={p}>
-                {fileMissing ? baseName(p) : p}
+                <span className="file-preview__name">{baseName(p)}</span>
+                {!fileMissing && <span className="file-preview__dir">{p}</span>}
               </span>
             ))}
+            {filePaths.length > 3 && (
+              <span className="file-preview__more">
+                +{filePaths.length - 3}
+              </span>
+            )}
             {fileMissing && <span className="file-missing-badge">{missingLabel}</span>}
+            {filePaths.length === 1 && (
+              <button
+                className="file-preview__copy"
+                title={tr("action.copyPath")}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void api.copyText(filePaths[0]);
+                }}
+              >
+                <Copy size={12} />
+              </button>
+            )}
           </span>
         ) : (
           entry.preview

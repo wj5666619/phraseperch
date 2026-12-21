@@ -336,6 +336,10 @@ export default function SettingsPanel({
   const [lanAddrs, setLanAddrs] = useState<string[]>([]);
   const [lanSend, setLanSend] = useState("");
   const [lanError, setLanError] = useState("");
+  const [lanQrOpen, setLanQrOpen] = useState(false);
+  const [lanAdvanced, setLanAdvanced] = useState(false);
+  const [lanHint, setLanHint] = useState("");
+  const [lanPortDraft, setLanPortDraft] = useState("");
   const [lanFileBusy, setLanFileBusy] = useState(false);
   const lanChatRef = useRef<HTMLDivElement | null>(null);
   const [autoStatus, setAutoStatus] = useState<AutostartStatus | null>(null);
@@ -723,6 +727,34 @@ export default function SettingsPanel({
   const copyLanToken = async () => {
     if (lanStatus?.token) {
       await api.copyText(lanStatus.token);
+      setLanHint(t("settings.lan.copied"));
+    }
+  };
+
+  // 保存目录直接调系统文件夹选择器，避免手敲路径打错盘符
+  const chooseLanDir = async () => {
+    try {
+      const picked = await open({
+        directory: true,
+        multiple: false,
+        title: t("settings.lanSaveDir"),
+      });
+      if (typeof picked === "string" && picked) {
+        await update("lan_save_dir", picked);
+        setLanHint(t("settings.lan.dirPicked"));
+      }
+    } catch (e) {
+      setLanError(String(e));
+    }
+  };
+
+  const clearLanHistory = async () => {
+    try {
+      await api.lanClearHistory();
+      setLanMsgList([]);
+      setLanHint(t("settings.lan.historyCleared"));
+    } catch (e) {
+      setLanError(String(e));
     }
   };
 
@@ -1997,16 +2029,37 @@ export default function SettingsPanel({
             onClick={() => toggleLan(!settings.lan_enabled)}
           />
         </Row>
-        <Row label={t("settings.lanStatus")}>
-          <span className={`settings-value ${lanStatus?.enabled ? "lan-on" : "lan-off"}`}>
-            {lanStatus?.enabled
-              ? `${lanStatus.ip || "—"} :${lanStatus.port} · ${t("settings.lanOnline")} ${lanStatus.online}`
-              : t("settings.lanOff")}
+        <div className="lan-status-card" data-on={settings.lan_enabled ? "1" : "0"}>
+          <span className="lan-status-card__dot" />
+          <span className="lan-status-card__label">
+            {settings.lan_enabled ? t("settings.lan.running") : t("settings.lan.stopped")}
           </span>
-        </Row>
-        <Row label={t("settings.lanWeb")} desc={t("settings.lanWeb.desc")}>
-          <div className="ignore-list__row">
-            <span className="settings-value">{lanWebUrl || "—"}</span>
+          <span className="lan-status-card__addr">
+            {lanStatus?.enabled
+              ? `${lanStatus.ip || "—"}:${lanStatus.port}`
+              : `${t("settings.lanPort")} ${settings.lan_port}`}
+          </span>
+          {settings.lan_enabled && (
+            <span className="lan-status-card__online">
+              {t("settings.lan.onlineCount").replace(
+                "{n}",
+                String(lanStatus?.online ?? 0)
+              )}
+            </span>
+          )}
+          <div className="lan-status-card__actions">
+            <button
+              className="btn"
+              onClick={() => {
+                if (lanWebUrl) {
+                  void api.copyText(lanWebUrl);
+                  setLanHint(t("settings.lan.copied"));
+                }
+              }}
+              disabled={!lanWebUrl}
+            >
+              {t("settings.lan.copyAddr")}
+            </button>
             <button
               className="btn"
               onClick={() => {
@@ -2014,29 +2067,30 @@ export default function SettingsPanel({
               }}
               disabled={!lanWebUrl}
             >
-              {t("settings.lanWebOpen")}
+              {t("settings.lan.openPage")}
             </button>
-            <button
-              className="btn"
-              onClick={() => {
-                if (lanWebUrl) void api.copyText(lanWebUrl);
-              }}
-              disabled={!lanWebUrl}
-            >
-              {t("settings.lanWebCopy")}
+            <button className="btn" onClick={() => setLanQrOpen((v) => !v)}>
+              {lanQrOpen ? t("settings.lan.qrHide") : t("settings.lan.qrShow")}
             </button>
           </div>
-        </Row>
-        <Row label={t("settings.qr.lanWebTitle")} desc={t("settings.qr.lanWebHint")}>
-          <ConfigQrBlock
-            value={lanWebQrValue}
-            ready={!!lanWebQrValue}
-            title={t("settings.qr.lanWebTitle")}
-            hint={t("settings.qr.lanHint")}
-            emptyHint={t("settings.lanWeb.desc")}
-            revealLabel={t("settings.qr.reveal")}
-            revealHint={t("settings.qr.lanWebReveal")}
-          />
+        </div>
+        {lanQrOpen && (
+          <div className="lan-qr-wrap">
+            <ConfigQrBlock
+              value={lanWebQrValue}
+              ready={!!lanWebQrValue}
+              title={t("settings.qr.lanWebTitle")}
+              hint={t("settings.qr.lanHint")}
+              emptyHint={t("settings.lanWeb.desc")}
+              revealLabel={t("settings.qr.reveal")}
+              revealHint={t("settings.qr.lanWebReveal")}
+            />
+          </div>
+        )}
+        <Row label={t("settings.lanWeb")} desc={t("settings.lanWeb.desc")}>
+          <span className="settings-value settings-value--ellipsis">
+            {lanWebUrl || "—"}
+          </span>
         </Row>
         <Row label={t("settings.lanLocalAddrs")}>
           <span className="settings-value">
@@ -2045,15 +2099,21 @@ export default function SettingsPanel({
         </Row>
         <Row label={t("settings.lanPeers")} desc={t("settings.lanPeers.desc")}>
           <div className="lan-peer-block">
-            {lanPeers.length > 0 ? (
+            {lanPeers.length === 0 && lanDevices.length === 0 ? (
+              <span className="settings-value">{t("settings.lan.noDevices")}</span>
+            ) : (
               <div className="lan-device-list">
                 {lanPeers.map((p) => (
-                  <div key={p.id} className="lan-device-list__item">
-                    <span className="lan-device-list__name">
+                  <div key={`peer-${p.id}`} className="lan-device-list__item">
+                    <span className="lan-device-list__dot" data-on="1" />
+                    <span className="lan-device-list__name" title={p.name}>
                       {p.name}
                       {p.version ? ` · v${p.version}` : ""}
                     </span>
                     <span className="lan-device-list__meta">{p.host}</span>
+                    <span className="lan-device-list__badge">
+                      {t("settings.lan.deviceOnline")}
+                    </span>
                     <button
                       className="btn"
                       onClick={() => pairWithPeer(p)}
@@ -2065,30 +2125,28 @@ export default function SettingsPanel({
                     </button>
                   </div>
                 ))}
+                {lanDevices
+                  .filter((d) => !lanPeers.some((p) => p.id === d.id))
+                  .map((d) => (
+                    <div key={`dev-${d.id}`} className="lan-device-list__item">
+                      <span className="lan-device-list__dot" data-on="0" />
+                      <span className="lan-device-list__name" title={d.name}>
+                        {d.name}
+                      </span>
+                      <span className="lan-device-list__meta">
+                        {formatRelative(d.lastSeen, lang)}
+                      </span>
+                      <span className="lan-device-list__badge">
+                        {t("settings.lan.deviceKnown")}
+                      </span>
+                    </div>
+                  ))}
               </div>
-            ) : (
-              <span className="settings-value">{t("settings.lanPeers.empty")}</span>
             )}
             {lanPairMsg ? <div className="settings-hint">{lanPairMsg}</div> : null}
           </div>
         </Row>
-        <Row label={t("settings.lanDevices")}>
-          {lanDevices.length > 0 ? (
-            <div className="lan-device-list">
-              {lanDevices.map((d) => (
-                <div key={d.id} className="lan-device-list__item">
-                  <span className="lan-device-list__name">{d.name}</span>
-                  <span className="lan-device-list__meta">
-                    {formatRelative(d.lastSeen, lang)}
-                  </span>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <span className="settings-value">—</span>
-          )}
-        </Row>
-        <Row label={t("settings.lanPort")}>
+        <Row label={t("settings.lanPort")} desc={t("settings.lan.portHint")}>
           <input
             type="number"
             min={1}
@@ -2111,6 +2169,9 @@ export default function SettingsPanel({
               placeholder={t("settings.lanSaveDirPlaceholder")}
               onChange={(e) => update("lan_save_dir", e.target.value)}
             />
+            <button className="btn" onClick={chooseLanDir}>
+              {t("settings.lan.pickFolder")}
+            </button>
             <button className="btn" onClick={openLanFolder}>
               {t("settings.lanOpenFolder")}
             </button>
@@ -2128,34 +2189,6 @@ export default function SettingsPanel({
             onClick={() => update("lan_auto_close", !settings.lan_auto_close)}
           />
         </Row>
-        <Row label={t("settings.lanTarget")} desc={t("settings.lanTarget.desc")}>
-          <input
-            className="ignore-list__input"
-            value={settings.lan_target}
-            placeholder={t("settings.lanTargetPlaceholder")}
-            onChange={(e) => update("lan_target", e.target.value)}
-          />
-        </Row>
-        <Row label={t("settings.lanTargetToken")} desc={t("settings.lanTargetToken.desc")}>
-          <input
-            className="ignore-list__input"
-            value={settings.lan_target_token}
-            placeholder="••••••••"
-            onChange={(e) => update("lan_target_token", e.target.value)}
-          />
-        </Row>
-        <Row label={t("settings.lanToken")} desc={t("settings.lanToken.desc")}>
-          <div className="ignore-list__row">
-            <span className="settings-value">{lanStatus?.token || "—"}</span>
-            <button className="btn" onClick={copyLanToken} disabled={!lanStatus?.token}>
-              {t("settings.lanCopyToken")}
-            </button>
-            <button className="btn" onClick={openPairWindow}>
-              {t("settings.lanPairOpen")}
-            </button>
-          </div>
-          <div className="settings-hint">{t("settings.lanPairOpenDesc")}</div>
-        </Row>
         <Row label={t("settings.lanAutoCopy")} desc={t("settings.lanAutoCopy.desc")}>
           <button
             className={`switch ${settings.lan_auto_copy ? "on" : ""}`}
@@ -2168,17 +2201,63 @@ export default function SettingsPanel({
             onClick={() => update("lan_auto_open", !settings.lan_auto_open)}
           />
         </Row>
-        <Row label="">
-          <ConfigQrBlock
-            value={qrText(lanQr)}
-            ready={lanQrReady(lanQr)}
-            title={t("settings.qr.lanTitle")}
-            hint={t("settings.qr.lanHint")}
-            emptyHint={t("settings.qr.lanEmpty")}
-            revealLabel={t("settings.qr.reveal")}
-            revealHint={t("settings.qr.revealHint")}
-          />
+        <Row label={t("settings.lan.advanced")} desc={t("settings.lanToken.desc")}>
+          <button className="btn" onClick={() => setLanAdvanced((v) => !v)}>
+            {lanAdvanced ? t("settings.lan.collapse") : t("settings.lan.expand")}
+          </button>
         </Row>
+        {lanAdvanced && (
+          <>
+            <Row label={t("settings.lanTarget")} desc={t("settings.lanTarget.desc")}>
+              <input
+                className="ignore-list__input"
+                value={settings.lan_target}
+                placeholder={t("settings.lanTargetPlaceholder")}
+                onChange={(e) => update("lan_target", e.target.value)}
+              />
+            </Row>
+            <Row
+              label={t("settings.lanTargetToken")}
+              desc={t("settings.lanTargetToken.desc")}
+            >
+              <input
+                className="ignore-list__input"
+                value={settings.lan_target_token}
+                placeholder="••••••••"
+                onChange={(e) => update("lan_target_token", e.target.value)}
+              />
+            </Row>
+            <Row label={t("settings.lanToken")} desc={t("settings.lanToken.desc")}>
+              <div className="ignore-list__row">
+                <span className="settings-value settings-value--ellipsis">
+                  {lanStatus?.token || "—"}
+                </span>
+                <button
+                  className="btn"
+                  onClick={copyLanToken}
+                  disabled={!lanStatus?.token}
+                >
+                  {t("settings.lanCopyToken")}
+                </button>
+                <button className="btn" onClick={openPairWindow}>
+                  {t("settings.lanPairOpen")}
+                </button>
+              </div>
+              <div className="settings-hint">{t("settings.lanPairOpenDesc")}</div>
+            </Row>
+            <Row label="">
+              <ConfigQrBlock
+                value={qrText(lanQr)}
+                ready={lanQrReady(lanQr)}
+                title={t("settings.qr.lanTitle")}
+                hint={t("settings.qr.lanHint")}
+                emptyHint={t("settings.qr.lanEmpty")}
+                revealLabel={t("settings.qr.reveal")}
+                revealHint={t("settings.qr.revealHint")}
+              />
+            </Row>
+          </>
+        )}
         <Row label={t("settings.lanSend")}>
           <div className="ignore-list__row">
             <input
@@ -2198,6 +2277,14 @@ export default function SettingsPanel({
         </Row>
         {lanMsgList.length > 0 && (
           <Row label={t("settings.lanHistory")}>
+            <div className="lan-history-head">
+              <span className="settings-hint">
+                {lanMsgList.length} · {t("settings.lanHistory")}
+              </span>
+              <button className="btn" onClick={clearLanHistory}>
+                {t("settings.lan.clearHistory")}
+              </button>
+            </div>
             <div className="lan-chat" ref={lanChatRef}>
               {lanMsgList.slice(-30).map((m) => {
                 const Icon = LAN_MSG_ICON[m.msgType] ?? MessageSquare;
@@ -2228,6 +2315,7 @@ export default function SettingsPanel({
             </div>
           </Row>
         )}
+        {lanHint && <div className="settings-hint">{lanHint}</div>}
         {lanError && <div className="hotkey-error">{lanError}</div>}
       </Group>
 

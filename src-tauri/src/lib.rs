@@ -256,6 +256,7 @@ pub fn run() {
             lan::lan_start_command,
             lan::lan_stop_command,
             lan::lan_messages,
+            lan::lan_clear_history,
             lan::lan_open_folder,
             lan::lan_send_text,
             lan::lan_send_file,

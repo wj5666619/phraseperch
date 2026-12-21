@@ -303,7 +303,18 @@ export default function DetailPane({ entry, onClose, onChanged, onDelete }: Prop
             <ul className="file-list">
               {filePaths.map((p, i) => (
                 <li className="file-list__item" key={i} title={p}>
-                  {fileMissing ? baseName(p) : p}
+                  <span className="file-list__name">{baseName(p)}</span>
+                  {!fileMissing && (
+                    <>
+                      <span className="file-list__path">{p}</span>
+                      <button
+                        className="file-list__copy"
+                        onClick={() => void api.copyText(p)}
+                      >
+                        {tr("action.copyPath")}
+                      </button>
+                    </>
+                  )}
                 </li>
               ))}
               {fileMissing && (

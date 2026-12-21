@@ -468,7 +468,7 @@ async fn ingest_upload(
             .unwrap_or_else(|| format!("file-{}", now()));
         let bytes = field.bytes().await.map_err(|e| e.to_string())?;
         let safe = sanitize_name(&file_name);
-        let dest = dir.join(format!("{}-{}", now(), safe));
+        let dest = unique_dest(&dir, &safe);
         std::fs::write(&dest, &bytes).map_err(|e| e.to_string())?;
         file_path = Some(dest);
     }
@@ -584,7 +584,7 @@ async fn upload_chunk_handler(
 
     let merged: Option<(String, bool)> = if chunks_complete(&cdir, chunk_total) {
         let dir = save_dir(&ctx.state);
-        let dest = dir.join(format!("{}-{}", now(), file_name.clone()));
+        let dest = unique_dest(&dir, &file_name);
         let merge_dir = cdir.clone();
         let merge_dest = dest.clone();
         tokio::task::spawn_blocking(move || -> std::io::Result<()> {
@@ -724,6 +724,38 @@ fn sanitize_name(name: &str) -> String {
         .collect()
 }
 
+/// 落盘文件名尽量保留对端原始文件名：重名时追加 “ (2)”“ (3)”，
+/// 不再加时间戳前缀——否则列表里看到的是 `1797854093418-photo.png` 这种串。
+fn unique_dest(dir: &std::path::Path, name: &str) -> PathBuf {
+    let safe = if name.trim().is_empty() {
+        "file".to_string()
+    } else {
+        sanitize_name(name)
+    };
+    let first = dir.join(&safe);
+    if !first.exists() {
+        return first;
+    }
+    let path = std::path::Path::new(&safe);
+    let stem = path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or(&safe)
+        .to_string();
+    let ext = path.extension().and_then(|s| s.to_str()).unwrap_or("");
+    for n in 2..1000 {
+        let candidate = if ext.is_empty() {
+            dir.join(format!("{stem} ({n})"))
+        } else {
+            dir.join(format!("{stem} ({n}).{ext}"))
+        };
+        if !candidate.exists() {
+            return candidate;
+        }
+    }
+    dir.join(format!("{}-{}", now(), safe))
+}
+
 /// 内容指纹（SHA-256 前 16 hex），回补副本按指纹分目录去重。
 /// 逐块喂给 hasher，再取前 16 字节十六进制：大文件不用整份进内存。
 fn file_fingerprint_streaming(path: &std::path::Path) -> std::io::Result<String> {
@@ -797,7 +829,25 @@ async fn download_handler(
 /// 入站文件落盘时会加时间戳前缀（`1797848274873-x.png`），对端拉取时只知道原始文件名，
 /// 所以按「完全相同」或「以 -原名 结尾」两种形式匹配，否则 pull 永远 404。
 fn file_name_matches(stored: &str, wanted: &str) -> bool {
-    stored == wanted || stored.ends_with(&format!("-{wanted}"))
+    if stored == wanted || stored.ends_with(&format!("-{wanted}")) {
+        return true;
+    }
+    // 新增的重名副本形如 “photo (2).png”：对端只知道 “photo.png”，这里也要认得。
+    let stored_path = std::path::Path::new(stored);
+    let stem = stored_path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+    let ext = stored_path.extension().and_then(|s| s.to_str()).unwrap_or("");
+    let suffix = stem.rsplit_once(" (").map(|(_, n)| n.trim_end_matches(')'));
+    if let Some(n) = suffix {
+        if n.chars().all(|c| c.is_ascii_digit()) {
+            let original = if ext.is_empty() {
+                stem.rsplit_once(" (").map(|(base, _)| base.to_string()).unwrap_or_default()
+            } else {
+                stem.rsplit_once(" (").map(|(base, _)| format!("{base}.{ext}")).unwrap_or_default()
+            };
+            return original == wanted;
+        }
+    }
+    false
 }
 
 /// 按文件名在本机条目里寻址并回传文件字节，供对端拉取缺失的 file/video 本体。
@@ -1368,6 +1418,14 @@ pub fn lan_messages() -> Vec<LanMessage> {
 }
 
 #[tauri::command]
+pub fn lan_clear_history() -> usize {
+    let mut h = history().lock_ok();
+    let n = h.len();
+    h.clear();
+    n
+}
+
+#[tauri::command]
 pub fn lan_open_folder(app: AppHandle, state: tauri::State<'_, Arc<AppState>>) -> Result<(), String> {
     let dir = save_dir(&state);
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -1711,6 +1769,26 @@ mod tests {
         assert!(file_name_matches("pp-perf-test.bin", "pp-perf-test.bin"));
         assert!(!file_name_matches("pp-perf-test.bin", "other.bin"));
         assert!(!file_name_matches("xpp-perf-test.bin", "pp-perf-test.bin"));
+    }
+
+    #[test]
+    fn file_name_matches_numbered_copy() {
+        assert!(file_name_matches("photo (2).png", "photo.png"));
+        assert!(file_name_matches("photo (10).png", "photo.png"));
+        assert!(!file_name_matches("photo (2).png", "other.png"));
+        assert!(file_name_matches("backup (3)", "backup"));
+    }
+
+    #[test]
+    fn unique_dest_keeps_original_name() {
+        let dir = std::env::temp_dir().join(format!("pp-unique-{}", now()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let first = unique_dest(&dir, "photo.png");
+        assert_eq!(first.file_name().unwrap().to_str().unwrap(), "photo.png");
+        std::fs::write(&first, b"x").unwrap();
+        let second = unique_dest(&dir, "photo.png");
+        assert_eq!(second.file_name().unwrap().to_str().unwrap(), "photo (2).png");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

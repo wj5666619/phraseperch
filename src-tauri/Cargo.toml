@@ -1,6 +1,6 @@
 [package]
 name = "phraseperch"
-version = "0.1.71"
+version = "0.1.72"
 description = "纳言 PhrasePerch - Windows 剪贴板管理器"
 authors = ["PhrasePerch"]
 edition = "2021"

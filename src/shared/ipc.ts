@@ -218,6 +218,10 @@ export const api = {
   lanMessages(): Promise<LanMessage[]> {
     return invoke("lan_messages");
   },
+
+  lanClearHistory(): Promise<number> {
+    return invoke("lan_clear_history");
+  },
   lanOpenFolder(): Promise<void> {
     return invoke("lan_open_folder");
   },
