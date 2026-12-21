@@ -61,14 +61,17 @@ pub fn run() {
     // 异步运行时按需缩容：Tauri 默认按 CPU 核数起 worker（16 核机器就是 16 个线程 + 各自的
     // 栈与本地队列），而本项目的异步工作只有「局域网 HTTP/WS + 更新下载」这点量。
     // 固定 4 个 worker（blocking 池保留默认上限）足够，线程数直接少一截。
+    // 注意：tauri 这里接的是 TokioHandle，运行时要活到进程结束，因此主动泄漏一个 Box。
     {
-        let rt = tokio::runtime::Builder::new_multi_thread()
+        if let Ok(rt) = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(4)
             .max_blocking_threads(32)
             .enable_all()
-            .build();
-        if let Ok(rt) = rt {
-            tauri::async_runtime::set(rt);
+            .build()
+        {
+            tauri::async_runtime::set(rt.handle().clone());
+            // 运行时要活到进程结束：句柄已交给 tauri，这里故意泄漏本体，进程退出时一并回收
+            Box::leak(Box::new(rt));
         }
     }
 
