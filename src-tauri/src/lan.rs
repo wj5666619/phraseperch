@@ -596,7 +596,7 @@ async fn upload_chunk_handler(
                 std::io::copy(&mut input, &mut out)?;
                 let _ = std::fs::remove_file(&part);
             }
-            out.flush()?;
+            std::io::Write::flush(&mut out)?;
             Ok(())
         })
         .await
