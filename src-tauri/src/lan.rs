@@ -469,7 +469,7 @@ async fn ingest_upload(
             .map(|n| n.to_string())
             .unwrap_or_else(|| format!("file-{}", now()));
         let bytes = field.bytes().await.map_err(|e| e.to_string())?;
-        let safe = sanitize_name(&file_name);
+        let safe = sanitize_name(&friendly_incoming_name(&file_name));
         let dest = unique_dest(&dir, &safe);
         std::fs::write(&dest, &bytes).map_err(|e| e.to_string())?;
         file_path = Some(dest);
@@ -586,13 +586,16 @@ async fn upload_chunk_handler(
 
     let merged: Option<(String, bool)> = if chunks_complete(&cdir, chunk_total) {
         let dir = save_dir(&ctx.state);
-        let dest = unique_dest(&dir, &file_name);
+        // 分片目录仍按原始名做键（保证多片一致），只在最终落盘时换成可读名
+        let friendly = sanitize_name(&friendly_incoming_name(&file_name));
+        let dest = unique_dest(&dir, &friendly);
         let merge_dir = cdir.clone();
         let merge_dest = dest.clone();
+        let merge_total = chunk_total;
         tokio::task::spawn_blocking(move || -> std::io::Result<()> {
             std::fs::create_dir_all(&dir)?;
             let mut out = std::fs::File::create(&merge_dest)?;
-            for i in 0..chunk_total {
+            for i in 0..merge_total {
                 let part = merge_dir.join(format!("{i}.part"));
                 let mut input = std::fs::File::open(&part)?;
                 std::io::copy(&mut input, &mut out)?;
@@ -718,6 +721,49 @@ async fn upload_folder_handler(
     };
     push_history(msg.clone());
     Ok(Json(msg))
+}
+
+/// 手机端「复制图片 → 粘贴到网页」时，浏览器往往把 blob 命名成一串哈希
+/// （如 `ffeb3abe…ed899.webp`），落盘后在列表里就是一坨看不懂的字符。
+/// 这里把这类无信息量的名字换成可读名（`手机图片.webp`），重名交给 `unique_dest` 追加 ` (2)`。
+fn friendly_incoming_name(name: &str) -> String {
+    let path = std::path::Path::new(name);
+    let stem = path
+        .file_stem()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let ext = path
+        .extension()
+        .map(|s| s.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+
+    let generic = matches!(
+        stem.to_lowercase().as_str(),
+        "" | "image" | "blob" | "file" | "upload" | "unnamed" | "untitled" | "未命名"
+    );
+    let hex_like = stem.len() >= 16 && stem.chars().all(|c| c.is_ascii_hexdigit());
+    let digits_like = stem.len() >= 13 && stem.chars().all(|c| c.is_ascii_digit());
+    // 32/64 位哈希可能含非十六进制字符（base64url），长且无分隔符也按无意义处理
+    let hash_like = stem.len() >= 24
+        && stem
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+
+    if !(generic || hex_like || digits_like || hash_like) {
+        return name.to_string();
+    }
+
+    let prefix = match ext.as_str() {
+        "png" | "jpg" | "jpeg" | "webp" | "gif" | "bmp" | "heic" | "heif" | "avif" => "手机图片",
+        "mp4" | "mov" | "mkv" | "avi" | "webm" | "m4v" => "手机视频",
+        "mp3" | "m4a" | "aac" | "wav" | "amr" | "ogg" | "opus" => "手机录音",
+        _ => "手机文件",
+    };
+    if ext.is_empty() {
+        prefix.to_string()
+    } else {
+        format!("{prefix}.{ext}")
+    }
 }
 
 fn sanitize_name(name: &str) -> String {
@@ -1819,5 +1865,29 @@ mod tests {
         assert_eq!(sanitize_name("手机截图 2026-12-21.png"), "手机截图 2026-12-21.png");
         assert_eq!(sanitize_name("会议纪要（终版）.pdf"), "会议纪要（终版）.pdf");
         assert_eq!(sanitize_name("  "), "file");
+    }
+
+    #[test]
+    fn friendly_name_replaces_hash_and_generic_names() {
+        // 手机浏览器复制的图片：64 位哈希 → 手机图片.webp
+        assert_eq!(
+            friendly_incoming_name(
+                "ffeb3abe876c1d49fa07935e1866aa7fa839a095f8c6e836bb8521d6284ed899.webp"
+            ),
+            "手机图片.webp"
+        );
+        assert_eq!(friendly_incoming_name("5a499fb2d7eb97f4b5972ef7f61168e7234a825dd878a10087035cc4f2ce4be8.webp"), "手机图片.webp");
+        assert_eq!(friendly_incoming_name("1797854093418.mp4"), "手机视频.mp4");
+        assert_eq!(friendly_incoming_name("image.png"), "手机图片.png");
+        assert_eq!(friendly_incoming_name("blob"), "手机文件");
+        assert_eq!(friendly_incoming_name("deadbeefdeadbeefdeadbeefdeadbeef.pdf"), "手机文件.pdf");
+    }
+
+    #[test]
+    fn friendly_name_keeps_meaningful_names() {
+        assert_eq!(friendly_incoming_name("手机截图 2026-12-21.png"), "手机截图 2026-12-21.png");
+        assert_eq!(friendly_incoming_name("报告.pdf"), "报告.pdf");
+        assert_eq!(friendly_incoming_name("IMG_20261221_210533.jpg"), "IMG_20261221_210533.jpg");
+        assert_eq!(friendly_incoming_name("v0.1.74.zip"), "v0.1.74.zip");
     }
 }

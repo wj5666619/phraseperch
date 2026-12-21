@@ -553,6 +553,14 @@
     setPendingFiles(Array.prototype.slice.call(this.files || []));
   });
   // 粘贴即发：手机截图 / 复制图片后直接 Ctrl+V，自动上传
+  function isMeaninglessName(name) {
+    var stem = String(name).replace(/\.[^.]*$/, "");
+    if (/^(image|blob|file|upload|unnamed|untitled|未命名)$/i.test(stem)) return true;
+    if (stem.length >= 16 && /^[0-9a-f]+$/i.test(stem)) return true;
+    if (stem.length >= 13 && /^[0-9]+$/.test(stem)) return true;
+    if (stem.length >= 24 && /^[A-Za-z0-9_-]+$/.test(stem)) return true;
+    return false;
+  }
   document.addEventListener("paste", function (e) {
     if (!e.clipboardData) return;
     var items = e.clipboardData.items || [];
@@ -561,7 +569,8 @@
       if (items[i].kind === "file") {
         var f = items[i].getAsFile();
         if (f) {
-          if (!f.name || f.name === "image.png") {
+          // 手机浏览器把复制的图片命名成一串哈希（ffeb3abe…ed899.webp）时，先换成人能看懂的「截图-时分秒」
+          if (!f.name || f.name === "image.png" || isMeaninglessName(f.name)) {
             var ext = (f.type.split("/")[1] || "png").replace("jpeg", "jpg");
             f = new File([f], "截图-" + new Date().toTimeString().slice(0, 8).replace(/:/g, "") + "." + ext, { type: f.type });
           }
