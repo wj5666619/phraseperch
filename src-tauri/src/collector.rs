@@ -28,12 +28,12 @@ static SUPPRESS_UNTIL: AtomicU64 = AtomicU64::new(0);
 
 /// 抑制接下来 `ms` 毫秒内的剪贴板采集（用于本机自写剪贴板）。
 pub fn suppress_for(ms: u64) {
-    let until = models::now_millis() + ms;
+    let until = models::now_millis().max(0) as u64 + ms;
     SUPPRESS_UNTIL.fetch_max(until, Ordering::Relaxed);
 }
 
 fn suppressed() -> bool {
-    models::now_millis() < SUPPRESS_UNTIL.load(Ordering::Relaxed)
+    (models::now_millis().max(0) as u64) < SUPPRESS_UNTIL.load(Ordering::Relaxed)
 }
 
 /// 判断路径是否落在本程序自己的数据目录里（transfers / images / thumbs 等）。
