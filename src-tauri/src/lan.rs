@@ -794,6 +794,12 @@ async fn download_handler(
     stream_file_response(first.trim()).await
 }
 
+/// 入站文件落盘时会加时间戳前缀（`1797848274873-x.png`），对端拉取时只知道原始文件名，
+/// 所以按「完全相同」或「以 -原名 结尾」两种形式匹配，否则 pull 永远 404。
+fn file_name_matches(stored: &str, wanted: &str) -> bool {
+    stored == wanted || stored.ends_with(&format!("-{wanted}"))
+}
+
 /// 按文件名在本机条目里寻址并回传文件字节，供对端拉取缺失的 file/video 本体。
 async fn pull_handler(
     AxumState(ctx): AxumState<LanCtx>,
@@ -836,7 +842,8 @@ async fn pull_handler(
                         && PathBuf::from(p.trim())
                             .file_name()
                             .and_then(|n| n.to_str())
-                            == Some(name.as_str())
+                            .map(|n| file_name_matches(n, &name))
+                            .unwrap_or(false)
                 })
         })
     };
@@ -1695,6 +1702,15 @@ mod tests {
         assert_eq!(normalize_target(" http://a.b "), "http://a.b");
         assert_eq!(normalize_target("https://a.b"), "https://a.b");
         assert_eq!(normalize_target("   "), "");
+    }
+
+    /// 收到的时间戳前缀不能让按文件名拉取失配。
+    #[test]
+    fn file_name_matches_timestamped_copy() {
+        assert!(file_name_matches("1797848274873-pp-perf-test.bin", "pp-perf-test.bin"));
+        assert!(file_name_matches("pp-perf-test.bin", "pp-perf-test.bin"));
+        assert!(!file_name_matches("pp-perf-test.bin", "other.bin"));
+        assert!(!file_name_matches("xpp-perf-test.bin", "pp-perf-test.bin"));
     }
 
     #[test]
