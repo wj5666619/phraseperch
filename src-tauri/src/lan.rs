@@ -394,6 +394,8 @@ fn ingest_text(ctx: &LanCtx, payload: TextPayload) -> LanMessage {
         (s.lan_notify, s.lan_auto_copy)
     };
     if inserted && auto_copy {
+        // 本程序自己写剪贴板：抑制一轮采集，避免收到的文本又被当成新条目记一次。
+        crate::collector::suppress_for(2500);
         if let Ok(mut cb) = Clipboard::new() {
             let _ = cb.set_text(content.clone());
         }
@@ -719,9 +721,22 @@ async fn upload_folder_handler(
 }
 
 fn sanitize_name(name: &str) -> String {
-    name.chars()
-        .map(|c| if c.is_alphanumeric() || c == '.' || c == '-' || c == '_' { c } else { '_' })
-        .collect()
+    // 只替换 Windows 不允许的字符与控制符，空格、括号、中文标点等一律原样保留，
+    // 否则「手机截图 2026-12-21.png」会变成「手机截图_2026-12-21.png」。
+    let cleaned: String = name
+        .chars()
+        .map(|c| match c {
+            '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' => '_',
+            c if (c as u32) < 0x20 => '_',
+            c => c,
+        })
+        .collect();
+    let trimmed = cleaned.trim().trim_end_matches('.').trim();
+    if trimmed.is_empty() {
+        "file".to_string()
+    } else {
+        trimmed.to_string()
+    }
 }
 
 /// 落盘文件名尽量保留对端原始文件名：重名时追加 “ (2)”“ (3)”，
@@ -1797,5 +1812,12 @@ mod tests {
         assert!(!safe.contains('/') && !safe.contains('\\') && !safe.contains(':'));
         assert!(!safe.contains('*') && !safe.contains('?') && !safe.contains('"'));
         assert!(safe.starts_with('a'));
+    }
+
+    #[test]
+    fn sanitize_name_keeps_spaces_and_chinese() {
+        assert_eq!(sanitize_name("手机截图 2026-12-21.png"), "手机截图 2026-12-21.png");
+        assert_eq!(sanitize_name("会议纪要（终版）.pdf"), "会议纪要（终版）.pdf");
+        assert_eq!(sanitize_name("  "), "file");
     }
 }

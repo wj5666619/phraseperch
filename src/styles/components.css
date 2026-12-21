@@ -1815,6 +1815,21 @@ body[data-font="2"] .entry-card__preview {
 }
 
 /* ===== 图片缩略图 / 详情大图 ===== */
+.entry-thumb-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.entry-thumb__name {
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  direction: rtl;
+  text-align: left;
+}
 .entry-thumb {
   display: block;
   width: 100%;

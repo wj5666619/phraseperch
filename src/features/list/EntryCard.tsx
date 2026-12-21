@@ -323,7 +323,12 @@ export default function EntryCard({
       </div>
       <div className="entry-card__preview">
         {imgSrc ? (
-          <img className="entry-thumb" src={imgSrc} alt={tr("state.imgAlt")} loading="lazy" />
+          <span className="entry-thumb-wrap">
+            <img className="entry-thumb" src={imgSrc} alt={tr("state.imgAlt")} loading="lazy" />
+            <span className="entry-thumb__name" title={entry.content}>
+              {baseName(entry.content)}
+            </span>
+          </span>
         ) : entry.content_type === "video" ? (
           videoThumb ? (
             <img

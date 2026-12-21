@@ -1107,6 +1107,8 @@ fn write_entry_to_clipboard(
         }
     };
 
+    // 本次写入是本程序自己造成的，先抑制一轮采集，避免同一份内容被再记一条。
+    crate::collector::suppress_for(2500);
     let mut clipboard = Clipboard::new().map_err(|e| e.to_string())?;
     match entry.content_type.as_str() {
         "image" => {

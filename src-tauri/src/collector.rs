@@ -8,6 +8,7 @@ use crate::state::AppState;
 use crate::win_clipboard;
 use arboard::Clipboard;
 use sha2::{Digest, Sha256};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter};
@@ -17,6 +18,36 @@ pub fn spawn_collector(app: AppHandle, state: Arc<AppState>) {
         collect_once(&app, &state);
         std::thread::sleep(Duration::from_millis(500));
     });
+}
+
+/// 本机主动写入剪贴板后的抑制截止时间（毫秒时间戳）。
+/// 程序自己把条目写进剪贴板（复制文本 / 复制图片 / 局域网收到的内容）时，
+/// 轮询采集会立刻把同一份内容再记一条——图片尤其明显：列表里多出一张
+/// 标着「图片」的大图。写入前打一个抑制窗口，把这次自写回环挡掉。
+static SUPPRESS_UNTIL: AtomicU64 = AtomicU64::new(0);
+
+/// 抑制接下来 `ms` 毫秒内的剪贴板采集（用于本机自写剪贴板）。
+pub fn suppress_for(ms: u64) {
+    let until = models::now_millis() + ms;
+    SUPPRESS_UNTIL.fetch_max(until, Ordering::Relaxed);
+}
+
+fn suppressed() -> bool {
+    models::now_millis() < SUPPRESS_UNTIL.load(Ordering::Relaxed)
+}
+
+/// 判断路径是否落在本程序自己的数据目录里（transfers / images / thumbs 等）。
+/// 这些目录里的文件已经以「文件」条目入过库，被复制到剪贴板后不应再生成
+/// 一条「图片」条目。
+fn inside_own_dir(state: &Arc<AppState>, path: &str) -> bool {
+    let trimmed = path.trim().trim_matches('"');
+    if trimmed.is_empty() {
+        return false;
+    }
+    // Windows 路径大小写不敏感，统一转小写后做前缀比较。
+    let base = state.data_dir.to_string_lossy().replace('/', "\\").to_lowercase();
+    let target = trimmed.replace('/', "\\").to_lowercase();
+    target.starts_with(&base)
 }
 
 const MEMORY_MAX: usize = 200;
@@ -280,6 +311,10 @@ fn app_ignored(
 }
 
 fn collect_once(app: &AppHandle, state: &Arc<AppState>) {
+    // 刚由本程序写入剪贴板：跳过这一轮，避免把自写内容当成新条目再记一次。
+    if suppressed() {
+        return;
+    }
     let settings = state.settings.lock().unwrap().clone();
 
     // 前台进程名与全路径（用于记录来源、来源图标与按应用忽略）
@@ -300,6 +335,11 @@ fn collect_once(app: &AppHandle, state: &Arc<AppState>) {
                 return;
             }
             let files = c.files.clone();
+            // 自己数据目录里的文件（局域网收到的 transfers、图片缓存 images 等）
+            // 已经是列表里的条目，被复制后不再重复入库成「图片」条目。
+            if files.iter().any(|f| inside_own_dir(state, f)) {
+                return;
+            }
             let ctype_file = if files.len() == 1 && image_extension(&files[0]) {
                 "image"
             } else if video_extension(&files[0]) {
@@ -386,6 +426,15 @@ fn collect_once(app: &AppHandle, state: &Arc<AppState>) {
             source.clone(),
             proc_path.clone(),
         ) {
+            // 同一张图（同指纹落盘路径）已经在库里就不再记第二条，
+            // 避免复制图片时列表里堆出重复的「图片」条目。
+            let dup = {
+                let conn = state.db.lock().unwrap();
+                db::exists(&conn, "image", &entry.content).unwrap_or(false)
+            };
+            if dup {
+                return;
+            }
             if !mark_snapshot(state, &snapshot_key(&entry)) {
                 return;
             }
