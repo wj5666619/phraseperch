@@ -178,7 +178,12 @@
 .app-shell.narrow .header-filters {
   flex-wrap: nowrap;
   overflow-x: auto;
-  scrollbar-width: thin;
+  scrollbar-width: none;
+  min-width: 0;
+  margin-left: 0;
+}
+.app-shell.narrow .header-filters::-webkit-scrollbar {
+  display: none;
 }
 .app-shell.narrow .type-filters {
   padding-bottom: 2px;
@@ -224,7 +229,11 @@
   gap: 6px;
   flex-wrap: nowrap;
   overflow-x: auto;
-  scrollbar-width: thin;
+  /* 横向滚动条本身占 8px 高，窄窗里会把过滤条顶成两行；保留滚动，藏掉轨道。 */
+  scrollbar-width: none;
+}
+.type-filters::-webkit-scrollbar {
+  display: none;
 }
 .type-filters button {
   flex: none;
@@ -656,7 +665,8 @@ body[data-bg="none"] .entry-card:hover {
   top: 0;
   right: 0;
   height: 100%;
-  width: 340px;
+  width: min(340px, 100%);
+  max-width: 100%;
   background: var(--popover-bg);
   border-left: var(--glass-border);
   backdrop-filter: blur(28px) saturate(160%);
@@ -667,7 +677,8 @@ body[data-bg="none"] .entry-card:hover {
   box-shadow: var(--shadow-md);
 }
 .drawer--wide {
-  width: 480px;
+  /* 480px 的宽抽屉在窄窗里会溢出窗口，设置右侧内容直接被切掉、也看不到滚动条 */
+  width: min(480px, 100%);
 }
 .drawer__head {
   display: flex;
@@ -675,11 +686,15 @@ body[data-bg="none"] .entry-card:hover {
   justify-content: space-between;
   padding: 16px 18px;
   border-bottom: 1px solid var(--line-soft);
+  flex: none;
 }
 .drawer__body {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
+  overflow-x: hidden;
   padding: 16px 18px;
+  container-type: inline-size;
 }
 
 /* ===== 设置面板 ===== */
@@ -738,6 +753,64 @@ body[data-bg="none"] .entry-card:hover {
   flex: 1;
   min-width: 0;
   overflow-y: auto;
+}
+/* 窄抽屉：左侧 138px 目录会把正文压到两百来像素，每一行都折成三四个字。
+   这里把目录改成顶部横排胶囊并吸顶，正文恢复整行宽度，滚动统一交给抽屉 body。 */
+@container (max-width: 400px) {
+  .settings-panel--split {
+    flex-direction: column;
+    gap: 8px;
+    min-height: 0;
+  }
+  .settings-nav {
+    position: sticky;
+    top: -16px;
+    z-index: 2;
+    width: auto;
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 6px 18px 8px;
+    margin: -16px -18px 0;
+    background: var(--popover-bg);
+    border-bottom: 1px solid var(--line-soft);
+    scrollbar-width: none;
+  }
+  .settings-nav::-webkit-scrollbar {
+    display: none;
+  }
+  .settings-nav__group {
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    flex: none;
+  }
+  .settings-nav__title {
+    display: none;
+  }
+  .settings-nav__item {
+    flex: none;
+    border: 1px solid var(--line-soft);
+    background: var(--bg-element);
+    border-radius: var(--radius-pill);
+    padding: 6px 11px;
+  }
+  .settings-nav__item span {
+    white-space: nowrap;
+  }
+  .settings-nav__item svg {
+    display: none;
+  }
+  .settings-nav__item.active {
+    background: var(--accent-soft);
+    color: var(--accent);
+    border-color: transparent;
+  }
+  .settings-content {
+    overflow: visible;
+  }
 }
 .settings-group--hidden {
   display: none;

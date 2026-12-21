@@ -352,8 +352,12 @@ body {
   border-color: transparent;
 }
 
+/* 只抬层级，不强行改定位。
+   这里原来写的是 position: relative，特异性压过 .drawer / .detail-sheet /
+   .context-menu / .toast 自己的 position: absolute，把它们全拽回文档流：
+   设置抽屉会落到列表下方、只露出半截，右侧关闭键和下半部分也一起被裁掉，
+   看起来就是「设置拉不出来、整块挤在一起」。 */
 .app-shell > *:not(.shell-scrim) {
-  position: relative;
   z-index: 2;
 }
 
