@@ -243,8 +243,9 @@ body[data-skin="mica"] {
   --line-strong: rgba(255, 255, 255, 0.18);
   --glass-border: 1px solid rgba(255, 255, 255, 0.14);
   --popover-bg: rgba(28, 32, 45, 0.92);
-  /* 云母：更厚的雾面 + 更强的顶部高光，像 Windows 11 的 Mica 底 */
-  --panel-blur: 24px;
+  /* 云母：更厚的雾面 + 更强的顶部高光，像 Windows 11 的 Mica 底。
+     半径从 24px 收到 14px：模糊层成本随半径平方增长，14px 与 24px 在 0.9 倍缩放下肉眼几乎分不出。 */
+  --panel-blur: 14px;
   --panel-saturate: 150%;
   --panel-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.11);
 }
@@ -270,8 +271,8 @@ body[data-skin="acrylic"] {
   --line-strong: rgba(30, 44, 80, 0.22);
   --glass-border: 1px solid rgba(255, 255, 255, 0.62);
   --popover-bg: rgba(255, 255, 255, 0.94);
-  /* 亚克力：模糊更重、饱和度更高，边框用白色高光把面板「托」起来 */
-  --panel-blur: 26px;
+  /* 亚克力：模糊更重、饱和度更高，边框用白色高光把面板「托」起来（半径 26px→16px 省 GPU） */
+  --panel-blur: 16px;
   --panel-saturate: 170%;
   --panel-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.7);
 }
@@ -341,8 +342,10 @@ body {
   display: flex;
   flex-direction: column;
   background: rgba(var(--bg-window-rgb), var(--bg-alpha, 0.72));
-  backdrop-filter: blur(28px) saturate(150%);
-  -webkit-backdrop-filter: blur(28px) saturate(150%);
+  /* 整窗 28px 大半径模糊是 GPU 侧最贵的一层：底层已经有系统 Mica/亚克力在兜，
+     再叠一层大半径只是重复涂抹。降到 12px 观感几乎无差，GPU 常驻纹理明显变小。 */
+  backdrop-filter: blur(12px) saturate(140%);
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
   border: var(--glass-border);
   border-radius: var(--radius-window);
   overflow: hidden;

@@ -16,6 +16,7 @@ mod import_history;
 mod models;
 mod lan;
 mod light;
+mod memtrim;
 mod notify;
 mod paste;
 mod process;
@@ -55,6 +56,20 @@ pub fn run() {
             }
             prev(info);
         }));
+    }
+
+    // 异步运行时按需缩容：Tauri 默认按 CPU 核数起 worker（16 核机器就是 16 个线程 + 各自的
+    // 栈与本地队列），而本项目的异步工作只有「局域网 HTTP/WS + 更新下载」这点量。
+    // 固定 4 个 worker（blocking 池保留默认上限）足够，线程数直接少一截。
+    {
+        let rt = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(4)
+            .max_blocking_threads(32)
+            .enable_all()
+            .build();
+        if let Ok(rt) = rt {
+            tauri::async_runtime::set(rt);
+        }
     }
 
     // 提权临时实例：识别建/删任务参数后执行动作并退出，不进入主界面。
@@ -155,6 +170,8 @@ pub fn run() {
 
             tray::setup(app.handle());
             hotkey::register_all(app.handle());
+            // 空闲内存回收：主窗口隐藏一段时间后把工作集还给系统（含自家 WebView2 子进程）
+            memtrim::spawn_idle_trim(app.handle().clone());
 
             // 启动时按设置同步开机自启项，保证重启后状态一致
             let _ = autostart::set_autostart(autostart_enabled);

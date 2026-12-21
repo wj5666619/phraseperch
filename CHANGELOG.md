@@ -2,6 +2,24 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)，变更格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/)。
 
+## [0.1.74] - 2026-12-21
+
+### 优化 · 安装体积
+
+- **TLS 栈换成系统 Schannel**：`reqwest` 与更新插件原本各带一套 rustls，`ring` 与 `aws-lc-rs` 两个加密后端同时被编译进去。现在统一走 `native-tls` → Windows 自带的 Schannel，`rustls` / `ring` / `aws-lc-rs` / `rustls-webpki` / `hyper-rustls` 整串退出依赖图（`cargo tree` 已无匹配）。顺带的好处：走系统证书库，国内网络与企业代理下的 HTTPS 握手更稳。
+- Release 配置本来就是极限档（`lto = "fat"`、`codegen-units = 1`、`opt-level = "z"`、`strip`、`panic = "abort"`），本轮不再动。
+
+### 优化 · 运行内存
+
+- **逐条卡片的 backdrop-filter 关掉**：卡片底下压着的已经是模糊过的列表底板，再叠一层看不出差别，却让「一屏十几张卡 = 十几个 GPU 模糊层」。实测 GPU 进程私有内存一度到 228 MB。
+- **模糊半径整体收小**：整窗底板 28px → 12px，抽屉 28px → 14px，云母皮肤 24px → 14px，亚克力 26px → 16px。底层有系统 Mica/亚克力兜着，0.9 倍缩放下几乎看不出差别。
+- **空闲回收工作集**：主窗口连续隐藏超过 2 分钟（收进托盘 / 贴边收起 / 最小化）时，清一次本进程与自家 `msedgewebview2` 子进程的 Working Set，只碰自己的子进程，不碰其它应用；重新可见即停止计时。
+- **异步运行时缩容**：Tauri 默认按 CPU 核数起 tokio worker（16 核就是 16 个线程），本项目只有局域网收发与更新下载这点异步量，固定 4 个 worker。
+
+### 验证
+
+- `cargo tree -i rustls|ring|aws-lc-rs` 均无匹配，`schannel 0.1.31` 就位；`npx tsc --noEmit`、`npm run build` 通过。
+
 ## [0.1.73] - 2026-12-21
 
 ### 修复 · 局域网收到的图片被重复记成一条「图片」

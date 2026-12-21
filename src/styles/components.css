@@ -317,8 +317,9 @@
   border: var(--glass-border);
   border-radius: var(--radius-card);
   padding: 12px 14px;
-  backdrop-filter: blur(var(--panel-blur, 16px)) saturate(var(--panel-saturate, 140%));
-  -webkit-backdrop-filter: blur(var(--panel-blur, 16px)) saturate(var(--panel-saturate, 140%));
+  /* 卡片自身不再做 backdrop-filter：它底下压着的是已经模糊过的列表底板，
+     再逐卡模糊一层既看不出差别，又会让「一屏十几张卡 = 十几个 GPU 模糊层」，
+     实测 GPU 进程私有内存能到 200 MB 以上。质感靠半透明底色 + 边框高光维持。 */
   cursor: pointer;
   display: flex;
   flex-direction: column;
@@ -687,8 +688,8 @@ body[data-bg="none"] .entry-card:hover {
   max-width: 100%;
   background: var(--popover-bg);
   border-left: var(--glass-border);
-  backdrop-filter: blur(28px) saturate(160%);
-  -webkit-backdrop-filter: blur(28px) saturate(160%);
+  backdrop-filter: blur(14px) saturate(150%);
+  -webkit-backdrop-filter: blur(14px) saturate(150%);
   display: flex;
   flex-direction: column;
   z-index: 20;
