@@ -531,8 +531,10 @@ export default function SettingsPanel({
         "--bg-image",
         `url("${convertFileSrc(s.custom_background)}")`
       );
+      document.body.dataset.bg = "image";
     } else {
       document.body.style.removeProperty("--bg-image");
+      document.body.dataset.bg = "none";
     }
   };
 

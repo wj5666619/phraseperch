@@ -212,7 +212,9 @@
   var timer = null;
   var clipTimer = null;
   var retryLeft = 0;
-  var CHUNK = 1.5 * 1024 * 1024;
+  // 4 MB 一片 + 3 路并发：几百 MB 的文件从上千个请求降到几十个，局域网下吞吐明显更高。
+  var CHUNK = 4 * 1024 * 1024;
+  var PARALLEL = 3;
 
   function senderName() {
     var v = ($("#sender").value || "").trim();
@@ -498,9 +500,27 @@
       for (var i = 0; i < files.length; i++) {
         var f = files[i];
         var total = Math.max(1, Math.ceil(f.size / CHUNK));
-        for (var k = 0; k < total; k++) {
-          await postChunk(f, k, total, function (sent) { report(sent); });
-        }
+        var sent = new Array(total);
+        for (var s = 0; s < total; s++) sent[s] = 0;
+        var next = 0;
+        var bump = function (index, loaded) {
+          sent[index] = loaded;
+          var sum = 0;
+          for (var j = 0; j < total; j++) sum += sent[j];
+          report(sum);
+        };
+        var worker = async function () {
+          while (true) {
+            var k = next++;
+            if (k >= total) return;
+            await postChunk(f, k, total, function (loaded) { bump(k, loaded); });
+            bump(k, Math.min(CHUNK, f.size - k * CHUNK));
+          }
+        };
+        var workers = [];
+        var lanes = Math.min(PARALLEL, total);
+        for (var w = 0; w < lanes; w++) workers.push(worker());
+        await Promise.all(workers);
         doneBytes += f.size;
         report(0);
       }

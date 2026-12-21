@@ -307,8 +307,10 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
         "--bg-image",
         `url("${convertFileSrc(s.custom_background)}")`
       );
+      document.body.dataset.bg = "image";
     } else {
       document.body.style.removeProperty("--bg-image");
+      document.body.dataset.bg = "none";
     }
   };
 
@@ -1191,7 +1193,8 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
             <Virtuoso
               ref={listRef}
               data={groupedRows}
-              overscan={15}
+              overscan={6}
+              increaseViewportBy={{ top: 240, bottom: 480 }}
               computeItemKey={(_, row) =>
                 row.kind === "section" ? `sec-${row.key}` : `entry-${row.entry.id}`
               }

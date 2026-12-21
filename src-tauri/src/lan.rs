@@ -11,9 +11,10 @@ use crate::db;
 use crate::models::{self, ClipboardEntry};
 use crate::state::AppState;
 use axum::{
+    body::Body,
     extract::{DefaultBodyLimit, Multipart, Path, Query, State as AxumState, WebSocketUpgrade},
-    http::{HeaderMap, StatusCode},
-    response::{Html, IntoResponse},
+    http::{header, HeaderMap, HeaderValue, StatusCode},
+    response::{Html, IntoResponse, Response},
     routing::{get, post},
     Json, Router,
 };
@@ -30,6 +31,7 @@ use tauri_plugin_opener::OpenerExt;
 use tokio::net::TcpListener;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
+use tokio_util::io::ReaderStream;
 
 const MAX_HISTORY: usize = 500;
 const PREVIEW_LEN: usize = 200;
@@ -574,21 +576,32 @@ async fn upload_chunk_handler(
     let cdir = chunk_dir(&ctx.state, &file_name);
     std::fs::create_dir_all(&cdir).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
 
-    // 写分片（重试时覆盖同序号 part）
+    // 写分片（重试时覆盖同序号 part）。异步写，避免大分片阻塞 runtime。
     let part_path = cdir.join(format!("{chunk_index}.part"));
-    std::fs::write(&part_path, &bytes.unwrap()).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    tokio::fs::write(&part_path, &bytes.unwrap())
+        .await
+        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
 
     let merged: Option<(String, bool)> = if chunks_complete(&cdir, chunk_total) {
         let dir = save_dir(&ctx.state);
-        std::fs::create_dir_all(&dir).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
-        let dest = dir.join(format!("{}-{}", now(), file_name));
-        let mut out = std::fs::File::create(&dest).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
-        for i in 0..chunk_total {
-            let part = cdir.join(format!("{i}.part"));
-            let data = std::fs::read(&part).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
-            std::io::Write::write_all(&mut out, &data).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
-            let _ = std::fs::remove_file(&part);
-        }
+        let dest = dir.join(format!("{}-{}", now(), file_name.clone()));
+        let merge_dir = cdir.clone();
+        let merge_dest = dest.clone();
+        tokio::task::spawn_blocking(move || -> std::io::Result<()> {
+            std::fs::create_dir_all(&dir)?;
+            let mut out = std::fs::File::create(&merge_dest)?;
+            for i in 0..chunk_total {
+                let part = merge_dir.join(format!("{i}.part"));
+                let mut input = std::fs::File::open(&part)?;
+                std::io::copy(&mut input, &mut out)?;
+                let _ = std::fs::remove_file(&part);
+            }
+            out.flush()?;
+            Ok(())
+        })
+        .await
+        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
         let _ = std::fs::remove_dir(&cdir);
         chunks().lock_ok().remove(&file_name);
 
@@ -712,9 +725,23 @@ fn sanitize_name(name: &str) -> String {
 }
 
 /// 内容指纹（SHA-256 前 16 hex），回补副本按指纹分目录去重。
-fn file_fingerprint(bytes: &[u8]) -> String {
+/// 逐块喂给 hasher，再取前 16 字节十六进制：大文件不用整份进内存。
+fn file_fingerprint_streaming(path: &std::path::Path) -> std::io::Result<String> {
+    use std::io::Read;
     let mut hasher = Sha256::new();
-    hasher.update(bytes);
+    let mut file = std::fs::File::open(path)?;
+    let mut buf = vec![0u8; 1 << 20];
+    loop {
+        let n = file.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+    }
+    Ok(fingerprint_of(hasher))
+}
+
+fn fingerprint_of(hasher: Sha256) -> String {
     let digest = hasher.finalize();
     let mut out = String::with_capacity(32);
     for b in digest.iter().take(16) {
@@ -725,13 +752,33 @@ fn file_fingerprint(bytes: &[u8]) -> String {
 
 // ---- HTTP handlers ----
 
+/// 把磁盘文件包成流式响应：大文件不再整份读进内存，也不会卡住 async 运行时。
+async fn stream_file_response(path: &str) -> Result<Response, (StatusCode, String)> {
+    let file = tokio::fs::File::open(path)
+        .await
+        .map_err(|e| (StatusCode::NOT_FOUND, format!("文件不可读：{e}")))?;
+    let len = file
+        .metadata()
+        .await
+        .map(|m| m.len())
+        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    let body = Body::from_stream(ReaderStream::new(tokio::io::BufReader::new(file)));
+    let mut resp = body.into_response();
+    let headers = resp.headers_mut();
+    headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/octet-stream"));
+    if let Ok(v) = HeaderValue::from_str(&len.to_string()) {
+        headers.insert(header::CONTENT_LENGTH, v);
+    }
+    Ok(resp)
+}
+
 /// 回取本机条目对应的磁盘文件，供其他设备经下载 URL 拉取。
 async fn download_handler(
     AxumState(ctx): AxumState<LanCtx>,
     headers: HeaderMap,
     Query(query): Query<HashMap<String, String>>,
     Path(id): Path<i64>,
-) -> Result<(StatusCode, Vec<u8>), (StatusCode, String)> {
+) -> Result<Response, (StatusCode, String)> {
     check_auth(&ctx.state, &headers, &query)?;
     let entry = {
         let conn = ctx.state.db.lock_ok();
@@ -744,9 +791,7 @@ async fn download_handler(
         .lines()
         .find(|p| !p.trim().is_empty())
         .unwrap_or("");
-    let bytes = std::fs::read(first.trim())
-        .map_err(|e| (StatusCode::NOT_FOUND, format!("文件不可读：{e}")))?;
-    Ok((StatusCode::OK, bytes))
+    stream_file_response(first.trim()).await
 }
 
 /// 按文件名在本机条目里寻址并回传文件字节，供对端拉取缺失的 file/video 本体。
@@ -754,7 +799,7 @@ async fn pull_handler(
     AxumState(ctx): AxumState<LanCtx>,
     headers: HeaderMap,
     Query(query): Query<HashMap<String, String>>,
-) -> Result<(StatusCode, Vec<u8>), (StatusCode, String)> {
+) -> Result<Response, (StatusCode, String)> {
     // 与其它入站接口一致：请求头优先，其次 token 查询参数（对端用 URL 携带令牌时也能拉取）。
     check_auth(&ctx.state, &headers, &query)?;
     touch_active();
@@ -803,9 +848,7 @@ async fn pull_handler(
         .lines()
         .find(|p| !p.trim().is_empty() && PathBuf::from(p.trim()).exists())
         .unwrap_or("");
-    let bytes = std::fs::read(first.trim())
-        .map_err(|e| (StatusCode::NOT_FOUND, format!("文件不可读：{e}")))?;
-    Ok((StatusCode::OK, bytes))
+    stream_file_response(first.trim()).await
 }
 
 /// 根路径：给手机浏览器看的互传页面。页面本身不含任何内容数据，
@@ -1485,23 +1528,33 @@ pub async fn lan_send_file(
     if first.is_empty() {
         return Err("条目没有可用文件路径".to_string());
     }
-    let bytes = std::fs::read(&first).map_err(|e| format!("读取文件失败：{e}"))?;
     let file_name = std::path::Path::new(&first)
         .file_name()
         .and_then(|n| n.to_str())
         .unwrap_or("file")
         .to_string();
 
+    // 流式上传：不再把整个文件读进内存，几 GB 的文件也只占一个读缓冲。
+    let file = tokio::fs::File::open(&first)
+        .await
+        .map_err(|e| format!("读取文件失败：{e}"))?;
+    let len = file
+        .metadata()
+        .await
+        .map(|m| m.len())
+        .map_err(|e| format!("读取文件失败：{e}"))?;
+
     let (sender_id, sender_name) = local_device(&state);
+    let stream = ReaderStream::new(tokio::io::BufReader::new(file));
+    let part = reqwest::multipart::Part::stream_with_length(reqwest::Body::wrap_stream(stream), len)
+        .file_name(file_name);
     let form = reqwest::multipart::Form::new()
         .text("sender_id", sender_id.clone())
         .text("sender_name", sender_name.clone())
-        .part(
-            "file",
-            reqwest::multipart::Part::bytes(bytes).file_name(file_name),
-        );
+        .part("file", part);
+    // 大文件按 30 分钟算，超时只看整体传输，不看单个读写停顿。
     let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(60))
+        .timeout(std::time::Duration::from_secs(30 * 60))
         .build()
         .map_err(|e| e.to_string())?;
     let resp = client
@@ -1562,10 +1615,10 @@ pub async fn lan_pull_file(
         .to_string();
 
     let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(60))
+        .timeout(Duration::from_secs(30 * 60))
         .build()
         .map_err(|e| e.to_string())?;
-    let resp = client
+    let mut resp = client
         .get(format!("{target}/pull"))
         .header("X-File-Name", &name)
         .header("X-Lan-Token", &settings.lan_target_token)
@@ -1575,15 +1628,29 @@ pub async fn lan_pull_file(
     if !resp.status().is_success() {
         return Err(format!("对端返回 {}", resp.status()));
     }
-    let bytes = resp.bytes().await.map_err(|e| e.to_string())?;
 
-    let hash = file_fingerprint(&bytes);
+    // 边收边落盘，再接流式哈希：几 GB 的条目也只占一个块缓冲。
+    use tokio::io::AsyncWriteExt;
     let safe = sanitize_name(&name);
+    let incoming = state.data_dir.join("files").join(".incoming");
+    std::fs::create_dir_all(&incoming).map_err(|e| e.to_string())?;
+    let tmp = incoming.join(format!("{}-{safe}.part", now()));
+    {
+        let mut out = tokio::fs::File::create(&tmp).await.map_err(|e| e.to_string())?;
+        while let Some(chunk) = resp.chunk().await.map_err(|e| e.to_string())? {
+            out.write_all(&chunk).await.map_err(|e| e.to_string())?;
+        }
+        out.flush().await.map_err(|e| e.to_string())?;
+    }
+    let tmp_for_hash = tmp.clone();
+    let hash = tokio::task::spawn_blocking(move || file_fingerprint_streaming(&tmp_for_hash))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())?;
+
     let dest = state.data_dir.join("files").join(&hash).join(&safe);
     let parent = dest.parent().map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
     std::fs::create_dir_all(&parent).map_err(|e| e.to_string())?;
-    let tmp = parent.join(format!("{safe}.tmp"));
-    std::fs::write(&tmp, &bytes).map_err(|e| e.to_string())?;
     std::fs::rename(&tmp, &dest).map_err(|e| e.to_string())?;
 
     let new_content = entry

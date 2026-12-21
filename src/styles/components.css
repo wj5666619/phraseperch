@@ -314,6 +314,22 @@
   background: var(--card-selected);
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
+
+/* 没有自定义壁纸时，卡片底下就是一层平色，逐卡 backdrop-filter 纯属浪费 GPU：
+   一屏十几张卡就是十几个模糊层，滚动/动画都会掉帧。这里直接关掉，靠半透明底色 + 边框高光保持质感。 */
+body[data-bg="none"] .entry-card,
+body[data-bg="none"] .queue-bar,
+body[data-bg="none"] .announcement-ticker,
+body[data-bg="none"] .detail-placeholder {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+body[data-bg="none"] .entry-card {
+  background: color-mix(in srgb, var(--bg-panel) 60%, rgba(var(--bg-window-rgb), 0.96));
+}
+body[data-bg="none"] .entry-card:hover {
+  background: color-mix(in srgb, var(--bg-element) 70%, rgba(var(--bg-window-rgb), 0.92));
+}
 .entry-card.checked {
   border-color: rgba(var(--accent-rgb), 0.55);
   background: var(--accent-soft);
