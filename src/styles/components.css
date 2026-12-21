@@ -712,123 +712,73 @@ body[data-bg="none"] .entry-card:hover {
   overflow-y: auto;
   overflow-x: hidden;
   padding: 16px 18px;
-  container-type: inline-size;
 }
 
 /* ===== 设置面板 ===== */
+/* 抽屉最宽也就 480px，左侧固定 138px 目录会把正文压到 300 出头，标题和说明全在折行。
+   所以目录一律放顶部做吸顶横排胶囊，正文独占整行；滚动统一交给抽屉 body。 */
 .settings-panel--split {
   display: flex;
-  gap: 14px;
-  min-height: 100%;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
 }
 .settings-nav {
+  position: sticky;
+  top: -16px;
+  z-index: 2;
   flex: none;
-  width: 138px;
-  overflow-y: auto;
   display: flex;
-  flex-direction: column;
-  gap: 14px;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 18px 8px;
+  margin: -16px -18px 0;
+  background: var(--popover-bg);
+  border-bottom: 1px solid var(--line-soft);
+}
+.settings-nav::-webkit-scrollbar {
+  display: none;
 }
 .settings-nav__group {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
 }
 .settings-nav__title {
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  padding: 0 8px 6px;
+  display: none;
 }
 .settings-nav__item {
-  display: flex;
+  flex: none;
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
   gap: 6px;
-  padding: 8px 10px;
-  border-radius: var(--radius-control);
+  padding: 6px 11px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--line-soft);
+  background: var(--bg-element);
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: 12.5px;
   text-align: left;
 }
 .settings-nav__item span {
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 .settings-nav__item.active {
-  background: var(--bg-button);
-  color: var(--text-primary);
-  box-shadow: var(--shadow-xs);
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: transparent;
+  box-shadow: none;
 }
 .settings-nav__item svg {
-  flex: none;
-  opacity: 0.5;
+  display: none;
 }
 .settings-content {
   flex: 1;
   min-width: 0;
-  overflow-y: auto;
-}
-/* 窄抽屉：左侧 138px 目录会把正文压到两百来像素，每一行都折成三四个字。
-   这里把目录改成顶部横排胶囊并吸顶，正文恢复整行宽度，滚动统一交给抽屉 body。 */
-@container (max-width: 400px) {
-  .settings-panel--split {
-    flex-direction: column;
-    gap: 8px;
-    min-height: 0;
-  }
-  .settings-nav {
-    position: sticky;
-    top: -16px;
-    z-index: 2;
-    width: auto;
-    flex-direction: row;
-    align-items: center;
-    gap: 6px;
-    overflow-x: auto;
-    overflow-y: hidden;
-    padding: 6px 18px 8px;
-    margin: -16px -18px 0;
-    background: var(--popover-bg);
-    border-bottom: 1px solid var(--line-soft);
-    scrollbar-width: none;
-  }
-  .settings-nav::-webkit-scrollbar {
-    display: none;
-  }
-  .settings-nav__group {
-    flex-direction: row;
-    align-items: center;
-    gap: 6px;
-    flex: none;
-  }
-  .settings-nav__title {
-    display: none;
-  }
-  .settings-nav__item {
-    flex: none;
-    border: 1px solid var(--line-soft);
-    background: var(--bg-element);
-    border-radius: var(--radius-pill);
-    padding: 6px 11px;
-  }
-  .settings-nav__item span {
-    white-space: nowrap;
-  }
-  .settings-nav__item svg {
-    display: none;
-  }
-  .settings-nav__item.active {
-    background: var(--accent-soft);
-    color: var(--accent);
-    border-color: transparent;
-  }
-  .settings-content {
-    overflow: visible;
-  }
 }
 .settings-group--hidden {
   display: none;
