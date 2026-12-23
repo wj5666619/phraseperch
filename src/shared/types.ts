@@ -140,6 +140,10 @@ export interface Settings {
   lan_auto_copy: boolean;
   lan_auto_open: boolean;
   lan_pair_until: number;
+  /** 敏感条目自动过期：命中脱敏规则的内容到期自动删除 */
+  ttl_enabled: boolean;
+  /** 自动过期时长（小时，1–720） */
+  ttl_hours: number;
 }
 
 export interface UpdateStatus {
@@ -272,3 +276,38 @@ export type ContentTypeFilter =
   | "video"
   | "rich_text"
   | "";
+
+/** 统计里的一条「名称 → 计数」（类型分布 / 来源排行 / 每日新增共用）。 */
+export interface CountItem {
+  name: string;
+  count: number;
+}
+
+/** 最常粘贴的条目摘要。 */
+export interface TopEntry {
+  id: number;
+  preview: string;
+  content_type: string;
+  source_app: string;
+  use_count: number;
+  last_used_at: number;
+}
+
+/** 洞察面板的聚合数据，一次 IPC 取齐。 */
+export interface StatsOverview {
+  total: number;
+  pinned: number;
+  favorite: number;
+  added_7d: number;
+  added_30d: number;
+  used_total: number;
+  used_7d: number;
+  oldest_ts: number | null;
+  types: CountItem[];
+  top_apps: CountItem[];
+  top_entries: TopEntry[];
+  /** `name` 是该本地日 0 点的毫秒时间戳字符串 */
+  daily: CountItem[];
+  /** 数据目录占用字节数 */
+  storage_bytes: number;
+}

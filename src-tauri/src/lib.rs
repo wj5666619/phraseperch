@@ -123,6 +123,8 @@ pub fn run() {
             // 启动时清理超期的非置顶条目
             let now = models::now_millis();
             let _ = db::prune_expired(&conn, settings.cleanup_days, now);
+            // 顺手清掉已到期的敏感条目（关机期间到期的那些）
+            let _ = db::purge_ttl(&conn, now);
 
             let autostart_enabled = settings.autostart;
             let start_minimized = settings.start_minimized;
@@ -223,6 +225,8 @@ pub fn run() {
             commands::list_entries,
             commands::get_entry,
             commands::entry_ocr_text,
+            commands::entry_ttl,
+            commands::stats_overview,
             commands::delete_entry,
             commands::delete_entries,
             commands::clear_history,

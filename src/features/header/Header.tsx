@@ -13,6 +13,7 @@ import {
   X,
   StickyNote,
   Clipboard,
+  ChartNoAxesColumn,
 } from "lucide-react";
 import { useT } from "../../shared/i18n";
 import { api } from "../../shared/ipc";
@@ -39,6 +40,7 @@ interface Props {
   onOpenSticker: () => void;
   onOpenSettings: () => void;
   onOpenTags: () => void;
+  onOpenInsights: () => void;
   onAddEntry: () => void;
   onClearHistory: () => void;
   onHideWindow: () => void;
@@ -83,6 +85,7 @@ export default function Header({
   onOpenSticker,
   onOpenSettings,
   onOpenTags,
+  onOpenInsights,
   onAddEntry,
   onClearHistory,
   onHideWindow,
@@ -163,6 +166,9 @@ export default function Header({
             </button>
             <button className="icon-btn" title={t("drawer.sticker")} onClick={onOpenSticker}>
               <StickyNote size={18} />
+            </button>
+            <button className="icon-btn" title={t("drawer.insights")} onClick={onOpenInsights}>
+              <ChartNoAxesColumn size={18} />
             </button>
             <button className="icon-btn" title={t("action.clearHistory")} onClick={onClearHistory}>
               <Trash2 size={18} />

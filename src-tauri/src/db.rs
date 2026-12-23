@@ -69,6 +69,11 @@ pub fn init_db(conn: &Connection) -> Result<()> {
             use_count INTEGER NOT NULL DEFAULT 0
         );
         CREATE INDEX IF NOT EXISTS idx_entries_sort ON entries(sort_at DESC);
+        CREATE TABLE IF NOT EXISTS entry_ttl (
+            entry_id INTEGER PRIMARY KEY,
+            expires_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_entry_ttl_expires ON entry_ttl(expires_at);
         "#,
     )?;
     migrate(conn)
@@ -329,6 +334,7 @@ pub fn get_entry(conn: &Connection, id: i64) -> Result<Option<ClipboardEntry>> {
 
 pub fn delete_entry(conn: &Connection, id: i64) -> Result<()> {
     conn.execute("DELETE FROM entries WHERE id = ?1", params![id])?;
+    let _ = clear_ttl(conn, id);
     Ok(())
 }
 
@@ -603,6 +609,191 @@ pub fn prune_expired(conn: &Connection, days: i64, now: i64) -> Result<()> {
     Ok(())
 }
 
+/// 给条目登记自动过期时间（毫秒时间戳）。同一条目重复登记时覆盖原值。
+pub fn set_ttl(conn: &Connection, id: i64, expires_at: i64) -> Result<()> {
+    conn.execute(
+        "INSERT INTO entry_ttl(entry_id, expires_at) VALUES (?1, ?2)
+         ON CONFLICT(entry_id) DO UPDATE SET expires_at = ?2",
+        params![id, expires_at],
+    )?;
+    Ok(())
+}
+
+/// 读取条目的自动过期时间；未登记返回 None。
+pub fn ttl_of(conn: &Connection, id: i64) -> Result<Option<i64>> {
+    let mut stmt = conn.prepare("SELECT expires_at FROM entry_ttl WHERE entry_id = ?1")?;
+    let mut rows = stmt.query_map(params![id], |r| r.get::<_, i64>(0))?;
+    match rows.next() {
+        Some(r) => Ok(Some(r?)),
+        None => Ok(None),
+    }
+}
+
+/// 清掉条目登记（手动删除条目时调用，避免 TTL 表留孤儿）。
+pub fn clear_ttl(conn: &Connection, id: i64) -> Result<()> {
+    conn.execute("DELETE FROM entry_ttl WHERE entry_id = ?1", params![id])?;
+    Ok(())
+}
+
+/// 删除到期的敏感条目并清掉 TTL 孤儿，返回删除条数。
+/// 登记了 TTL 的只可能是文本类条目（脱敏只作用于文本），因此不涉及磁盘文件回收。
+pub fn purge_ttl(conn: &Connection, now: i64) -> Result<usize> {
+    let removed = conn.execute(
+        "DELETE FROM entries WHERE id IN (SELECT entry_id FROM entry_ttl WHERE expires_at <= ?1)",
+        params![now],
+    )?;
+    conn.execute(
+        "DELETE FROM entry_ttl WHERE entry_id NOT IN (SELECT id FROM entries)",
+        [],
+    )?;
+    Ok(removed)
+}
+
+/// 一条「名称 → 计数」的统计项（类型分布、来源应用排行、每日新增共用）。
+#[derive(serde::Serialize)]
+pub struct CountItem {
+    pub name: String,
+    pub count: i64,
+}
+
+/// 最常粘贴的条目摘要。
+#[derive(serde::Serialize)]
+pub struct TopEntry {
+    pub id: i64,
+    pub preview: String,
+    pub content_type: String,
+    pub source_app: String,
+    pub use_count: i64,
+    pub last_used_at: i64,
+}
+
+/// 洞察面板所需的全部聚合结果，一次取齐，避免前端连打十几个 IPC。
+#[derive(serde::Serialize)]
+pub struct StatsOverview {
+    pub total: i64,
+    pub pinned: i64,
+    pub favorite: i64,
+    pub added_7d: i64,
+    pub added_30d: i64,
+    pub used_total: i64,
+    pub used_7d: i64,
+    pub oldest_ts: Option<i64>,
+    pub types: Vec<CountItem>,
+    pub top_apps: Vec<CountItem>,
+    pub top_entries: Vec<TopEntry>,
+    /// 近 14 天每日新增；`name` 是「本地日 0 点」对应的 UTC 毫秒时间戳字符串
+    pub daily: Vec<CountItem>,
+    /// 数据目录占用字节数（由 commands 侧补齐，SQL 查不到）
+    pub storage_bytes: u64,
+}
+
+/// 汇总统计。`tz_offset_min` 传前端 `Date.getTimezoneOffset()`（UTC 减本地，分钟），
+/// 用它把 `created_at` 折成本地日再分桶，否则 UTC+8 的凌晨会被算到前一天。
+pub fn stats_overview(conn: &Connection, now: i64, tz_offset_min: i64) -> Result<StatsOverview> {
+    let day: i64 = 24 * 60 * 60 * 1000;
+    let cutoff_7d = now - 7 * day;
+    let cutoff_30d = now - 30 * day;
+    let local_shift = -tz_offset_min * 60 * 1000;
+
+    let total: i64 = conn.query_row("SELECT COUNT(*) FROM entries", [], |r| r.get(0))?;
+    let pinned: i64 =
+        conn.query_row("SELECT COUNT(*) FROM entries WHERE is_pinned = 1", [], |r| r.get(0))?;
+    let favorite: i64 =
+        conn.query_row("SELECT COUNT(*) FROM entries WHERE is_favorite = 1", [], |r| r.get(0))?;
+    let added_7d: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM entries WHERE created_at >= ?1",
+        params![cutoff_7d],
+        |r| r.get(0),
+    )?;
+    let added_30d: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM entries WHERE created_at >= ?1",
+        params![cutoff_30d],
+        |r| r.get(0),
+    )?;
+    let used_total: i64 =
+        conn.query_row("SELECT COALESCE(SUM(use_count), 0) FROM entries", [], |r| r.get(0))?;
+    let used_7d: i64 = conn.query_row(
+        "SELECT COALESCE(SUM(use_count), 0) FROM entries WHERE last_used_at >= ?1",
+        params![cutoff_7d],
+        |r| r.get(0),
+    )?;
+    let oldest_ts: Option<i64> =
+        conn.query_row("SELECT MIN(created_at) FROM entries", [], |r| r.get(0))?;
+
+    let types = {
+        let mut stmt = conn.prepare(
+            "SELECT content_type, COUNT(*) FROM entries GROUP BY content_type ORDER BY 2 DESC",
+        )?;
+        let rows = stmt.query_map([], |r| {
+            Ok(CountItem { name: r.get(0)?, count: r.get(1)? })
+        })?;
+        rows.collect::<Result<Vec<_>>>()?
+    };
+
+    let top_apps = {
+        let mut stmt = conn.prepare(
+            "SELECT source_app, COUNT(*) AS c FROM entries
+             WHERE created_at >= ?1 AND source_app <> ''
+             GROUP BY source_app ORDER BY c DESC LIMIT 8",
+        )?;
+        let rows = stmt.query_map(params![cutoff_30d], |r| {
+            Ok(CountItem { name: r.get(0)?, count: r.get(1)? })
+        })?;
+        rows.collect::<Result<Vec<_>>>()?
+    };
+
+    let top_entries = {
+        let mut stmt = conn.prepare(
+            "SELECT id, preview, content_type, source_app, use_count, last_used_at
+             FROM entries WHERE use_count > 0
+             ORDER BY use_count DESC, last_used_at DESC LIMIT 10",
+        )?;
+        let rows = stmt.query_map([], |r| {
+            Ok(TopEntry {
+                id: r.get(0)?,
+                preview: r.get(1)?,
+                content_type: r.get(2)?,
+                source_app: r.get(3)?,
+                use_count: r.get(4)?,
+                last_used_at: r.get(5)?,
+            })
+        })?;
+        rows.collect::<Result<Vec<_>>>()?
+    };
+
+    let daily = {
+        let mut stmt = conn.prepare(
+            "SELECT ((created_at + ?1) / ?2) AS d, COUNT(*) FROM entries
+             WHERE created_at >= ?3 GROUP BY d ORDER BY d",
+        )?;
+        let rows = stmt.query_map(params![local_shift, day, now - 13 * day], |r| {
+            let idx: i64 = r.get(0)?;
+            // 还原成「该本地日 0 点」的 UTC 毫秒，前端直接按本地时区格式化即可
+            Ok(CountItem {
+                name: (idx * day - local_shift).to_string(),
+                count: r.get(1)?,
+            })
+        })?;
+        rows.collect::<Result<Vec<_>>>()?
+    };
+
+    Ok(StatsOverview {
+        total,
+        pinned,
+        favorite,
+        added_7d,
+        added_30d,
+        used_total,
+        used_7d,
+        oldest_ts,
+        types,
+        top_apps,
+        top_entries,
+        daily,
+        storage_bytes: 0,
+    })
+}
+
 /// 批量迁移条目内容：`encrypt=true` 历史明文转密文，`false` 密文转回明文。
 /// 仅处理文本类条目；图片/文件/视频路径保持明文。密钥未载入时返回 0。
 /// 返回发生变更的条目数。
@@ -752,5 +943,72 @@ mod tests {
             )
             .unwrap();
         assert_eq!(n, 1);
+    }
+
+    #[test]
+    fn ttl_entry_is_purged_when_expired() {
+        let conn = mem();
+        let sensitive = insert_entry(&conn, &entry("text", "13800138000", "138****8000", 1)).unwrap();
+        let plain = insert_entry(&conn, &entry("text", "普通文本", "普通", 2)).unwrap();
+
+        set_ttl(&conn, sensitive, 10_000).unwrap();
+        assert_eq!(ttl_of(&conn, sensitive).unwrap(), Some(10_000));
+        assert_eq!(ttl_of(&conn, plain).unwrap(), None);
+
+        // 未到期：一条都不删
+        assert_eq!(purge_ttl(&conn, 9_999).unwrap(), 0);
+
+        // 到期：只删登记过 TTL 的那条，TTL 行同步清掉
+        assert_eq!(purge_ttl(&conn, 10_000).unwrap(), 1);
+        assert_eq!(ttl_of(&conn, sensitive).unwrap(), None);
+        assert_eq!(get_entry(&conn, sensitive).unwrap().is_none(), true);
+        assert!(get_entry(&conn, plain).unwrap().is_some());
+    }
+
+    #[test]
+    fn deleting_entry_clears_ttl_row() {
+        let conn = mem();
+        let id = insert_entry(&conn, &entry("text", "13800138000", "138****8000", 1)).unwrap();
+        set_ttl(&conn, id, 99_000).unwrap();
+        delete_entry(&conn, id).unwrap();
+        let rows: i64 = conn
+            .query_row("SELECT COUNT(*) FROM entry_ttl", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(rows, 0);
+    }
+
+    #[test]
+    fn stats_buckets_by_local_day() {
+        let conn = mem();
+        let day: i64 = 86_400_000;
+        // 东八区本地日 0 点：2026-01-01 00:00 (+08:00) = 2025-12-31T16:00Z
+        let base = 1_767_196_800_000i64;
+        let mut e = entry("text", "a", "a", base + 1000);
+        e.source_app = "chrome".to_string();
+        insert_entry(&conn, &e).unwrap();
+        let mut e2 = entry("text", "b", "b", base + 2000);
+        e2.source_app = "chrome".to_string();
+        insert_entry(&conn, &e2).unwrap();
+        insert_entry(&conn, &entry("image", r"D:\tmp\a.png", "图片", base + day + 500)).unwrap();
+
+        // 东八区（getTimezoneOffset = -480）：两天应该被分成两个桶
+        let s = stats_overview(&conn, base + 3 * day, -480).unwrap();
+        assert_eq!(s.total, 3);
+        assert_eq!(s.types.len(), 2);
+        assert_eq!(s.top_apps.len(), 1);
+        assert_eq!(s.top_apps[0].name, "chrome");
+        assert_eq!(s.top_apps[0].count, 2);
+        let d0 = s
+            .daily
+            .iter()
+            .find(|d| d.name == base.to_string())
+            .expect("第一天桶");
+        assert_eq!(d0.count, 2);
+        let d1 = s
+            .daily
+            .iter()
+            .find(|d| d.name == (base + day).to_string())
+            .expect("第二天桶");
+        assert_eq!(d1.count, 1);
     }
 }

@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { ClipboardEntry, Settings, UpdateStatus, ImportResult, BackupResult, StickerInfo, EncStatus, LanStatus, LanMessage, DeviceInfo, LanPeer, AutostartStatus, ClipboardHistoryStatus, ThemePack, TextFilePreview } from "./types";
+import type { ClipboardEntry, Settings, UpdateStatus, ImportResult, BackupResult, StickerInfo, EncStatus, LanStatus, LanMessage, DeviceInfo, LanPeer, AutostartStatus, ClipboardHistoryStatus, ThemePack, TextFilePreview, StatsOverview } from "./types";
 
 export interface ListParams {
   [key: string]: unknown;
@@ -24,6 +24,14 @@ export const api = {
   },
   entryOcrText(id: number): Promise<string> {
     return invoke("entry_ocr_text", { id });
+  },
+  /** 条目的自动过期时间（毫秒时间戳）；未登记返回 null。 */
+  entryTtl(id: number): Promise<number | null> {
+    return invoke("entry_ttl", { id });
+  },
+  /** 洞察面板聚合数据；`tzOffsetMin` 传 `new Date().getTimezoneOffset()`。 */
+  statsOverview(tzOffsetMin: number): Promise<StatsOverview> {
+    return invoke("stats_overview", { tzOffsetMin });
   },
   deleteEntry(id: number): Promise<void> {
     return invoke("delete_entry", { id });

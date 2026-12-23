@@ -2,13 +2,14 @@ import { lazy, Suspense } from "react";
 import { X } from "lucide-react";
 import TagManager from "../tags/TagManager";
 import StickerManager from "../sticker/StickerManager";
+import InsightsPanel from "../insights/InsightsPanel";
 import type { ClipboardEntry } from "../../shared/types";
 import { useT } from "../../shared/i18n";
 
 // 设置面板体积较大，按需懒加载独立 chunk，抽屉打开时才拉取。
 const SettingsPanel = lazy(() => import("../settings/SettingsPanel"));
 
-export type DrawerPanel = "settings" | "tags" | "sticker" | null;
+export type DrawerPanel = "settings" | "tags" | "sticker" | "insights" | null;
 
 interface Props {
   panel: DrawerPanel;
@@ -23,6 +24,7 @@ const TITLE_KEYS: Record<Exclude<DrawerPanel, null>, string> = {
   settings: "drawer.settings",
   tags: "drawer.tags",
   sticker: "drawer.sticker",
+  insights: "drawer.insights",
 };
 
 export default function Drawer({ panel, entries, activeTag, onSelectTag, onChanged, onClose }: Props) {
@@ -46,6 +48,7 @@ export default function Drawer({ panel, entries, activeTag, onSelectTag, onChang
           <TagManager entries={entries} activeTag={activeTag} onSelectTag={onSelectTag} onChanged={onChanged} />
         )}
         {panel === "sticker" && <StickerManager />}
+        {panel === "insights" && <InsightsPanel />}
       </div>
     </div>
   );

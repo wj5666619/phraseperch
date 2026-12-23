@@ -1808,6 +1808,36 @@ export default function SettingsPanel({
             }
           />
         </Row>
+        <Row
+          label={t("settings.ttl")}
+          desc={t("settings.ttl.desc")}
+          disabled={!settings.privacy_protection}
+        >
+          <button
+            className={`switch ${settings.ttl_enabled ? "on" : ""}`}
+            disabled={!settings.privacy_protection}
+            onClick={() => update("ttl_enabled", !settings.ttl_enabled)}
+          />
+        </Row>
+        <Row
+          label={t("settings.ttlHours")}
+          desc={t("settings.ttlHours.desc")}
+          disabled={!settings.privacy_protection || !settings.ttl_enabled}
+        >
+          <select
+            value={settings.ttl_hours}
+            disabled={!settings.privacy_protection || !settings.ttl_enabled}
+            onChange={(e) => update("ttl_hours", Number(e.target.value))}
+          >
+            <option value={1}>1 {t("settings.ttlUnit")}</option>
+            <option value={6}>6 {t("settings.ttlUnit")}</option>
+            <option value={12}>12 {t("settings.ttlUnit")}</option>
+            <option value={24}>24 {t("settings.ttlUnit")}</option>
+            <option value={72}>72 {t("settings.ttlUnit")}</option>
+            <option value={168}>168 {t("settings.ttlUnit")}</option>
+            <option value={720}>720 {t("settings.ttlUnit")}</option>
+          </select>
+        </Row>
         <Row label={t("settings.maskEmailDomain")} desc={t("settings.maskEmailDomain.desc")} disabled={!settings.privacy_protection}>
           <button
             className={`switch ${settings.mask_email_domain ? "on" : ""}`}

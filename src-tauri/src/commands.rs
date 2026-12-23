@@ -198,6 +198,50 @@ pub fn entry_ocr_text(state: AppStateState, id: i64) -> Result<String, String> {
     db::ocr_text_of(&conn, id).map_err(|e| e.to_string())
 }
 
+/// 读取条目的自动过期时间（毫秒时间戳）；未登记（非敏感条目/未开自动过期）返回 None。
+#[tauri::command]
+pub fn entry_ttl(state: AppStateState, id: i64) -> Result<Option<i64>, String> {
+    if id < 0 {
+        return Ok(None);
+    }
+    let conn = lock_db(&state);
+    db::ttl_of(&conn, id).map_err(|e| e.to_string())
+}
+
+/// 递归统计目录占用（数据库、图片缓存、文件回补副本都在数据目录下）。
+fn dir_usage(path: &std::path::Path) -> u64 {
+    let Ok(rd) = std::fs::read_dir(path) else {
+        return 0;
+    };
+    let mut total = 0u64;
+    for e in rd.flatten() {
+        let Ok(meta) = e.metadata() else { continue };
+        if meta.is_dir() {
+            total += dir_usage(&e.path());
+        } else {
+            total += meta.len();
+        }
+    }
+    total
+}
+
+/// 洞察面板数据：一次性返回总量、增量、使用次数、类型分布、来源排行、
+/// 高频条目与近 14 天新增曲线。`tz_offset_min` 传前端 `Date.getTimezoneOffset()`
+/// （UTC 减本地，分钟），用于把时间戳折成本地日再分桶。
+#[tauri::command]
+pub fn stats_overview(state: AppStateState, tz_offset_min: Option<i32>) -> Result<db::StatsOverview, String> {
+    let now = models::now_millis();
+    let mut stats = {
+        let conn = lock_db(&state);
+        db::stats_overview(&conn, now, tz_offset_min.unwrap_or(0) as i64)
+            .map_err(|e| e.to_string())?
+    };
+    // 存储占用：数据目录整体体积（含旁路缓存），给「值不值得留」一个直观尺度。
+    let usage = dir_usage(&state.data_dir);
+    stats.storage_bytes = usage;
+    Ok(stats)
+}
+
 #[tauri::command]
 pub fn get_entry(state: AppStateState, id: i64) -> Result<Option<ClipboardEntry>, String> {
     if let Some(m) = find_memory(state.inner(), id) {
@@ -754,7 +798,7 @@ pub fn add_manual_entry(
         file_refs: Vec::new(),
         ocr_text: String::new(),
     };
-    crate::collector::push_entry(&app, &state.inner().clone(), entry);
+    crate::collector::push_entry(&app, &state.inner().clone(), entry, false);
     Ok(())
 }
 

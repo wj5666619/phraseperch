@@ -77,7 +77,12 @@ fn mark_snapshot(state: &AppState, key: &str) -> bool {
     }
 }
 
-pub(crate) fn push_entry(app: &AppHandle, state: &Arc<AppState>, mut entry: ClipboardEntry) {
+pub(crate) fn push_entry(
+    app: &AppHandle,
+    state: &Arc<AppState>,
+    mut entry: ClipboardEntry,
+    sensitive: bool,
+) {
     let s = state.settings.lock().unwrap().clone();
 
     // 来源设备标记：本机采集条目写入本机设备标识；跨端并入不经此入口
@@ -154,6 +159,13 @@ pub(crate) fn push_entry(app: &AppHandle, state: &Arc<AppState>, mut entry: Clip
     }
     let now = models::now_millis();
     let _ = db::prune_expired(&conn, s.cleanup_days, now);
+    // 敏感条目自动过期：命中脱敏规则的内容按设置时长登记到期时间。
+    // 脱敏只作用于文本，登记了 TTL 的条目没有关联磁盘文件，到期直接删行即可。
+    if sensitive && s.ttl_enabled {
+        let ttl_ms = s.ttl_hours.clamp(1, 720) * 60 * 60 * 1000;
+        let _ = db::set_ttl(&conn, id, now + ttl_ms);
+    }
+    let _ = db::purge_ttl(&conn, now);
     drop(conn);
 
     // 图片：后台识别文字进索引，让截图里的内容也能被关键词搜到。
@@ -409,7 +421,7 @@ fn collect_once(app: &AppHandle, state: &Arc<AppState>) {
             if !mark_snapshot(state, &snapshot_key(&entry)) {
                 return;
             }
-            push_entry(app, state, entry);
+            push_entry(app, state, entry, false);
             return;
         }
     }
@@ -450,7 +462,7 @@ fn collect_once(app: &AppHandle, state: &Arc<AppState>) {
             if !mark_snapshot(state, &snapshot_key(&entry)) {
                 return;
             }
-            push_entry(app, state, entry);
+            push_entry(app, state, entry, false);
             return;
         }
     }
@@ -505,6 +517,8 @@ fn collect_once(app: &AppHandle, state: &Arc<AppState>) {
             trimmed.clone()
         };
         let preview = classify::preview(&preview_raw, 120);
+        // 内容被脱敏改写 = 命中了手机号/证件/密钥/自定义正则等敏感规则
+        let sensitive = settings.privacy_protection && preview_raw != trimmed;
 
         let entry = ClipboardEntry {
             id: 0,
@@ -537,6 +551,6 @@ fn collect_once(app: &AppHandle, state: &Arc<AppState>) {
         if !mark_snapshot(state, &snapshot_key(&entry)) {
             return;
         }
-        push_entry(app, state, entry);
+        push_entry(app, state, entry, sensitive);
     }
 }

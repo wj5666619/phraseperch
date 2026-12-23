@@ -398,6 +398,13 @@ pub struct Settings {
     /// 只有在这个窗口内，/pair 才会把本机令牌交给请求方，窗口一过立即失效。
     #[serde(default)]
     pub lan_pair_until: i64,
+
+    /// 敏感条目自动过期：命中脱敏规则的内容在 N 小时后自动删除
+    #[serde(default)]
+    pub ttl_enabled: bool,
+    /// 自动过期时长（小时，1–720）
+    #[serde(default = "default_ttl_hours")]
+    pub ttl_hours: i64,
 }
 
 fn default_true() -> bool {
@@ -405,6 +412,9 @@ fn default_true() -> bool {
 }
 fn default_lan_port() -> i32 {
     12345
+}
+fn default_ttl_hours() -> i64 {
+    24
 }
 fn default_mask_prefix() -> i32 {
     3
@@ -568,6 +578,8 @@ impl Default for Settings {
             lan_auto_copy: false,
             lan_auto_open: false,
             lan_pair_until: 0,
+            ttl_enabled: false,
+            ttl_hours: default_ttl_hours(),
         }
     }
 }
@@ -588,6 +600,7 @@ impl Settings {
         self.light_mode_idle_minutes = self.light_mode_idle_minutes.clamp(1, 1440);
         self.lan_port = self.lan_port.clamp(1, 65535);
         self.lan_pair_until = self.lan_pair_until.max(0);
+        self.ttl_hours = self.ttl_hours.clamp(1, 720);
         self.font_size = match self.font_size {
             0 | 1 | 2 => self.font_size,
             _ => 1,

@@ -1174,6 +1174,7 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
         onOpenSticker={() => openDrawer("sticker")}
         onOpenSettings={() => openDrawer("settings")}
         onOpenTags={() => openDrawer("tags")}
+        onOpenInsights={() => openDrawer("insights")}
         onAddEntry={() => setAddOpen(true)}
         onClearHistory={requestClearHistory}
         onHideWindow={() => {
