@@ -259,7 +259,7 @@
         <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>
         <path d="M9 12h6M9 16h4"/>
       </svg>
-      <span class="name">纳言 PhrasePerch<small>v0.1.77</small></span>
+      <span class="name">纳言 PhrasePerch<small>v0.1.78</small></span>
     </a>
     <div class="nav-links">
       <a class="link" href="#how">上手</a>
@@ -354,7 +354,7 @@
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5b8cff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/><path d="M5 6h6M5 18h6"/></svg>
         </div>
         <h3>同网络直传不过云</h3>
-        <p>同一局域网内设备之间直接发送条目，扫码配对即可，图片、文件随行，不经过任何云服务器。</p>
+        <p>同一局域网内设备之间直接发送条目，扫码配对即可，图片、文件随行，不经过任何云服务器；传输内容本身也加密，同网段抓包看不到明文。</p>
       </div>
       <div class="feat">
         <div class="ico">
@@ -421,6 +421,9 @@
         <h3><span class="gico">●</span>查找与整理</h3>
         <ul>
           <li>按关键词、来源程序、标签和日期范围搜索</li>
+          <li>多个关键词一起搜（空格分开、全部命中），结果按相关度排序</li>
+          <li>截图里的文字也能搜到：详情会列出识别结果，可一键复制</li>
+          <li>设置项支持搜索，命中词高亮并显示数量</li>
           <li>按文本 / 链接 / 图片 / 文件 / 代码 / 视频类型筛选</li>
           <li>常用条目置顶，重要内容星标收藏</li>
           <li>彩色标签归类，自动配色，可手动改色、重命名</li>
@@ -443,6 +446,7 @@
           <li>手机号、邮箱、身份证、链接、密钥、口令分类自动打码</li>
           <li>前后缀保留位数、邮箱域名可配，也支持自定义正则脱敏</li>
           <li>条目内容本地 AES-256-GCM 加密，历史可批量迁移</li>
+          <li>局域网互传内容封包加密，同网段抓包只见密文</li>
           <li>备份包可导出 / 导入，条目与图片原图离线交换</li>
         </ul>
       </div>
