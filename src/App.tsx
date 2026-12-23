@@ -120,6 +120,10 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
     action: () => void;
   } | null>(null);
   const [showScrollTop, setShowScrollTop] = useState(false);
+  // 分组标题吸顶：Virtuoso 的行是绝对定位，CSS sticky 无效，改用浮层标签跟随当前可见段
+  const [stickySection, setStickySection] = useState<{ key: string; title: string } | null>(
+    null
+  );
 
   const [activeIndex, setActiveIndex] = useState(-1);
   const [queue, setQueue] = useState<ClipboardEntry[]>([]);
@@ -680,6 +684,26 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
     return rows;
   }, [filtered, t]);
 
+  // 筛选是可以叠加的（视图 / 标签 / 类型 / 时间 / 来源 / 搜索），叠起来后经常忘了是哪几层在生效。
+  // 任一层不在默认值就亮出「清除筛选」入口，一键复位。
+  const filtersActive =
+    view !== "all" ||
+    activeTag !== "" ||
+    typeFilter !== "" ||
+    dateRange !== "" ||
+    sourceApp !== "" ||
+    search.trim() !== "";
+
+  const clearFilters = () => {
+    setView("all");
+    setActiveTag("");
+    setTypeFilter("");
+    setDateRange("");
+    setSourceApp("");
+    setSearch("");
+    setActiveIndex(-1);
+  };
+
   const queueIds = useMemo(() => new Set(queue.map((q) => q.id)), [queue]);
 
   // 筛选条件下推服务端检索（同时保留下方内存过滤作为兜底）
@@ -1136,6 +1160,8 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
         sourceApp={sourceApp}
         onSourceApp={setSourceApp}
         sourceApps={sourceApps}
+        filtersActive={filtersActive}
+        onClearFilters={clearFilters}
         showSearch={settings?.show_search ?? true}
         showTagManager={settings?.tag_manager_enabled ?? true}
         onOpenSticker={() => openDrawer("sticker")}
@@ -1183,6 +1209,12 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
               <ArrowUp size={16} />
             </button>
           )}
+          {/* 分组吸顶标签：滚到段中间也能看出当前在哪一组 */}
+          {stickySection && (
+            <div className="section-sticky" aria-hidden="true">
+              {stickySection.title}
+            </div>
+          )}
           {loading && entries.length === 0 ? (
             <div className="panel-empty">{t("state.loading")}</div>
           ) : filtered.length === 0 ? (
@@ -1200,6 +1232,21 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
                 row.kind === "section" ? `sec-${row.key}` : `entry-${row.entry.id}`
               }
               atTopStateChange={(atTop) => setShowScrollTop(!atTop)}
+              rangeChanged={(range) => {
+                // 从首个可见行往前找最近的段标题；找不到说明还没滚到任何一段
+                let i = range.startIndex;
+                while (i >= 0 && groupedRows[i]?.kind !== "section") i -= 1;
+                if (i < 0) {
+                  setStickySection((prev) => (prev === null ? prev : null));
+                  return;
+                }
+                const sec = groupedRows[i];
+                if (sec.kind !== "section") return;
+                // 段标题自己还整行贴顶时不叠浮层，免得两层标题重影
+                const next =
+                  i === range.startIndex ? null : { key: sec.key, title: sec.title };
+                setStickySection((prev) => (prev?.key === next?.key ? prev : next));
+              }}
               itemContent={(_, row) => {
                 if (row.kind === "section") {
                   return (

@@ -33,6 +33,8 @@ export const zhDict: Record<string, string> = {
   "filter.time.title": "按时间筛选",
   "filter.source.all": "全部来源",
   "filter.source.title": "按来源应用筛选",
+  "filter.clear": "清除筛选",
+  "filter.clear.desc": "把搜索、视图、类型、时间、来源一次复位",
 
   "settings.language": "语言",
   "settings.nav.basic": "基础",
@@ -414,6 +416,8 @@ export const zhDict: Record<string, string> = {
   "settings.lanAutoOpen.desc": "收到远端文件后用默认程序自动打开",
   "settings.lanAutoClose": "空闲自动关闭",
   "settings.lanAutoClose.desc": "无在线设备且空闲 30 分钟后自动关闭局域网传输服务，避免后台常驻",
+  "settings.lanRecv": "接收与通知",
+  "settings.lanRecv.desc": "收到内容后的落盘位置与提醒方式",
   "settings.lan.running": "运行中",
   "settings.lan.stopped": "已停止",
   "settings.lan.onlineCount": "在线 {n}",

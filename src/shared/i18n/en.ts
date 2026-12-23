@@ -33,6 +33,8 @@ export const enDict: Record<string, string> = {
   "filter.time.title": "Filter by time",
   "filter.source.all": "All sources",
   "filter.source.title": "Filter by source app",
+  "filter.clear": "Clear filters",
+  "filter.clear.desc": "Reset search, view, type, date and source at once",
 
   "settings.language": "Language",
   "settings.nav.basic": "Basic",
@@ -414,6 +416,8 @@ export const enDict: Record<string, string> = {
   "settings.lanAutoOpen.desc": "Open incoming remote files with the default app",
   "settings.lanAutoClose": "Auto-close when idle",
   "settings.lanAutoClose.desc": "Stop the LAN service after 30 minutes idle with no online devices to avoid background residency",
+  "settings.lanRecv": "Receiving & notifications",
+  "settings.lanRecv.desc": "Where received items are saved and how you get notified",
   "settings.lan.running": "Running",
   "settings.lan.stopped": "Stopped",
   "settings.lan.onlineCount": "{n} online",

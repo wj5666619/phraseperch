@@ -31,6 +31,9 @@ interface Props {
   sourceApp: string;
   onSourceApp: (v: string) => void;
   sourceApps: string[];
+  /** 任一层筛选（视图/标签/类型/时间/来源/搜索）非默认时为 true */
+  filtersActive: boolean;
+  onClearFilters: () => void;
   showSearch: boolean;
   showTagManager: boolean;
   onOpenSticker: () => void;
@@ -73,6 +76,8 @@ export default function Header({
   sourceApp,
   onSourceApp,
   sourceApps,
+  filtersActive,
+  onClearFilters,
   showSearch,
   showTagManager,
   onOpenSticker,
@@ -233,6 +238,15 @@ export default function Header({
                 </option>
               ))}
             </select>
+          )}
+          {filtersActive && (
+            <button
+              className="btn btn--ghost header-clear"
+              onClick={onClearFilters}
+              title={t("filter.clear.desc")}
+            >
+              <X size={13} /> {t("filter.clear")}
+            </button>
           )}
         </div>
       </div>

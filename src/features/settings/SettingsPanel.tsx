@@ -338,6 +338,10 @@ export default function SettingsPanel({
   const [lanError, setLanError] = useState("");
   const [lanQrOpen, setLanQrOpen] = useState(false);
   const [lanAdvanced, setLanAdvanced] = useState(false);
+  // 局域网这一屏原来一口气排 12+ 个控件，滚动条拉半天找不到重点。拆成「服务 / 手机网页 / 接收与通知」三段，
+  // 服务常显，另外两段默认收起。
+  const [lanWebOpen, setLanWebOpen] = useState(false);
+  const [lanRecvOpen, setLanRecvOpen] = useState(false);
   const [lanHint, setLanHint] = useState("");
   const [lanPortDraft, setLanPortDraft] = useState("");
   const [lanFileBusy, setLanFileBusy] = useState(false);
@@ -2088,10 +2092,17 @@ export default function SettingsPanel({
           </div>
         )}
         <Row label={t("settings.lanWeb")} desc={t("settings.lanWeb.desc")}>
-          <span className="settings-value settings-value--ellipsis">
-            {lanWebUrl || "—"}
-          </span>
+          <div className="ignore-list__row">
+            <span className="settings-value settings-value--ellipsis">
+              {lanWebUrl || "—"}
+            </span>
+            <button className="btn" onClick={() => setLanWebOpen((v) => !v)}>
+              {lanWebOpen ? t("settings.lan.collapse") : t("settings.lan.expand")}
+            </button>
+          </div>
         </Row>
+        {lanWebOpen && (
+          <>
         <Row label={t("settings.lanLocalAddrs")}>
           <span className="settings-value">
             {lanAddrs.length > 0 ? lanAddrs.join(" · ") : "—"}
@@ -2146,6 +2157,8 @@ export default function SettingsPanel({
             {lanPairMsg ? <div className="settings-hint">{lanPairMsg}</div> : null}
           </div>
         </Row>
+          </>
+        )}
         <Row label={t("settings.lanPort")} desc={t("settings.lan.portHint")}>
           <input
             type="number"
@@ -2161,6 +2174,13 @@ export default function SettingsPanel({
             }
           />
         </Row>
+        <Row label={t("settings.lanRecv")} desc={t("settings.lanRecv.desc")}>
+          <button className="btn" onClick={() => setLanRecvOpen((v) => !v)}>
+            {lanRecvOpen ? t("settings.lan.collapse") : t("settings.lan.expand")}
+          </button>
+        </Row>
+        {lanRecvOpen && (
+          <>
         <Row label={t("settings.lanSaveDir")} desc={t("settings.lanSaveDir.desc")}>
           <div className="ignore-list__row">
             <input
@@ -2201,6 +2221,8 @@ export default function SettingsPanel({
             onClick={() => update("lan_auto_open", !settings.lan_auto_open)}
           />
         </Row>
+          </>
+        )}
         <Row label={t("settings.lan.advanced")} desc={t("settings.lanToken.desc")}>
           <button className="btn" onClick={() => setLanAdvanced((v) => !v)}>
             {lanAdvanced ? t("settings.lan.collapse") : t("settings.lan.expand")}

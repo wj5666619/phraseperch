@@ -80,6 +80,33 @@
   height: 1px;
   background: rgba(128, 128, 128, 0.18);
 }
+/* 吸顶分组标签：Virtuoso 行是绝对定位，sticky 不生效，这里用列表内的浮层代替 */
+.section-sticky {
+  position: absolute;
+  top: 2px;
+  left: 8px;
+  right: 52px;
+  z-index: 4;
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: max-content;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--popover-bg) 88%, transparent);
+  backdrop-filter: blur(10px) saturate(140%);
+  border: var(--glass-border);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary, #888);
+  box-shadow: var(--shadow-sm);
+}
+/* 多选条出现时会占住列表顶部，浮层让开 */
+.entry-list.multi-active .section-sticky {
+  top: 56px;
+}
 
 /* ===== 顶部 Header ===== */
 .app-header {
@@ -357,6 +384,14 @@ body[data-bg="none"] .entry-card {
 }
 body[data-bg="none"] .entry-card:hover {
   background: color-mix(in srgb, var(--bg-element) 70%, rgba(var(--bg-window-rgb), 0.92));
+}
+/* 有壁纸时卡片底色太透，正文和壁纸纹理叠在一起（浅色壁纸最糟）。这里把底色再压一层，
+   只作用在未选中/未勾选的常态卡片上，选中态与勾选态保留原来的高亮底色。 */
+body[data-bg="image"] .entry-card:not(.selected):not(.active):not(.checked) {
+  background: color-mix(in srgb, var(--bg-panel) 74%, rgba(var(--bg-window-rgb), 0.88));
+}
+body[data-bg="image"] .entry-card:not(.selected):not(.active):not(.checked):hover {
+  background: color-mix(in srgb, var(--bg-element) 80%, rgba(var(--bg-window-rgb), 0.84));
 }
 .entry-card.checked {
   border-color: rgba(var(--accent-rgb), 0.55);
@@ -655,24 +690,28 @@ body[data-bg="none"] .entry-card:hover {
   width: 100%;
   resize: vertical;
 }
+/* 底部操作原来是 flex-wrap：1200px 宽的抽屉里会折成「复制/纯文本/编辑正文 → 外部打开 → 置顶/收藏/删除」
+   三行，中间那行只剩一个按钮，看着像漏了东西。改成两列网格后固定两行，按钮宽度一致。 */
 .detail-pane__footer {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 8px;
   margin-top: 14px;
   align-items: center;
 }
 .detail-pane__footer-group {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
+  display: contents;
+}
+.detail-pane__footer .btn {
+  justify-content: center;
+  min-width: 0;
+  overflow: hidden;
 }
 .detail-pane__footer-group--meta {
-  margin-left: auto;
+  margin-left: 0;
 }
 .detail-pane__footer-group--danger {
-  margin-left: 8px;
+  margin-left: 0;
 }
 .btn--danger {
   color: #ef4444;
@@ -1618,6 +1657,22 @@ body[data-bg="none"] .entry-card:hover {
 .header-select:focus {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
+}
+/* 一键清除筛选：跟随筛选条尺寸，不喧宾夺主 */
+.header-clear {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  font-size: 12px;
+  border-radius: var(--radius-pill);
+  color: var(--text-secondary);
+  border: 1px solid var(--line-soft);
+  background: transparent;
+}
+.header-clear:hover {
+  color: var(--text-primary);
+  border-color: var(--accent);
 }
 
 /* ===== 右键上下文菜单 ===== */
