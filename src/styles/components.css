@@ -55,7 +55,8 @@
   flex: 1;
   min-width: 0;
   min-height: 0;
-  padding: 4px 4px 8px;
+  /* 顶部留一条 20px 空带给吸顶分组标签，标签压在空带上而不是第一张卡片上 */
+  padding: 20px 4px 8px;
   outline: none;
   /* 列表内的浮动按钮（回到顶部）锚定在列表自身，避免压到详情栏头部 */
   position: relative;
@@ -694,8 +695,8 @@ body[data-bg="image"] .entry-card:not(.selected):not(.active):not(.checked):hove
    三行，中间那行只剩一个按钮，看着像漏了东西。改成两列网格后固定两行，按钮宽度一致。 */
 .detail-pane__footer {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(88px, 1fr));
+  gap: 6px;
   margin-top: 14px;
   align-items: center;
 }
@@ -706,12 +707,20 @@ body[data-bg="image"] .entry-card:not(.selected):not(.active):not(.checked):hove
   justify-content: center;
   min-width: 0;
   overflow: hidden;
+  padding: 6px 8px;
+  font-size: 12px;
+  gap: 5px;
+  white-space: nowrap;
 }
 .detail-pane__footer-group--meta {
   margin-left: 0;
 }
 .detail-pane__footer-group--danger {
   margin-left: 0;
+}
+/* 删除收在最右一格：奇数个按钮时最后一行只剩它，靠右更像「末尾的危险操作」而不是漏排 */
+.detail-pane__footer .btn--danger {
+  grid-column: -2 / -1;
 }
 .btn--danger {
   color: #ef4444;
