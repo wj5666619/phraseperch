@@ -54,7 +54,7 @@ jobs:
 
       - name: Setup rust-src for build-std
         if: inputs.toolchain == 'nightly'
-        run: rustup component add rust-src
+        run: rustup component add rust-src --toolchain nightly
 
       - name: Rust cache
         uses: Swatinem/rust-cache@v2
@@ -78,6 +78,7 @@ jobs:
         shell: pwsh
         working-directory: src-tauri
         env:
+          TC: ${{ inputs.toolchain }}
           RUSTFLAGS: ${{ inputs.rustflags }}
           EXTRA_PROFILE_ENV: ${{ inputs.profile_overrides }}
         run: |
@@ -91,7 +92,9 @@ jobs:
             }
           }
           if ("$env:RUSTFLAGS".Trim().Length -gt 0) { "RUSTFLAGS=$env:RUSTFLAGS" }
-          cargo build --release --bin phraseperch
+          "toolchain=$env:TC"
+          cargo "+$env:TC" --version
+          cargo "+$env:TC" build --release --bin phraseperch
 
       - name: Measure exe
         shell: pwsh
@@ -116,10 +119,11 @@ jobs:
         shell: pwsh
         working-directory: src-tauri
         env:
+          TC: ${{ inputs.toolchain }}
           CARGO_PROFILE_RELEASE_STRIP: none
           CARGO_PROFILE_RELEASE_DEBUG: "1"
           RUSTFLAGS: ${{ inputs.rustflags }}
         run: |
-          cargo install cargo-bloat --locked --version "^0.12"
-          cargo bloat --release --crates -n 60
-          cargo bloat --release -n 40
+          cargo "+$env:TC" install cargo-bloat --locked --version "^0.12"
+          cargo "+$env:TC" bloat --release --crates -n 60
+          cargo "+$env:TC" bloat --release -n 40
