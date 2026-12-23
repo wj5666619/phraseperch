@@ -136,6 +136,7 @@ fn row_to_entry(row: &rusqlite::Row) -> Result<ClipboardEntry> {
         device_id: row.get::<_, String>("device_id").unwrap_or_default(),
         device_name: row.get::<_, String>("device_name").unwrap_or_default(),
         file_refs: Vec::new(),
+        ocr_text: row.get::<_, String>("ocr_text").unwrap_or_default(),
     })
 }
 
@@ -690,6 +691,7 @@ mod tests {
             use_count: 0,
             device_id: String::new(),
             device_name: String::new(),
+            ocr_text: String::new(),
             file_refs: Vec::new(),
         }
     }

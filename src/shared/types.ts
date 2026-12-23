@@ -24,6 +24,8 @@ export interface ClipboardEntry {
   device_id?: string;
   device_name?: string;
   fileRefs?: FileRef[];
+  /** 图片 OCR 出的文字（明文索引；列表搜索与命中高亮都会用到） */
+  ocr_text?: string;
 }
 
 export interface FileRef {

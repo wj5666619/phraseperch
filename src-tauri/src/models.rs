@@ -76,6 +76,9 @@ pub struct ClipboardEntry {
     /// 随行同步的文件本体远端引用（file/video；回补寻址用，瞬态不落库）
     #[serde(default)]
     pub file_refs: Vec<FileRef>,
+    /// 图片 OCR 出的文字（明文索引，供搜索命中；开启条目加密时为空，不进密文库）
+    #[serde(default)]
+    pub ocr_text: String,
 }
 
 /// 按应用采集策略：可针对指定程序选择「不记录」或「记录并按规则脱敏」。

@@ -634,10 +634,17 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
         if (sourceApp && e.source_app !== sourceApp) return false;
         if (!inDateRange(e.timestamp, dateRange)) return false;
         if (query) {
-          const hit =
-            e.content.toLowerCase().includes(query) ||
-            e.source_app.toLowerCase().includes(query) ||
-            e.tags.some((t) => t.toLowerCase().includes(query));
+          // 与后端一致：多词按空格拆开、全部命中才算命中；OCR 文本与预览也参与匹配，
+          // 否则「搜截图里的字」会被这层兜底过滤掉。
+          const words = query.split(/\s+/).filter(Boolean);
+          const hit = words.every(
+            (w) =>
+              e.content.toLowerCase().includes(w) ||
+              e.source_app.toLowerCase().includes(w) ||
+              (e.preview || "").toLowerCase().includes(w) ||
+              (e.ocr_text || "").toLowerCase().includes(w) ||
+              e.tags.some((t) => t.toLowerCase().includes(w))
+          );
           if (!hit) return false;
         }
         return true;

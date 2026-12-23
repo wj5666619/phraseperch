@@ -456,6 +456,7 @@ pub fn import_file(
       device_id: String::new(),
       device_name: String::new(),
       file_refs: Vec::new(),
+      ocr_text: String::new(),
     };
     match db::insert_entry(&db_conn, &entry) {
       Ok(_) => imported += 1,

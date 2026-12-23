@@ -752,6 +752,7 @@ pub fn add_manual_entry(
         device_id: settings.device_id.clone(),
         device_name: settings.device_name.clone(),
         file_refs: Vec::new(),
+        ocr_text: String::new(),
     };
     crate::collector::push_entry(&app, &state.inner().clone(), entry);
     Ok(())

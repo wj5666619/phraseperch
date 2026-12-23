@@ -291,6 +291,7 @@ fn save_image(
         device_id: String::new(),
         device_name: String::new(),
         file_refs: Vec::new(),
+        ocr_text: String::new(),
     })
 }
 
@@ -403,6 +404,7 @@ fn collect_once(app: &AppHandle, state: &Arc<AppState>) {
                 device_id: String::new(),
                 device_name: String::new(),
                 file_refs: Vec::new(),
+                ocr_text: String::new(),
             };
             if !mark_snapshot(state, &snapshot_key(&entry)) {
                 return;
@@ -530,6 +532,7 @@ fn collect_once(app: &AppHandle, state: &Arc<AppState>) {
             device_id: String::new(),
             device_name: String::new(),
             file_refs: Vec::new(),
+            ocr_text: String::new(),
         };
         if !mark_snapshot(state, &snapshot_key(&entry)) {
             return;

@@ -346,6 +346,7 @@ fn build_text_entry(
         device_id: device_id.to_string(),
         device_name: device_name.to_string(),
         file_refs: Vec::new(),
+        ocr_text: String::new(),
     }
 }
 
@@ -387,6 +388,7 @@ fn build_file_entry(
         device_id: device_id.to_string(),
         device_name: device_name.to_string(),
         file_refs: Vec::new(),
+        ocr_text: String::new(),
     }
 }
 
