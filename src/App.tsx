@@ -126,9 +126,10 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
   const [detailWidth, setDetailWidth] = useState(320);
   // 主体可用宽度：窄窗时详情栏改为覆盖式抽屉，避免把列表压成细条。
   // 判定同时看"窗口够不够窄"和"扣掉详情栏后列表还剩多少"——详情栏被拖到 480 时也要让位。
+  // 列表最小 420：再窄卡片正文每行只剩十来个字、标题和来源行开始互相挤，观感比单栏差。
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const [bodyWidth, setBodyWidth] = useState(0);
-  const narrow = bodyWidth > 0 && (bodyWidth < 600 || bodyWidth - detailWidth < 300);
+  const narrow = bodyWidth > 0 && (bodyWidth < 620 || bodyWidth - detailWidth < 420);
   const [settings, setSettings] = useState<Settings | null>(null);
   const settingsRef = useRef<Settings | null>(null);
   const announcementsEnabled = settings?.announcements_enabled ?? true;

@@ -784,6 +784,22 @@ body[data-bg="none"] .entry-card:hover {
   flex: 1;
   min-width: 0;
 }
+/* 矮窗（≤660 高）里目录胶囊换成单行横滚：四行胶囊要吃掉 110+ px，
+   正文可视区只剩一半，用户会觉得「下面的设置拉不出来」。 */
+@media (max-height: 660px) {
+  .settings-nav {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+  }
+  .settings-nav__group {
+    flex-wrap: nowrap;
+  }
+  .settings-nav__item {
+    flex: none;
+  }
+}
 .settings-group--hidden {
   display: none;
 }
