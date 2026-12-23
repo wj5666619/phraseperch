@@ -21,7 +21,12 @@ on:
           - stable
           - nightly
       rustflags:
-        description: "额外 RUSTFLAGS（可留空）"
+        description: "额外 RUSTFLAGS（给 rustc，可留空）"
+        required: false
+        default: ""
+        type: string
+      cargo_flags:
+        description: "额外 cargo 参数（如 -Z build-std=std,panic_abort），可留空"
         required: false
         default: ""
         type: string
@@ -80,6 +85,7 @@ jobs:
         env:
           TC: ${{ inputs.toolchain }}
           RUSTFLAGS: ${{ inputs.rustflags }}
+          CARGO_FLAGS: ${{ inputs.cargo_flags }}
           EXTRA_PROFILE_ENV: ${{ inputs.profile_overrides }}
         run: |
           if ("$env:EXTRA_PROFILE_ENV".Trim().Length -gt 0) {
@@ -94,7 +100,12 @@ jobs:
           if ("$env:RUSTFLAGS".Trim().Length -gt 0) { "RUSTFLAGS=$env:RUSTFLAGS" }
           "toolchain=$env:TC"
           cargo "+$env:TC" --version
-          cargo "+$env:TC" build --release --bin phraseperch
+          $extra = @()
+          if ("$env:CARGO_FLAGS".Trim().Length -gt 0) {
+            $extra = $env:CARGO_FLAGS.Trim() -split "\s+"
+            "cargo flags: " + ($extra -join " ")
+          }
+          cargo "+$env:TC" build --release --bin phraseperch @extra
 
       - name: Measure exe
         shell: pwsh
