@@ -1,0 +1,125 @@
+name: Size Lab
+
+# 体积实验台：手动触发，用来自测 release 产物体积与体积归因，不参与发布。
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "size=只量体积；bloat=按 crate 归因（需保留符号，编译更慢）"
+        required: true
+        default: size
+        type: choice
+        options: [size, bloat]
+      toolchain:
+        description: "工具链"
+        required: true
+        default: stable
+        type: choice
+        options: [stable, nightly]
+      rustflags:
+        description: "额外 RUSTFLAGS（可留空），例如 -Z build-std=std,panic_abort -Z build-std-features=panic_immediate_abort"
+        required: false
+        default: ""
+        type: string
+      profile_overrides:
+        description: "profile 环境变量覆盖，逗号分隔，例如 CARGO_PROFILE_RELEASE_OPT_LEVEL=s"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  size:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: ${{ inputs.toolchain }}
+          components: ${{ inputs.toolchain == 'nightly' && 'rust-src' || '' }}
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: sizelab-${{ inputs.mode }}-${{ inputs.toolchain }}
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build frontend (dist)
+        run: npm run build
+
+      - name: Report dist size
+        shell: pwsh
+        run: |
+          $sum = (Get-ChildItem dist -Recurse -File | Measure-Object Length -Sum).Sum
+          "dist total = {0:N0} B" -f $sum
+
+      - name: Build release binary
+        shell: pwsh
+        working-directory: src-tauri
+        env:
+          RUSTFLAGS: ${{ inputs.rustflags }}
+          EXTRA_PROFILE_ENV: ${{ inputs.profile_overrides }}
+        run: |
+          if ("$env:EXTRA_PROFILE_ENV".Trim().Length -gt 0) {
+            foreach ($pair in $env:EXTRA_PROFILE_ENV.Split(",")) {
+              if ($pair.Trim().Length -gt 0) {
+                $kv = $pair.Split("=", 2)
+                [System.Environment]::SetEnvironmentVariable($kv[0].Trim(), $kv[1].Trim())
+                "env {0}={1}" -f $kv[0].Trim(), $kv[1].Trim()
+              }
+            }
+          }
+          if ("$env:RUSTFLAGS".Trim().Length -gt 0) { "RUSTFLAGS=$env:RUSTFLAGS" }
+          cargo build --release --bin phraseperch
+
+      - name: Measure exe
+        shell: pwsh
+        run: |
+          $exe = "src-tauri/target/release/phraseperch.exe"
+          $f = Get-Item $exe
+          "EXE_SIZE={0}" -f $f.Length
+          "EXE_SHA={0}" -f (Get-FileHash $exe -Algorithm SHA256).Hash
+          $py = @'
+import struct
+data = open(r"src-tauri/target/release/phraseperch.exe", "rb").read()
+pe = struct.unpack_from("<I", data, 0x3C)[0]
+nsec = struct.unpack_from("<H", data, pe + 6)[0]
+optsz = struct.unpack_from("<H", data, pe + 20)[0]
+base = pe + 24 + optsz
+print("total", len(data))
+for i in range(nsec):
+    off = base + i * 40
+    name = data[off:off+8].rstrip(b"\x00").decode(errors="replace")
+    vsize, vaddr, rsize, roff = struct.unpack_from("<IIII", data, off + 8)
+    print(f"{name:10s} raw={rsize:>10,} {rsize/len(data)*100:5.1f}%")
+'@
+          $tmp = Join-Path $env:RUNNER_TEMP "pe.py"
+          [System.IO.File]::WriteAllText($tmp, $py, (New-Object System.Text.UTF8Encoding($false)))
+          python $tmp
+
+      - name: Crate-level bloat
+        if: inputs.mode == 'bloat'
+        shell: pwsh
+        working-directory: src-tauri
+        env:
+          CARGO_PROFILE_RELEASE_STRIP: none
+          CARGO_PROFILE_RELEASE_DEBUG: "1"
+          RUSTFLAGS: ${{ inputs.rustflags }}
+        run: |
+          cargo install cargo-bloat --locked --version "^0.12"
+          cargo bloat --release --crates -n 60
+          cargo bloat --release -n 40
