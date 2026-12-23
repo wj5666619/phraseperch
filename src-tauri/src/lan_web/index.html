@@ -216,6 +216,142 @@
   var CHUNK = 4 * 1024 * 1024;
   var PARALLEL = 3;
 
+  // ===== 传输内容加密（PP1）=====
+  // 页面跑在 http://192.168.x.x，拿不到 WebCrypto，所以这里用纯 JS 的 SHA-256
+  // 构造计数器流 + HMAC 验签，与 Rust 端 lan_seal.rs 逐字节一致。
+  var SHA_K = [
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+  ];
+
+  function sha256(bytes) {
+    var H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
+             0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+    var l = bytes.length;
+    var padLen = Math.ceil((l + 9) / 64) * 64;
+    var buf = new Uint8Array(padLen);
+    buf.set(bytes);
+    buf[l] = 0x80;
+    var bv = new DataView(buf.buffer);
+    var hi = Math.floor(l * 8 / 4294967296);
+    var lo = (l * 8) >>> 0;
+    bv.setUint32(padLen - 8, hi);
+    bv.setUint32(padLen - 4, lo);
+    var w = new Int32Array(64);
+    for (var off = 0; off < padLen; off += 64) {
+      for (var i = 0; i < 16; i++) w[i] = bv.getUint32(off + i * 4);
+      for (var i = 16; i < 64; i++) {
+        var x = w[i - 15], y = w[i - 2];
+        var s0 = ((x >>> 7) | (x << 25)) ^ ((x >>> 18) | (x << 14)) ^ (x >>> 3);
+        var s1 = ((y >>> 17) | (y << 15)) ^ ((y >>> 19) | (y << 13)) ^ (y >>> 10);
+        w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0;
+      }
+      var a = H[0], b = H[1], c = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
+      for (var i = 0; i < 64; i++) {
+        var S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
+        var ch = (e & f) ^ (~e & g);
+        var t1 = (h + S1 + ch + SHA_K[i] + w[i]) | 0;
+        var S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
+        var maj = (a & b) ^ (a & c) ^ (b & c);
+        var t2 = (S0 + maj) | 0;
+        h = g; g = f; f = e; e = (d + t1) | 0;
+        d = c; c = b; b = a; a = (t1 + t2) | 0;
+      }
+      H[0] = (H[0] + a) | 0; H[1] = (H[1] + b) | 0; H[2] = (H[2] + c) | 0; H[3] = (H[3] + d) | 0;
+      H[4] = (H[4] + e) | 0; H[5] = (H[5] + f) | 0; H[6] = (H[6] + g) | 0; H[7] = (H[7] + h) | 0;
+    }
+    var out = new Uint8Array(32);
+    var ov = new DataView(out.buffer);
+    for (var i = 0; i < 8; i++) ov.setUint32(i * 4, H[i] >>> 0);
+    return out;
+  }
+
+  function concatBytes(a, b) {
+    var out = new Uint8Array(a.length + b.length);
+    out.set(a, 0);
+    out.set(b, a.length);
+    return out;
+  }
+
+  function hmacSha256(key, msg) {
+    var block = new Uint8Array(64);
+    if (key.length > 64) block.set(sha256(key)); else block.set(key);
+    var ipad = new Uint8Array(64), opad = new Uint8Array(64);
+    for (var i = 0; i < 64; i++) { ipad[i] = block[i] ^ 0x36; opad[i] = block[i] ^ 0x5c; }
+    return sha256(concatBytes(opad, sha256(concatBytes(ipad, msg))));
+  }
+
+  var PP_LABEL = new Uint8Array([0x7c, 0x70, 0x70, 0x2d, 0x63, 0x74, 0x72, 0x7c]); // |pp-ctr|
+
+  function streamXor(key, nonce, data) {
+    var out = new Uint8Array(data.length);
+    var msg = new Uint8Array(56);
+    msg.set(key, 0);
+    msg.set(PP_LABEL, 32);
+    msg.set(nonce, 40);
+    var cv = new DataView(msg.buffer, 52, 4);
+    var counter = 0;
+    for (var off = 0; off < data.length; off += 32) {
+      cv.setUint32(0, counter++);
+      var ks = sha256(msg);
+      var n = Math.min(32, data.length - off);
+      for (var i = 0; i < n; i++) out[off + i] = data[off + i] ^ ks[i];
+    }
+    return out;
+  }
+
+  var lanKeys = null;
+
+  function deriveKeys(t) {
+    if (!t) return null;
+    var raw = new TextEncoder().encode(t);
+    return {
+      ct: hmacSha256(raw, new TextEncoder().encode("pp-lan-ct-v1")),
+      mac: hmacSha256(raw, new TextEncoder().encode("pp-lan-mac-v1"))
+    };
+  }
+
+  function sealBytes(plain) {
+    var nonce = new Uint8Array(12);
+    crypto.getRandomValues(nonce);
+    var ct = streamXor(lanKeys.ct, nonce, plain);
+    var tag = hmacSha256(lanKeys.mac, concatBytes(nonce, ct)).slice(0, 16);
+    return concatBytes(concatBytes(nonce, ct), tag);
+  }
+
+  function openBytes(blob) {
+    if (blob.length < 28) throw new Error("密文长度不足");
+    var nonce = blob.slice(0, 12);
+    var ct = blob.slice(12, blob.length - 16);
+    var tag = blob.slice(blob.length - 16, blob.length);
+    var expect = hmacSha256(lanKeys.mac, concatBytes(nonce, ct)).slice(0, 16);
+    var diff = 0;
+    for (var i = 0; i < 16; i++) diff |= expect[i] ^ tag[i];
+    if (diff !== 0) throw new Error("密文校验失败，请重新配对");
+    return streamXor(lanKeys.ct, nonce, ct);
+  }
+
+  function b64enc(bytes) {
+    var s = "";
+    for (var i = 0; i < bytes.length; i += 8192) {
+      s += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+    }
+    return btoa(s);
+  }
+
+  function b64dec(str) {
+    var bin = atob(str);
+    var out = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
   function senderName() {
     var v = ($("#sender").value || "").trim();
     return v || "手机";
@@ -238,12 +374,14 @@
       var q = params.toString();
       history.replaceState(null, "", location.pathname + (q ? "?" + q : ""));
     }
+    lanKeys = deriveKeys(token);
     $("#btnForget").hidden = !token;
   }
 
   function headers(extra) {
     var h = extra || {};
     if (token) h["X-Lan-Token"] = token;
+    if (lanKeys) h["X-Lan-Enc"] = "1";
     return h;
   }
 
@@ -273,10 +411,18 @@
   async function api(path, opt) {
     var o = opt || {};
     o.headers = Object.assign(headers(), o.headers || {});
+    if (lanKeys && typeof o.body === "string") {
+      var sealed = sealBytes(new TextEncoder().encode(o.body));
+      o.body = JSON.stringify({ enc: "1", data: b64enc(sealed) });
+    }
     var r = await fetch(path, o);
     if (r.status === 401) { throw new Error("unauthorized"); }
     if (!r.ok) { throw new Error((await r.text()) || ("HTTP " + r.status)); }
-    return r.json();
+    var data = await r.json();
+    if (lanKeys && data && data.enc === "1" && data.data) {
+      data = JSON.parse(new TextDecoder().decode(openBytes(b64dec(data.data))));
+    }
+    return data;
   }
 
   function renderMessages(messages) {
@@ -337,7 +483,7 @@
       var data = await api("/messages?cid=" + encodeURIComponent(cid));
       deviceName = data.deviceName || "";
       retryLeft = 0;
-      setStatus(true, (deviceName ? "已连接 " + deviceName : "已连接电脑") + " · 收发正常");
+      setStatus(true, (deviceName ? "已连接 " + deviceName : "已连接电脑") + " · 收发正常" + (lanKeys ? " · 已加密" : ""));
       renderMessages((data.messages || []).slice(-40));
       return true;
     } catch (e) {
@@ -451,31 +597,38 @@
     return new Promise(function (resolve, reject) {
       var start = index * CHUNK;
       var blob = file.slice(start, Math.min(start + CHUNK, file.size));
-      var fd = new FormData();
-      fd.append("file_name", file.name);
-      fd.append("chunk_index", String(index));
-      fd.append("chunk_total", String(total));
-      fd.append("sender_name", senderName());
-      fd.append("sender_id", cid);
-      fd.append("file", blob, file.name);
-      var xhr = new XMLHttpRequest();
-      xhr.open("POST", "/upload_chunk");
-      if (token) xhr.setRequestHeader("X-Lan-Token", token);
-      xhr.upload.onprogress = function (ev) {
-        if (onProgress && ev.lengthComputable) onProgress(ev.loaded || 0);
-      };
-      xhr.onload = function () {
-        if (xhr.status >= 200 && xhr.status < 300) {
-          if (onProgress) onProgress(blob.size);
-          try { resolve(JSON.parse(xhr.responseText)); } catch (e) { resolve({}); }
-        } else if (xhr.status === 401) {
-          reject(new Error("unauthorized"));
-        } else {
-          reject(new Error(xhr.responseText || ("HTTP " + xhr.status)));
-        }
-      };
-      xhr.onerror = function () { reject(new Error("网络中断")); };
-      xhr.send(fd);
+      blob.arrayBuffer().then(function (raw) {
+        var body = new Uint8Array(raw);
+        // 分片内容先封包再上传：即使有人在同一 Wi-Fi 抓包，也只能看到随机字节。
+        var send = lanKeys ? sealBytes(body) : body;
+        var fd = new FormData();
+        fd.append("file_name", file.name);
+        fd.append("chunk_index", String(index));
+        fd.append("chunk_total", String(total));
+        fd.append("sender_name", senderName());
+        fd.append("sender_id", cid);
+        if (lanKeys) fd.append("enc", "1");
+        fd.append("file", new Blob([send]), file.name);
+        var xhr = new XMLHttpRequest();
+        xhr.open("POST", "/upload_chunk");
+        if (token) xhr.setRequestHeader("X-Lan-Token", token);
+        if (lanKeys) xhr.setRequestHeader("X-Lan-Enc", "1");
+        xhr.upload.onprogress = function (ev) {
+          if (onProgress && ev.lengthComputable) onProgress(ev.loaded || 0);
+        };
+        xhr.onload = function () {
+          if (xhr.status >= 200 && xhr.status < 300) {
+            if (onProgress) onProgress(send.length);
+            try { resolve(JSON.parse(xhr.responseText)); } catch (e) { resolve({}); }
+          } else if (xhr.status === 401) {
+            reject(new Error("unauthorized"));
+          } else {
+            reject(new Error(xhr.responseText || ("HTTP " + xhr.status)));
+          }
+        };
+        xhr.onerror = function () { reject(new Error("网络中断")); };
+        xhr.send(fd);
+      }).catch(function (e) { reject(new Error("读取分片失败：" + e.message)); });
     });
   }
 
@@ -640,6 +793,8 @@
 
   $("#sender").value = localStorage.getItem("pp_sender") || "手机";
   if (token) {
+    // 复用上次配对留下的令牌时也要重建密钥，否则第一个请求就解不开。
+    lanKeys = deriveKeys(token);
     showBond(false);
     refresh().then(function (ok) { if (ok) loadClips(); });
     timer = setInterval(refresh, 3000);

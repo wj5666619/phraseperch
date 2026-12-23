@@ -68,6 +68,8 @@ export default function DetailPane({ entry, onClose, onChanged, onDelete }: Prop
     composingRef.current || e.nativeEvent.isComposing;
   const [textPreview, setTextPreview] = useState<TextFilePreview | null>(null);
   const [videoThumb, setVideoThumb] = useState<string | null>(null);
+  // 图片条目识别出的文字：按需取一次，列表不携带
+  const [ocrText, setOcrText] = useState("");
 
   const TEXT_EXTS = [
     "txt", "md", "markdown", "json", "log", "csv", "ini", "conf", "yml",
@@ -135,6 +137,24 @@ export default function DetailPane({ entry, onClose, onChanged, onDelete }: Prop
     void getVideoThumb(first).then((src) => {
       if (alive) setVideoThumb(src);
     });
+    return () => {
+      alive = false;
+    };
+  }, [entry]);
+
+  // 图片条目：按需取一次识别出的文字（列表不携带，省内存也省流量）。
+  useEffect(() => {
+    setOcrText("");
+    if (!entry || entry.content_type !== "image" || entry.id <= 0) return;
+    let alive = true;
+    api
+      .entryOcrText(entry.id)
+      .then((text) => {
+        if (alive) setOcrText(text);
+      })
+      .catch(() => {
+        if (alive) setOcrText("");
+      });
     return () => {
       alive = false;
     };
@@ -291,7 +311,23 @@ export default function DetailPane({ entry, onClose, onChanged, onDelete }: Prop
             <span>{tr("state.hiddenSensitive")}</span>
           </div>
         ) : imgSrc ? (
-          <img className="detail-image" src={imgSrc} alt={tr("state.imgAlt")} />
+          <>
+            <img className="detail-image" src={imgSrc} alt={tr("state.imgAlt")} />
+            {ocrText && (
+              <div className="detail-ocr">
+                <div className="detail-ocr__title">
+                  <AlignLeft size={14} /> {tr("detail.ocrText")}
+                  <button
+                    className="detail-ocr__copy"
+                    onClick={() => void api.copyText(ocrText)}
+                  >
+                    {tr("action.copy")}
+                  </button>
+                </div>
+                <pre className="detail-ocr__body">{ocrText}</pre>
+              </div>
+            )}
+          </>
         ) : entry.content_type === "video" && videoThumb ? (
           <img
             className="detail-image"

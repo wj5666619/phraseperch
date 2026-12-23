@@ -156,6 +156,16 @@ pub(crate) fn push_entry(app: &AppHandle, state: &Arc<AppState>, mut entry: Clip
     let _ = db::prune_expired(&conn, s.cleanup_days, now);
     drop(conn);
 
+    // 图片：后台识别文字进索引，让截图里的内容也能被关键词搜到。
+    // 条目加密开启时跳过 —— 明文 OCR 文本落库会绕过加密的意义。
+    if entry.content_type == "image"
+        && s.ocr_enabled
+        && !crypto::entries_encryption_enabled()
+        && !entry.content.is_empty()
+    {
+        crate::ocr::enqueue(app.clone(), Arc::clone(state), entry.id, entry.content.clone());
+    }
+
     // 顺序模式：新采集条目自动加入粘贴队列（去重）
     if s.sequential_mode {
         {

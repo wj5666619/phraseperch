@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { X, ImagePlus, Trash2, Plus, ChevronRight, File, Folder, Layers, MessageSquare } from "lucide-react";
+import { X, Search, ImagePlus, Trash2, Plus, ChevronRight, File, Folder, Layers, MessageSquare } from "lucide-react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import type { Settings, AppCleanupPolicy, UpdateStatus, ImportResult, BackupResult, EncStatus, LanStatus, LanMessage, DeviceInfo, LanPeer, AutostartStatus, ClipboardHistoryStatus, ThemePack } from "../../shared/types";
@@ -22,6 +22,29 @@ import {
   lanQrReady,
   qrText,
 } from "../../shared/utils/configQr";
+import {
+  highlightParts,
+  matchesQuery,
+  normalizeQuery,
+} from "../../shared/utils/settingsSearch";
+
+/// 当前设置页的搜索词。空串表示未检索，此时分区按左侧导航切换。
+const SettingsSearchCtx = createContext("");
+
+/// 把命中词包成 <mark>，未命中部分原样输出。
+function Highlight({ text }: { text: string }) {
+  const query = useContext(SettingsSearchCtx);
+  if (!query) return <>{text}</>;
+  const parts = highlightParts(text, query);
+  if (parts.length === 1 && !parts[0].hit) return <>{text}</>;
+  return (
+    <>
+      {parts.map((part, i) =>
+        part.hit ? <mark key={i}>{part.text}</mark> : <span key={i}>{part.text}</span>,
+      )}
+    </>
+  );
+}
 
 function Row({
   label,
@@ -34,11 +57,20 @@ function Row({
   disabled?: boolean;
   children: React.ReactNode;
 }) {
+  const query = useContext(SettingsSearchCtx);
+  // 检索态下不匹配的行直接不渲染，分组若整组不匹配由 CSS :has() 收起。
+  if (!matchesQuery(label, desc, query)) return null;
   return (
     <div className={`settings-row${disabled ? " settings-row--disabled" : ""}`}>
       <div className="settings-row__text">
-        <div className="settings-row__label">{label}</div>
-        {desc && <div className="settings-row__desc">{desc}</div>}
+        <div className="settings-row__label">
+          <Highlight text={label} />
+        </div>
+        {desc && (
+          <div className="settings-row__desc">
+            <Highlight text={desc} />
+          </div>
+        )}
       </div>
       {children}
     </div>
@@ -334,6 +366,11 @@ export default function SettingsPanel({
   const [lanPairBusy, setLanPairBusy] = useState("");
   const [lanPairMsg, setLanPairMsg] = useState("");
   const [lanAddrs, setLanAddrs] = useState<string[]>([]);
+  // 设置页检索：90+ 开关靠滚动找太费劲，检索命中后跨分区平铺、按分区归组展示。
+  const [settingsQuery, setSettingsQuery] = useState("");
+  const settingsContentRef = useRef<HTMLDivElement | null>(null);
+  const [hitRows, setHitRows] = useState(0);
+  const searching = useMemo(() => normalizeQuery(settingsQuery).length > 0, [settingsQuery]);
   const [lanSend, setLanSend] = useState("");
   const [lanError, setLanError] = useState("");
   const [lanQrOpen, setLanQrOpen] = useState(false);
@@ -1263,7 +1300,30 @@ export default function SettingsPanel({
     }
   };
 
+  // 分区显隐：检索态下一律展开，让命中项跨分区出现。
+  const hid = (key: string) => !searching && activeSection !== key;
+
+  // 命中行数只在检索态需要（用于空态提示），直接数渲染后的行，避免再维护一份索引。
+  useEffect(() => {
+    if (!searching) {
+      setHitRows(0);
+      return;
+    }
+    const rows = settingsContentRef.current?.querySelectorAll(".settings-row").length ?? 0;
+    setHitRows(rows);
+  }, [searching, settingsQuery, settings, activeSection]);
+
+  // 进入检索态时回到顶部，避免停在半截内容里看不到首条命中。
+  const wasSearching = useRef(false);
+  useEffect(() => {
+    if (searching && !wasSearching.current) {
+      settingsContentRef.current?.scrollTo({ top: 0 });
+    }
+    wasSearching.current = searching;
+  }, [searching]);
+
   return (
+    <SettingsSearchCtx.Provider value={settingsQuery}>
     <div className="settings-panel settings-panel--split">
       <nav className="settings-nav">
         {SECTION_GROUPS.map((g) => (
@@ -1281,10 +1341,41 @@ export default function SettingsPanel({
             ))}
           </div>
         ))}
+        <div className="settings-search">
+          <Search size={14} className="settings-search__icon" />
+          <input
+            className="settings-search__input"
+            value={settingsQuery}
+            placeholder={t("settings.search.placeholder")}
+            onChange={(e) => setSettingsQuery(e.target.value)}
+            spellCheck={false}
+          />
+          {searching && (
+            <span className="settings-search__count">
+              {t("settings.search.count").replace("{n}", String(hitRows))}
+            </span>
+          )}
+          {settingsQuery && (
+            <button
+              type="button"
+              className="settings-search__clear"
+              onClick={() => setSettingsQuery("")}
+              title={t("settings.search.clear")}
+            >
+              <X size={13} />
+            </button>
+          )}
+        </div>
       </nav>
-      <div className="settings-content">
+      <div
+        className={`settings-content${searching ? " settings-content--searching" : ""}`}
+        ref={settingsContentRef}
+      >
+      {searching && hitRows === 0 && (
+        <div className="settings-search__empty">{t("settings.search.empty")}</div>
+      )}
       {settingsError && <div className="hotkey-error">{settingsError}</div>}
-      <Group title={t("settings.group.general")} hidden={activeSection !== "general"}>
+      <Group title={t("settings.group.general")} hidden={hid("general")}>
         <Row label={t("settings.language")}>
           <select
             value={settings.language}
@@ -1326,7 +1417,7 @@ export default function SettingsPanel({
         </Row>
       </Group>
 
-      <Group title={t("settings.group.system")} hidden={activeSection !== "system"}>
+      <Group title={t("settings.group.system")} hidden={hid("system")}>
         <Row label={t("settings.autostart")} desc={t("settings.autostart.desc")}>
           <button
             className={`switch ${settings.autostart ? "on" : ""}`}
@@ -1422,7 +1513,7 @@ export default function SettingsPanel({
         </Row>
       </Group>
 
-      <Group title={t("settings.group.clipboard")} hidden={activeSection !== "clipboard"}>
+      <Group title={t("settings.group.clipboard")} hidden={hid("clipboard")}>
         <Row label={t("settings.deduplicate")} desc={t("settings.deduplicate.desc")}>
           <button
             className={`switch ${settings.deduplicate ? "on" : ""}`}
@@ -1459,6 +1550,12 @@ export default function SettingsPanel({
             onChange={(e) =>
               update("cleanup_days", Math.max(0, Math.floor(Number(e.target.value) || 0)))
             }
+          />
+        </Row>
+        <Row label={t("settings.ocrEnabled")} desc={t("settings.ocrEnabled.desc")}>
+          <button
+            className={`switch ${settings.ocr_enabled ? "on" : ""}`}
+            onClick={() => update("ocr_enabled", !settings.ocr_enabled)}
           />
         </Row>
         <Row label={t("settings.sequentialMode")} desc={t("settings.sequentialMode.desc")}>
@@ -1573,7 +1670,7 @@ export default function SettingsPanel({
         )}
       </Group>
 
-      <Group title={t("settings.group.rules")} hidden={activeSection !== "rules"}>
+      <Group title={t("settings.group.rules")} hidden={hid("rules")}>
         <Row label={t("settings.ignoredApps")} desc={t("settings.ignoredApps.desc")}>
           <div className="ignore-list">
             <div className="ignore-list__row">
@@ -1628,7 +1725,7 @@ export default function SettingsPanel({
         </Row>
       </Group>
 
-      <Group title={t("settings.group.privacy")} hidden={activeSection !== "privacy"}>
+      <Group title={t("settings.group.privacy")} hidden={hid("privacy")}>
         <Row label={t("settings.privacyMask")} desc={t("settings.privacyMask.desc")}>
           <button
             className={`switch ${settings.privacy_protection ? "on" : ""}`}
@@ -1749,7 +1846,7 @@ export default function SettingsPanel({
         </Row>
       </Group>
 
-      <Group title={t("settings.group.appearance")} hidden={activeSection !== "appearance"}>
+      <Group title={t("settings.group.appearance")} hidden={hid("appearance")}>
         <Row label={t("settings.skin")}>
           <select
             value={SKINS.some((x) => x.value === settings.theme) ? settings.theme : "sticky"}
@@ -1989,7 +2086,7 @@ export default function SettingsPanel({
         </Row>
       </Group>
 
-      <Group title={t("settings.group.hotkey")} hidden={activeSection !== "hotkey"}>
+      <Group title={t("settings.group.hotkey")} hidden={hid("hotkey")}>
         {HOTKEY_FIELDS.map((f) => (
           <Row key={f.key} label={t(f.labelKey)}>
             <div className="hotkey-row">
@@ -2026,7 +2123,7 @@ export default function SettingsPanel({
         {sysError && <div className="hotkey-error">{sysError}</div>}
       </Group>
 
-      <Group title={t("settings.group.lan")} hidden={activeSection !== "lan"}>
+      <Group title={t("settings.group.lan")} hidden={hid("lan")}>
         <Row label={t("settings.lanEnabled")} desc={t("settings.lanEnabled.desc")}>
           <button
             className={`switch ${settings.lan_enabled ? "on" : ""}`}
@@ -2101,7 +2198,7 @@ export default function SettingsPanel({
             </button>
           </div>
         </Row>
-        {lanWebOpen && (
+        {(lanWebOpen || searching) && (
           <>
         <Row label={t("settings.lanLocalAddrs")}>
           <span className="settings-value">
@@ -2179,7 +2276,7 @@ export default function SettingsPanel({
             {lanRecvOpen ? t("settings.lan.collapse") : t("settings.lan.expand")}
           </button>
         </Row>
-        {lanRecvOpen && (
+        {(lanRecvOpen || searching) && (
           <>
         <Row label={t("settings.lanSaveDir")} desc={t("settings.lanSaveDir.desc")}>
           <div className="ignore-list__row">
@@ -2228,7 +2325,7 @@ export default function SettingsPanel({
             {lanAdvanced ? t("settings.lan.collapse") : t("settings.lan.expand")}
           </button>
         </Row>
-        {lanAdvanced && (
+        {(lanAdvanced || searching) && (
           <>
             <Row label={t("settings.lanTarget")} desc={t("settings.lanTarget.desc")}>
               <input
@@ -2341,7 +2438,7 @@ export default function SettingsPanel({
         {lanError && <div className="hotkey-error">{lanError}</div>}
       </Group>
 
-      <Group title={t("settings.group.security")} hidden={activeSection !== "security"}>
+      <Group title={t("settings.group.security")} hidden={hid("security")}>
         <Row
           label={t("settings.encStatus")}
           desc={
@@ -2457,7 +2554,7 @@ export default function SettingsPanel({
         {encError && <div className="hotkey-error">{encError}</div>}
       </Group>
 
-      <Group title={t("settings.group.about")} hidden={activeSection !== "about"}>
+      <Group title={t("settings.group.about")} hidden={hid("about")}>
         <Row label={t("settings.currentVersion")}>
           <span className="settings-value">
             {updateStatus?.currentVersion ?? pkg.version}
@@ -2570,7 +2667,7 @@ export default function SettingsPanel({
         </Row>
       </Group>
 
-      <Group title={t("import.title")} hidden={activeSection !== "import"}>
+      <Group title={t("import.title")} hidden={hid("import")}>
         <Row label={t("import.chooseFile")} desc={t("import.desc")}>
           <div className="override-actions">
             <button
@@ -2642,7 +2739,7 @@ export default function SettingsPanel({
         )}
       </Group>
 
-      <Group title={t("backup.title")} hidden={activeSection !== "backup"}>
+      <Group title={t("backup.title")} hidden={hid("backup")}>
         <Row label={t("backup.export")} desc={t("backup.export.desc")}>
           <div className="override-actions">
             <button className="btn" disabled={backupBusy} onClick={doExportSettings}>
@@ -2728,5 +2825,6 @@ export default function SettingsPanel({
       />
       </div>
     </div>
+    </SettingsSearchCtx.Provider>
   );
 }

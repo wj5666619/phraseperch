@@ -15,9 +15,11 @@ mod hotkey;
 mod import_history;
 mod models;
 mod lan;
+mod lan_seal;
 mod light;
 mod memtrim;
 mod notify;
+mod ocr;
 mod paste;
 mod process;
 mod settings;
@@ -220,6 +222,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::list_entries,
             commands::get_entry,
+            commands::entry_ocr_text,
             commands::delete_entry,
             commands::delete_entries,
             commands::clear_history,

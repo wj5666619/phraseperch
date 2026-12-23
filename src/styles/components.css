@@ -832,6 +832,83 @@ body[data-bg="image"] .entry-card:not(.selected):not(.active):not(.checked):hove
   flex: 1;
   min-width: 0;
 }
+/* 设置项 92 个、文案 300+ 条，滚动找开关成本太高：目录行尾挂一个常在的搜索框，
+   它跟目录一起吸顶；检索命中后正文跨分区平铺，分组标题保留以便定位。 */
+.settings-search {
+  flex: 1 1 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-pill);
+  background: var(--bg-element);
+}
+.settings-search:focus-within {
+  border-color: var(--accent);
+  background: var(--bg-panel);
+}
+.settings-search__icon {
+  flex: none;
+  color: var(--text-muted);
+}
+.settings-search__input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 12.5px;
+  padding: 2px 0;
+}
+.settings-search__input::placeholder {
+  color: var(--text-muted);
+}
+.settings-search__count {
+  flex: none;
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.settings-search__clear {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-muted);
+}
+.settings-search__clear:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.settings-search__empty {
+  padding: 18px 4px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+  text-align: center;
+}
+/* 检索态：整组没有命中行时整组收起，避免只剩一个空标题。
+   用 :has() 而不是逐组统计，省掉一层状态同步。 */
+.settings-content--searching .settings-group:not(:has(.settings-row)) {
+  display: none;
+}
+.settings-content--searching .settings-row__label mark,
+.settings-content--searching .settings-row__desc mark {
+  background: color-mix(in srgb, var(--accent) 26%, transparent);
+  color: inherit;
+  border-radius: 3px;
+  padding: 0 1px;
+}
+/* 检索态下分组标题带一点强调，便于在长列表里跳读 */
+.settings-content--searching .settings-group__title {
+  color: var(--text-secondary);
+}
 /* 矮窗（≤660 高）里目录胶囊换成单行横滚：四行胶囊要吃掉 110+ px，
    正文可视区只剩一半，用户会觉得「下面的设置拉不出来」。 */
 @media (max-height: 660px) {
@@ -2063,6 +2140,53 @@ body[data-font="2"] .entry-card__preview {
 .file-list__missing {
   font-size: 12px;
   color: var(--text-secondary);
+}
+
+/* 图片文字（OCR）：详情里跟在图片下方，长文本自身滚动，不把面板撑开 */
+.detail-ocr {
+  margin: 8px 0 0;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-control);
+  background: var(--bg-input);
+  overflow: hidden;
+}
+
+.detail-ocr__title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.detail-ocr__copy {
+  margin-left: auto;
+  padding: 1px 8px;
+  font-size: 11px;
+  color: var(--text-secondary);
+  background: transparent;
+  border: 1px solid var(--line-soft);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.detail-ocr__copy:hover {
+  color: var(--text-primary);
+  border-color: var(--accent);
+}
+
+.detail-ocr__body {
+  margin: 0;
+  padding: 8px 10px;
+  max-height: 180px;
+  overflow: auto;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
 .text-file-preview {

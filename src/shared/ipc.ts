@@ -22,6 +22,9 @@ export const api = {
   getEntry(id: number): Promise<ClipboardEntry> {
     return invoke("get_entry", { id });
   },
+  entryOcrText(id: number): Promise<string> {
+    return invoke("entry_ocr_text", { id });
+  },
   deleteEntry(id: number): Promise<void> {
     return invoke("delete_entry", { id });
   },

@@ -41,6 +41,11 @@ export const zhDict: Record<string, string> = {
   "settings.nav.clipboard": "剪贴板",
   "settings.nav.sync": "同步与传输",
   "settings.nav.data": "数据与安全",
+
+  "settings.search.placeholder": "搜索设置项：热键、端口、脱敏…",
+  "settings.search.count": "命中 {n} 项",
+  "settings.search.clear": "清除搜索",
+  "settings.search.empty": "没有匹配的设置项，换个关键词试试",
   "settings.group.general": "常规设置",
   "settings.group.about": "关于与更新",
   "settings.group.sync": "同步与传输",
@@ -136,6 +141,7 @@ export const zhDict: Record<string, string> = {
   // 详情
   "detail.addTagPlaceholder": "添加标签…",
   "detail.note": "备注",
+  "detail.ocrText": "图片文字",
   "detail.notePlaceholder": "写点备注…",
   "detail.plainTitle": "仅复制纯文本内容",
   "detail.externalTitle": "用系统默认应用打开（文本编辑保存后自动回写）",
@@ -211,6 +217,9 @@ export const zhDict: Record<string, string> = {
   "settings.captureRich.desc": "保留复制内容的格式信息",
   "settings.cleanupDays": "历史保留天数",
   "settings.cleanupDays.desc": "非置顶条目超过天数自动清理，0 表示永不过期",
+  "settings.ocrEnabled": "识别图片文字",
+  "settings.ocrEnabled.desc":
+    "用系统自带 OCR 认出截图里的文字存进索引，搜「验证码」也能找到图片；条目加密开启时不生效",
   "settings.richPreview": "富文本预览",
   "settings.richPreview.desc": "在详情中渲染富文本格式与图片预览",
   "settings.numberPaste": "数字键粘贴",

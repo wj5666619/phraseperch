@@ -8,6 +8,7 @@
 
 use crate::crypto;
 use crate::db;
+use crate::lan_seal;
 use crate::models::{self, ClipboardEntry};
 use crate::state::AppState;
 use axum::{
@@ -18,6 +19,8 @@ use axum::{
     routing::{get, post},
     Json, Router,
 };
+use base64::engine::general_purpose::STANDARD as B64;
+use base64::Engine as _;
 use arboard::Clipboard;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -28,6 +31,7 @@ use std::time::Duration;
 use std::sync::{Arc, Mutex, OnceLock};
 use tauri::AppHandle;
 use tauri_plugin_opener::OpenerExt;
+use tokio::io::AsyncReadExt;
 use tokio::net::TcpListener;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
@@ -479,6 +483,9 @@ async fn ingest_upload(
     let mut sender_name = "局域网设备".to_string();
     let mut sender_id = String::new();
     let mut file_path: Option<PathBuf> = None;
+    // 加密标记可能排在文件字段之后，所以先攒着字节，循环结束再决定是否解密。
+    let mut enc = false;
+    let mut pending: Option<(String, Vec<u8>)> = None;
 
     while let Some(field) = multipart
         .next_field()
@@ -498,11 +505,22 @@ async fn ingest_upload(
             sender_id = value.trim().to_string();
             continue;
         }
+        if name == "enc" {
+            enc = field.text().await.unwrap_or_default().trim() == "1";
+            continue;
+        }
         let file_name = field
             .file_name()
             .map(|n| n.to_string())
             .unwrap_or_else(|| format!("file-{}", now()));
         let bytes = field.bytes().await.map_err(|e| e.to_string())?;
+        pending = Some((file_name, bytes.to_vec()));
+    }
+
+    if let Some((file_name, mut bytes)) = pending {
+        if enc {
+            bytes = lan_seal::open(&seal_keys(&ctx.state), &bytes).map_err(|e| e)?;
+        }
         let safe = sanitize_name(&friendly_incoming_name(&file_name));
         let dest = unique_dest(&dir, &safe);
         std::fs::write(&dest, &bytes).map_err(|e| e.to_string())?;
@@ -556,6 +574,7 @@ async fn upload_chunk_handler(
     let mut sender_name = "局域网设备".to_string();
     let mut sender_id = String::new();
     let mut bytes: Option<Vec<u8>> = None;
+    let mut enc = false;
 
     while let Some(field) = multipart
         .next_field()
@@ -592,6 +611,9 @@ async fn upload_chunk_handler(
             "sender_id" => {
                 sender_id = field.text().await.unwrap_or_default().trim().to_string()
             }
+            "enc" => {
+                enc = field.text().await.unwrap_or_default().trim() == "1";
+            }
             "file" => {
                 bytes = Some(
                     field
@@ -608,13 +630,18 @@ async fn upload_chunk_handler(
     if file_name.is_empty() || bytes.is_none() {
         return Err((StatusCode::BAD_REQUEST, "缺少分片数据".to_string()));
     }
+    let mut bytes = bytes.unwrap();
+    if enc {
+        bytes = lan_seal::open(&seal_keys(&ctx.state), &bytes)
+            .map_err(|e| (StatusCode::BAD_REQUEST, e))?;
+    }
     let file_name = sanitize_name(&file_name);
     let cdir = chunk_dir(&ctx.state, &file_name);
     std::fs::create_dir_all(&cdir).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
 
     // 写分片（重试时覆盖同序号 part）。异步写，避免大分片阻塞 runtime。
     let part_path = cdir.join(format!("{chunk_index}.part"));
-    tokio::fs::write(&part_path, &bytes.unwrap())
+    tokio::fs::write(&part_path, &bytes)
         .await
         .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
 
@@ -700,6 +727,8 @@ async fn upload_folder_handler(
     let mut sender_id = String::new();
     let mut count = 0usize;
     let mut first_path: Option<String> = None;
+    // 客户端若声明加密，文件体按 PP1 信封解开再落盘；enc 需排在文件字段之前。
+    let mut enc = false;
 
     while let Some(field) = multipart
         .next_field()
@@ -718,7 +747,17 @@ async fn upload_folder_handler(
             sender_id = field.text().await.unwrap_or_default().trim().to_string();
             continue;
         }
-        let bytes = field.bytes().await.map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?;
+        if rel == "enc" {
+            enc = field.text().await.unwrap_or_default().trim() == "1";
+            continue;
+        }
+        let raw_bytes = field.bytes().await.map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?;
+        let bytes = if enc {
+            lan_seal::open(&seal_keys(&ctx.state), &raw_bytes)
+                .map_err(|e| (StatusCode::BAD_REQUEST, e))?
+        } else {
+            raw_bytes.to_vec()
+        };
         // 清洗相对路径，剔除路径穿越段，逐段消毒后重组
         let rel_parts: Vec<String> = rel
             .split('/')
@@ -880,7 +919,12 @@ fn fingerprint_of(hasher: Sha256) -> String {
 // ---- HTTP handlers ----
 
 /// 把磁盘文件包成流式响应：大文件不再整份读进内存，也不会卡住 async 运行时。
-async fn stream_file_response(path: &str) -> Result<Response, (StatusCode, String)> {
+/// 回传文件字节。`keys` 有值时按 256 KB 明文块封成 `[4B BE 长度][PP1 信封]` 的流，
+/// 边读边加密，峰值内存只有一块；否则按原始字节直传（旧对端兼容）。
+async fn stream_file_response(
+    path: &str,
+    keys: Option<lan_seal::LanKeys>,
+) -> Result<Response, (StatusCode, String)> {
     let file = tokio::fs::File::open(path)
         .await
         .map_err(|e| (StatusCode::NOT_FOUND, format!("文件不可读：{e}")))?;
@@ -889,6 +933,37 @@ async fn stream_file_response(path: &str) -> Result<Response, (StatusCode, Strin
         .await
         .map(|m| m.len())
         .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    if let Some(keys) = keys {
+        const BLOCK: usize = 256 * 1024;
+        let state = (tokio::io::BufReader::new(file), keys, vec![0u8; BLOCK]);
+        let stream = futures_util::stream::unfold(
+            state,
+            |(mut reader, keys, mut buf)| async move {
+                let mut filled = 0usize;
+                while filled < buf.len() {
+                    match reader.read(&mut buf[filled..]).await {
+                        Ok(0) => break,
+                        Ok(n) => filled += n,
+                        Err(_) => break,
+                    }
+                }
+                if filled == 0 {
+                    return None;
+                }
+                let sealed = lan_seal::seal(&keys, &buf[..filled]);
+                let mut out = Vec::with_capacity(4 + sealed.len());
+                out.extend_from_slice(&(sealed.len() as u32).to_be_bytes());
+                out.extend_from_slice(&sealed);
+                let chunk = axum::body::Bytes::from(out);
+                Some((Ok::<_, std::io::Error>(chunk), (reader, keys, buf)))
+            },
+        );
+        let mut resp = Body::from_stream(stream).into_response();
+        let headers = resp.headers_mut();
+        headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/octet-stream"));
+        headers.insert("X-Lan-Enc", HeaderValue::from_static("1"));
+        return Ok(resp);
+    }
     let body = Body::from_stream(ReaderStream::new(tokio::io::BufReader::new(file)));
     let mut resp = body.into_response();
     let headers = resp.headers_mut();
@@ -918,7 +993,7 @@ async fn download_handler(
         .lines()
         .find(|p| !p.trim().is_empty())
         .unwrap_or("");
-    stream_file_response(first.trim()).await
+    stream_file_response(first.trim(), if wants_enc(&headers) { Some(seal_keys(&ctx.state)) } else { None }).await
 }
 
 /// 入站文件落盘时会加时间戳前缀（`1797848274873-x.png`），对端拉取时只知道原始文件名，
@@ -1000,13 +1075,19 @@ async fn pull_handler(
         .lines()
         .find(|p| !p.trim().is_empty() && PathBuf::from(p.trim()).exists())
         .unwrap_or("");
-    stream_file_response(first.trim()).await
+    stream_file_response(first.trim(), if wants_enc(&headers) { Some(seal_keys(&ctx.state)) } else { None }).await
 }
 
 /// 根路径：给手机浏览器看的互传页面。页面本身不含任何内容数据，
 /// 配对与收发都要令牌，所以公开静态页不会泄露剪贴板内容。
-async fn index_handler() -> Html<&'static str> {
-    Html(WEB_INDEX)
+/// 页面不缓存：加密协议随版本走，手机留着旧页面会出现「解不开」的假故障。
+async fn index_handler() -> Response {
+    let mut resp = Html(WEB_INDEX).into_response();
+    resp.headers_mut().insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("no-store, must-revalidate"),
+    );
+    resp
 }
 
 /// 网页版读取「最近互传」：只回传局域网通道历史，不是整份剪贴板，
@@ -1023,7 +1104,7 @@ async fn web_state_handler(
     AxumState(ctx): AxumState<LanCtx>,
     headers: HeaderMap,
     Query(query): Query<HashMap<String, String>>,
-) -> Result<Json<WebState>, (StatusCode, String)> {
+) -> Result<Json<serde_json::Value>, (StatusCode, String)> {
     check_auth(&ctx.state, &headers, &query)?;
     touch_active();
     // 网页每次轮询都算一次「在线」心跳
@@ -1034,11 +1115,15 @@ async fn web_state_handler(
     if messages.len() > 60 {
         messages = messages.split_off(messages.len() - 60);
     }
-    Ok(Json(WebState {
-        device_id,
-        device_name,
-        messages,
-    }))
+    json_maybe_sealed(
+        &ctx.state,
+        wants_enc(&headers),
+        &WebState {
+            device_id,
+            device_name,
+            messages,
+        },
+    )
 }
 
 /// 网页读取电脑最近的文字条目（只读、需令牌），让互传变成双向：
@@ -1058,7 +1143,7 @@ async fn clips_handler(
     AxumState(ctx): AxumState<LanCtx>,
     headers: HeaderMap,
     Query(query): Query<HashMap<String, String>>,
-) -> Result<Json<Vec<WebClip>>, (StatusCode, String)> {
+) -> Result<Json<serde_json::Value>, (StatusCode, String)> {
     check_auth(&ctx.state, &headers, &query)?;
     touch_active();
     mark_web_session(query.get("cid").map(|s| s.as_str()).unwrap_or(""));
@@ -1072,7 +1157,7 @@ async fn clips_handler(
         db::list_entries(&conn, None, Some("text"), None, false, None, None, None, true, limit, 0)
             .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
     };
-    let out = rows
+    let out: Vec<WebClip> = rows
         .into_iter()
         .map(|e| {
             let mut content = e.content;
@@ -1090,7 +1175,7 @@ async fn clips_handler(
             }
         })
         .collect();
-    Ok(Json(out))
+    json_maybe_sealed(&ctx.state, wants_enc(&headers), &out)
 }
 
 async fn status_handler(AxumState(ctx): AxumState<LanCtx>) -> Json<LanStatus> {
@@ -1132,10 +1217,14 @@ async fn send_text_handler(
     AxumState(ctx): AxumState<LanCtx>,
     headers: HeaderMap,
     Query(query): Query<HashMap<String, String>>,
-    Json(payload): Json<TextPayload>,
+    Json(body): Json<serde_json::Value>,
 ) -> Result<Json<LanMessage>, (StatusCode, String)> {
     check_auth(&ctx.state, &headers, &query)?;
     touch_active();
+    let raw = serde_json::to_vec(&body).unwrap_or_default();
+    let plain = unwrap_envelope(&ctx.state, &raw)?;
+    let payload: TextPayload = serde_json::from_slice(&plain)
+        .map_err(|e| (StatusCode::BAD_REQUEST, format!("载荷格式错误：{e}")))?;
     Ok(Json(ingest_text(&ctx, payload)))
 }
 
@@ -1588,6 +1677,69 @@ fn local_device(state: &Arc<AppState>) -> (String, String) {
     (s.device_id.clone(), s.device_name.clone())
 }
 
+// ===== 传输内容加密 =====
+// 令牌只能证明「谁在说话」，证明不了「别人听不到」。这条链路上跑的是照片和验证码，
+// 所以在 HTTP 之上再套一层 PP1 信封：手机网页与本机都按同一套派生规则加解密。
+
+/// 入站请求是否要求加密回包：新版页面与新版客户端都会带 `X-Lan-Enc: 1`。
+fn wants_enc(headers: &HeaderMap) -> bool {
+    headers
+        .get("X-Lan-Enc")
+        .and_then(|v| v.to_str().ok())
+        .map(|v| v.trim() == "1")
+        .unwrap_or(false)
+}
+
+/// 服务端密钥：由本机配对令牌派生。
+/// 令牌正常只生成一次，但仍按「令牌是否变化」判定缓存，
+/// 避免有人手改 settings.json 换了令牌后缓存还停在旧值、整条链路解不开。
+fn seal_keys(state: &Arc<AppState>) -> lan_seal::LanKeys {
+    static CACHE: OnceLock<Mutex<(String, lan_seal::LanKeys)>> = OnceLock::new();
+    let token = local_token(state);
+    let cache = CACHE.get_or_init(|| Mutex::new((String::new(), lan_seal::derive(""))));
+    let mut guard = cache.lock_ok();
+    if guard.0 != token {
+        *guard = (token.clone(), lan_seal::derive(&token));
+    }
+    guard.1.clone()
+}
+
+/// 解信封：`{"enc":"1","data":"base64"}` → 原始字节。非信封原样返回，
+/// 这样手机留着旧页面（未带 enc）时仍能走明文，不至于整条链路失效。
+fn unwrap_envelope(state: &Arc<AppState>, raw: &[u8]) -> Result<Vec<u8>, (StatusCode, String)> {
+    let Ok(value) = serde_json::from_slice::<serde_json::Value>(raw) else {
+        return Ok(raw.to_vec());
+    };
+    if value.get("enc").and_then(|v| v.as_str()) != Some("1") {
+        return Ok(raw.to_vec());
+    }
+    let b64 = value.get("data").and_then(|v| v.as_str()).unwrap_or("");
+    let sealed = B64
+        .decode(b64)
+        .map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?;
+    lan_seal::open(&seal_keys(state), &sealed).map_err(|e| (StatusCode::BAD_REQUEST, e))
+}
+
+/// 读接口统一回包：要求加密时把整个 JSON 封成信封，否则按原文返回。
+fn json_maybe_sealed<T: Serialize>(
+    state: &Arc<AppState>,
+    enc: bool,
+    value: &T,
+) -> Result<Json<serde_json::Value>, (StatusCode, String)> {
+    let raw = serde_json::to_vec(value)
+        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    if !enc {
+        return serde_json::from_slice(&raw)
+            .map(Json)
+            .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()));
+    }
+    let sealed = lan_seal::seal(&seal_keys(state), &raw);
+    Ok(Json(serde_json::json!({
+        "enc": "1",
+        "data": B64.encode(sealed),
+    })))
+}
+
 /// 在线设备明细列表。
 #[tauri::command]
 pub fn lan_devices() -> Vec<DeviceInfo> {
@@ -1645,10 +1797,18 @@ pub async fn lan_send_text(
             sender_name: sender_name.clone(),
             content: content.clone(),
         };
+        // 出站一律封包：对端用同一把配对令牌派生密钥，明文只在两端内存里出现。
+        let plain = serde_json::to_vec(&payload).map_err(|e| e.to_string())?;
+        let sealed = lan_seal::seal(
+            &lan_seal::derive(&settings.lan_target_token),
+            &plain,
+        );
+        let envelope = serde_json::json!({ "enc": "1", "data": B64.encode(sealed) });
         let resp = client
             .post(format!("{target}/send_text"))
-            .json(&payload)
+            .json(&envelope)
             .header("X-Lan-Token", &settings.lan_target_token)
+            .header("X-Lan-Enc", "1")
             .send()
             .await
             .map_err(|e| e.to_string())?;
@@ -1694,8 +1854,9 @@ pub async fn lan_send_file(
         .unwrap_or("file")
         .to_string();
 
-    // 流式上传：不再把整个文件读进内存，几 GB 的文件也只占一个读缓冲。
-    let file = tokio::fs::File::open(&first)
+    // 分片加密上传：每片按 PP1 封包再发，服务端逐片解开后合并。
+    // 这样既保住「内存只占一片」，也让电脑↔电脑传文件不再走明文。
+    let mut file = tokio::fs::File::open(&first)
         .await
         .map_err(|e| format!("读取文件失败：{e}"))?;
     let len = file
@@ -1705,27 +1866,50 @@ pub async fn lan_send_file(
         .map_err(|e| format!("读取文件失败：{e}"))?;
 
     let (sender_id, sender_name) = local_device(&state);
-    let stream = ReaderStream::new(tokio::io::BufReader::new(file));
-    let part = reqwest::multipart::Part::stream_with_length(reqwest::Body::wrap_stream(stream), len)
-        .file_name(file_name);
-    let form = reqwest::multipart::Form::new()
-        .text("sender_id", sender_id.clone())
-        .text("sender_name", sender_name.clone())
-        .part("file", part);
+    const CHUNK: usize = 1536 * 1024;
+    let total = (((len + CHUNK as u64 - 1) / CHUNK as u64).max(1)) as i32;
+    let keys = lan_seal::derive(&settings.lan_target_token);
     // 大文件按 30 分钟算，超时只看整体传输，不看单个读写停顿。
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(30 * 60))
         .build()
         .map_err(|e| e.to_string())?;
-    let resp = client
-        .post(format!("{target}/upload"))
-        .multipart(form)
-        .header("X-Lan-Token", &settings.lan_target_token)
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
-    if !resp.status().is_success() {
-        return Err(format!("远端返回 {}", resp.status()));
+    for index in 0..total {
+        let mut buf = vec![0u8; CHUNK];
+        let mut filled = 0usize;
+        while filled < CHUNK {
+            match file.read(&mut buf[filled..]).await {
+                Ok(0) => break,
+                Ok(n) => filled += n,
+                Err(e) => return Err(format!("读取文件失败：{e}")),
+            }
+        }
+        if filled == 0 && index > 0 {
+            break;
+        }
+        let sealed = lan_seal::seal(&keys, &buf[..filled]);
+        let form = reqwest::multipart::Form::new()
+            .text("file_name", file_name.clone())
+            .text("chunk_index", index.to_string())
+            .text("chunk_total", total.to_string())
+            .text("sender_id", sender_id.clone())
+            .text("sender_name", sender_name.clone())
+            .text("enc", "1")
+            .part(
+                "file",
+                reqwest::multipart::Part::bytes(sealed).file_name(file_name.clone()),
+            );
+        let resp = client
+            .post(format!("{target}/upload_chunk"))
+            .multipart(form)
+            .header("X-Lan-Token", &settings.lan_target_token)
+            .header("X-Lan-Enc", "1")
+            .send()
+            .await
+            .map_err(|e| e.to_string())?;
+        if !resp.status().is_success() {
+            return Err(format!("远端返回 {}", resp.status()));
+        }
     }
 
     let msg = LanMessage {
@@ -1782,12 +1966,21 @@ pub async fn lan_pull_file(
         .get(format!("{target}/pull"))
         .header("X-File-Name", &name)
         .header("X-Lan-Token", &settings.lan_target_token)
+        .header("X-Lan-Enc", "1")
         .send()
         .await
         .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
         return Err(format!("对端返回 {}", resp.status()));
     }
+    // 对端按块封包（`[4B BE 长度][PP1 信封]`）时这里逐块解；旧对端返回明文则原样落盘。
+    let enc = resp
+        .headers()
+        .get("X-Lan-Enc")
+        .and_then(|v| v.to_str().ok())
+        .map(|v| v.trim() == "1")
+        .unwrap_or(false);
+    let keys = lan_seal::derive(&settings.lan_target_token);
 
     // 边收边落盘，再接流式哈希：几 GB 的条目也只占一个块缓冲。
     use tokio::io::AsyncWriteExt;
@@ -1797,8 +1990,25 @@ pub async fn lan_pull_file(
     let tmp = incoming.join(format!("{}-{safe}.part", now()));
     {
         let mut out = tokio::fs::File::create(&tmp).await.map_err(|e| e.to_string())?;
+        let mut pending: Vec<u8> = Vec::new();
         while let Some(chunk) = resp.chunk().await.map_err(|e| e.to_string())? {
-            out.write_all(&chunk).await.map_err(|e| e.to_string())?;
+            if !enc {
+                out.write_all(&chunk).await.map_err(|e| e.to_string())?;
+                continue;
+            }
+            pending.extend_from_slice(&chunk);
+            loop {
+                if pending.len() < 4 {
+                    break;
+                }
+                let n = u32::from_be_bytes([pending[0], pending[1], pending[2], pending[3]]) as usize;
+                if pending.len() < 4 + n {
+                    break;
+                }
+                let plain = lan_seal::open(&keys, &pending[4..4 + n]).map_err(|e| e)?;
+                out.write_all(&plain).await.map_err(|e| e.to_string())?;
+                pending.drain(..4 + n);
+            }
         }
         out.flush().await.map_err(|e| e.to_string())?;
     }

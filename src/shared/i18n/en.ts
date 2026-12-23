@@ -41,6 +41,11 @@ export const enDict: Record<string, string> = {
   "settings.nav.clipboard": "Clipboard",
   "settings.nav.sync": "Sync & transfer",
   "settings.nav.data": "Data & security",
+
+  "settings.search.placeholder": "Search settings: hotkey, port, masking…",
+  "settings.search.count": "{n} matches",
+  "settings.search.clear": "Clear search",
+  "settings.search.empty": "No matching settings — try another keyword",
   "settings.group.general": "General",
   "settings.group.about": "About & updates",
   "settings.group.sync": "Sync & transfer",
@@ -136,6 +141,7 @@ export const enDict: Record<string, string> = {
   // Detail
   "detail.addTagPlaceholder": "Add tag…",
   "detail.note": "Note",
+  "detail.ocrText": "Text in image",
   "detail.notePlaceholder": "Add a note…",
   "detail.plainTitle": "Copy plain text only",
   "detail.externalTitle": "Open with the default app (saved edits write back automatically)",
@@ -211,6 +217,9 @@ export const enDict: Record<string, string> = {
   "settings.captureRich.desc": "Preserve formatting",
   "settings.cleanupDays": "Keep history days",
   "settings.cleanupDays.desc": "Auto-prune unpinned clips after N days; 0 = never",
+  "settings.ocrEnabled": "Read text in images",
+  "settings.ocrEnabled.desc":
+    "Runs the built-in Windows OCR and indexes the text, so searching a code can find the screenshot; disabled while clip encryption is on",
   "settings.richPreview": "Rich preview",
   "settings.richPreview.desc": "Render rich formatting and image previews in the detail pane",
   "settings.numberPaste": "Number-key paste",

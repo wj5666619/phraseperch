@@ -187,6 +187,17 @@ pub fn list_entries(
     Ok(out)
 }
 
+/// 读取图片条目识别出的文字（OCR）。列表不携带这串文本，详情按需取一次，
+/// 这样即使 OCR 很有料也不会把几百条历史撑大。
+#[tauri::command]
+pub fn entry_ocr_text(state: AppStateState, id: i64) -> Result<String, String> {
+    if id < 0 {
+        return Ok(String::new());
+    }
+    let conn = lock_db(&state);
+    db::ocr_text_of(&conn, id).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 pub fn get_entry(state: AppStateState, id: i64) -> Result<Option<ClipboardEntry>, String> {
     if let Some(m) = find_memory(state.inner(), id) {

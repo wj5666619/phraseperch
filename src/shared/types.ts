@@ -101,6 +101,8 @@ export interface Settings {
   auto_download_update: boolean;
   custom_background: string;
   cleanup_days: number;
+  /** 图片文字识别：截图里的文字进搜索索引（条目加密开启时不生效） */
+  ocr_enabled: boolean;
   show_search: boolean;
   show_tags: boolean;
   show_time: boolean;

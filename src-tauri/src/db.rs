@@ -27,12 +27,21 @@ fn encrypt_entry(text: &str, ctype: &str) -> String {
     crypto::seal_entry(&key, text)
 }
 
-/// 解密后条目是否命中关键词（大小写不敏感，匹配正文/预览/来源应用/标签）。
-fn entry_matches(e: &ClipboardEntry, needle: &str) -> bool {
-    e.content.to_lowercase().contains(needle)
-        || e.preview.to_lowercase().contains(needle)
-        || e.source_app.to_lowercase().contains(needle)
-        || e.tags.iter().any(|t| t.to_lowercase().contains(needle))
+/// 解密后条目是否命中全部关键词（大小写不敏感，匹配正文/预览/来源应用/标签）。
+fn entry_matches(e: &ClipboardEntry, needles: &[String]) -> bool {
+    if needles.is_empty() {
+        return true;
+    }
+    let content = e.content.to_lowercase();
+    let preview = e.preview.to_lowercase();
+    let app = e.source_app.to_lowercase();
+    let tags: Vec<String> = e.tags.iter().map(|t| t.to_lowercase()).collect();
+    needles.iter().all(|n| {
+        content.contains(n)
+            || preview.contains(n)
+            || app.contains(n)
+            || tags.iter().any(|t| t.contains(n))
+    })
 }
 
 pub fn init_db(conn: &Connection) -> Result<()> {
@@ -85,6 +94,11 @@ fn migrate(conn: &Connection) -> Result<()> {
     }
     if !cols.contains(&"device_name".to_string()) {
         conn.execute_batch("ALTER TABLE entries ADD COLUMN device_name TEXT NOT NULL DEFAULT ''")?;
+    }
+    // 图片文字（OCR）：让截图里的内容也能被关键词搜到。
+    // 仅在不开启条目加密时写入，避免把图片里的敏感文字明文落到库里。
+    if !cols.contains(&"ocr_text".to_string()) {
+        conn.execute_batch("ALTER TABLE entries ADD COLUMN ocr_text TEXT NOT NULL DEFAULT ''")?;
     }
     Ok(())
 }
@@ -191,21 +205,35 @@ pub fn list_entries(
     let mut args: Vec<rusqlite::types::Value> = Vec::new();
 
     let q = search.filter(|s| !s.trim().is_empty());
+    // 多个关键词按空格拆开、全部命中才算命中（"chrome 验证码" 只留下两者都有的条目），
+    // 比整串当子串更符合直觉：用户不会为了搜两个词先去对齐它们在正文里的先后顺序。
+    let needles: Vec<String> = q
+        .map(|raw| {
+            raw.split_whitespace()
+                .filter(|w| !w.is_empty())
+                .map(|w| w.to_lowercase())
+                .collect()
+        })
+        .unwrap_or_default();
 
-    if let Some(raw) = q {
-        let like = format!("%{raw}%");
-        if !enc {
-            sql.push_str(" AND (content LIKE ? OR source_app LIKE ? OR tags LIKE ? OR preview LIKE ?)");
-            args.push(like.clone().into());
-            args.push(like.clone().into());
-            args.push(like.clone().into());
-            args.push(like.into());
-        } else {
-            // 密文正文无法 SQL 模糊匹配，正文匹配交内存解密复核；来源应用/标签/预览为明文，先 SQL 粗筛缩小候选集。
+    if !needles.is_empty() && !enc {
+        for word in &needles {
+            sql.push_str(
+                " AND (content LIKE ? OR source_app LIKE ? OR tags LIKE ? OR preview LIKE ? OR ocr_text LIKE ?)",
+            );
+            let like = format!("%{word}%");
+            for _ in 0..5 {
+                args.push(like.clone().into());
+            }
+        }
+    } else if !needles.is_empty() {
+        // 密文正文无法 SQL 模糊匹配，正文匹配交内存解密复核；来源应用/标签/预览为明文，先 SQL 粗筛缩小候选集。
+        for word in &needles {
             sql.push_str(" AND (source_app LIKE ? OR tags LIKE ? OR preview LIKE ?)");
-            args.push(like.clone().into());
-            args.push(like.clone().into());
-            args.push(like.into());
+            let like = format!("%{word}%");
+            for _ in 0..3 {
+                args.push(like.clone().into());
+            }
         }
     }
     if let Some(t) = type_filter.filter(|s| !s.is_empty()) {
@@ -233,22 +261,38 @@ pub fn list_entries(
     }
 
     let order = if sort_desc { "DESC" } else { "ASC" };
-    let order_clause = format!(
-        " ORDER BY is_pinned DESC, CASE WHEN is_pinned = 1 THEN pinned_order ELSE sort_at END {order}, sort_at {order}"
-    );
+    // 相关性优先于时间：搜「密码」时，正文就叫「密码」的条目应该排在长文里顺带提到它的条目前面。
+    // 只用第一个关键词算相关度（多词时它最可能是用户"真正想找的东西"），同档内仍按置顶/时间。
+    let mut order_clause = String::new();
+    if !enc {
+        if let Some(first) = needles.first() {
+            order_clause.push_str(
+                " ORDER BY CASE WHEN content = ? THEN 0 WHEN content LIKE ? THEN 1 WHEN content LIKE ? THEN 2 ELSE 3 END ASC,",
+            );
+            args.push(first.clone().into());
+            args.push(format!("{first}%").into());
+            args.push(format!("%{first}%").into());
+        } else {
+            order_clause.push_str(" ORDER BY");
+        }
+    } else {
+        order_clause.push_str(" ORDER BY");
+    }
+    order_clause.push_str(&format!(
+        " is_pinned DESC, CASE WHEN is_pinned = 1 THEN pinned_order ELSE sort_at END {order}, sort_at {order}"
+    ));
 
     // 加密开启且按关键词搜索：密文正文无法下推 SQL，流式遍历候选、逐条解密复核，
     // 命中累计到「偏移 + 页大小」即提前停止，避免全量解密物化后再过滤。
-    if enc && q.is_some() {
+    if enc && !needles.is_empty() {
         sql.push_str(&order_clause);
         let mut stmt = conn.prepare(&sql)?;
-        let needle = q.unwrap().to_lowercase();
         let need = offset.max(0) as usize + limit.max(0) as usize;
         let mut filtered: Vec<ClipboardEntry> = Vec::with_capacity(need.min(128));
         let rows = stmt.query_map(rusqlite::params_from_iter(args.iter()), row_to_entry)?;
         for row in rows {
             let e = row?;
-            if entry_matches(&e, &needle) {
+            if entry_matches(&e, &needles) {
                 filtered.push(e);
                 if filtered.len() >= need {
                     break;
@@ -285,6 +329,22 @@ pub fn get_entry(conn: &Connection, id: i64) -> Result<Option<ClipboardEntry>> {
 pub fn delete_entry(conn: &Connection, id: i64) -> Result<()> {
     conn.execute("DELETE FROM entries WHERE id = ?1", params![id])?;
     Ok(())
+}
+
+/// 写入图片文字（OCR 结果），只更新这一列，不动条目其它状态。
+pub fn set_ocr_text(conn: &Connection, id: i64, text: &str) -> Result<()> {
+    conn.execute(
+        "UPDATE entries SET ocr_text = ?1 WHERE id = ?2",
+        params![text, id],
+    )?;
+    Ok(())
+}
+
+/// 读取某条的图片文字，供详情面板按需展示（列表不携带，省流量）。
+pub fn ocr_text_of(conn: &Connection, id: i64) -> Result<String> {
+    let mut stmt = conn.prepare("SELECT ocr_text FROM entries WHERE id = ?1")?;
+    let mut rows = stmt.query_map(params![id], |r| r.get::<_, String>(0))?;
+    Ok(rows.next().transpose()?.unwrap_or_default())
 }
 
 /// 统计仍引用某图片路径（content 或 thumbnail）的条目数；同指纹图片被多条目共享，
@@ -547,6 +607,10 @@ pub fn prune_expired(conn: &Connection, days: i64, now: i64) -> Result<()> {
 /// 返回发生变更的条目数。
 pub fn migrate_entries(conn: &Connection, encrypt: bool) -> Result<usize> {
     let Some(key) = crypto::runtime_key() else { return Ok(0) };
+    // 开启加密时顺手清掉图片文字：它一直是明文索引，留着就绕过了加密的意义。
+    if encrypt {
+        conn.execute("UPDATE entries SET ocr_text = '' WHERE ocr_text <> ''", [])?;
+    }
     let mut stmt = conn.prepare(
         "SELECT id, content_type, content, html_content FROM entries",
     )?;
@@ -588,4 +652,103 @@ pub fn migrate_entries(conn: &Connection, encrypt: bool) -> Result<usize> {
         changed += 1;
     }
     Ok(changed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn mem() -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        init_db(&conn).unwrap();
+        conn
+    }
+
+    fn entry(ctype: &str, content: &str, preview: &str, sort_at: i64) -> ClipboardEntry {
+        ClipboardEntry {
+            id: 0,
+            content_type: ctype.to_string(),
+            content: content.to_string(),
+            html_content: None,
+            source_app: String::new(),
+            source_app_path: None,
+            thumbnail: None,
+            timestamp: sort_at,
+            created_at: sort_at,
+            last_used_at: 0,
+            sort_at,
+            preview: preview.to_string(),
+            is_pinned: false,
+            is_favorite: false,
+            is_external: false,
+            pinned_order: 0,
+            file_preview_exists: true,
+            app_icon: None,
+            file_icon: None,
+            tags: Vec::new(),
+            note: String::new(),
+            use_count: 0,
+            device_id: String::new(),
+            device_name: String::new(),
+            file_refs: Vec::new(),
+        }
+    }
+
+    fn search_all(conn: &Connection, kw: &str) -> Vec<ClipboardEntry> {
+        list_entries(conn, Some(kw), None, None, false, None, None, None, true, 50, 0).unwrap()
+    }
+
+    #[test]
+    fn multi_keyword_needs_all_words() {
+        let conn = mem();
+        insert_entry(&conn, &entry("text", "chrome 验证码 834291", "chrome 验证码", 1)).unwrap();
+        insert_entry(&conn, &entry("text", "验证码 111111", "验证码", 2)).unwrap();
+        insert_entry(&conn, &entry("text", "chrome 已更新", "chrome", 3)).unwrap();
+
+        let hit = search_all(&conn, "chrome 验证码");
+        assert_eq!(hit.len(), 1);
+        assert_eq!(hit[0].content, "chrome 验证码 834291");
+
+        // 顺序无关：两个词换个先后还是同一条
+        let hit2 = search_all(&conn, "验证码 chrome");
+        assert_eq!(hit2.len(), 1);
+    }
+
+    #[test]
+    fn exact_match_ranks_before_contains() {
+        let conn = mem();
+        // 完全等于关键词的条目更旧，也要排在更晚入库的长文之前
+        insert_entry(&conn, &entry("text", "密码", "密码", 1)).unwrap();
+        insert_entry(&conn, &entry("text", "我的密码是 abc123", "我的密码", 2)).unwrap();
+
+        let hit = search_all(&conn, "密码");
+        assert_eq!(hit.len(), 2);
+        assert_eq!(hit[0].content, "密码");
+    }
+
+    #[test]
+    fn ocr_text_is_searchable() {
+        let conn = mem();
+        let id = insert_entry(&conn, &entry("image", r"D:\tmp\shot.png", "图片", 1)).unwrap();
+        insert_entry(&conn, &entry("text", "无关内容", "无关", 2)).unwrap();
+        set_ocr_text(&conn, id, "收款码 834291").unwrap();
+
+        let hit = search_all(&conn, "834291");
+        assert_eq!(hit.len(), 1);
+        assert_eq!(hit[0].content_type, "image");
+        assert_eq!(ocr_text_of(&conn, id).unwrap(), "收款码 834291");
+    }
+
+    #[test]
+    fn ocr_column_exists_after_migration() {
+        let conn = mem();
+        let n: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM pragma_table_info('entries') WHERE name = 'ocr_text'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(n, 1);
+    }
 }

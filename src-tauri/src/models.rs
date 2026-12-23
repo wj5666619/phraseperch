@@ -279,6 +279,10 @@ pub struct Settings {
     /// 历史保留天数（0 = 不过期；非置顶条目超期清理）
     #[serde(default)]
     pub cleanup_days: i64,
+    /// 图片文字识别：把截图/图片里的文字认出来写进索引，图片也能被关键词搜到。
+    /// 条目加密开启时自动跳过（避免图片里的敏感文字以明文落库）。
+    #[serde(default = "default_true")]
+    pub ocr_enabled: bool,
 
     /// 列表/外观显示开关：是否显示顶部搜索栏
     #[serde(default = "default_true")]
@@ -525,6 +529,7 @@ impl Default for Settings {
             auto_download_update: default_true(),
             custom_background: String::new(),
             cleanup_days: 0,
+            ocr_enabled: true,
             show_search: true,
             show_tags: true,
             show_time: true,
