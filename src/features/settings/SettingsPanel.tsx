@@ -538,6 +538,27 @@ export default function SettingsPanel({
     if (el) el.scrollTop = el.scrollHeight;
   }, [lanMsgList]);
 
+  // 命中行数只在检索态需要（用于空态提示），直接数渲染后的行，避免再维护一份索引。
+  // 注意：hooks 必须全部位于 `if (!settings)` 早返回之前，否则首次渲染与加载完成后
+  // 的 hook 数量不一致，React 会直接抛 #310 让整个面板白屏。
+  useEffect(() => {
+    if (!searching) {
+      setHitRows(0);
+      return;
+    }
+    const rows = settingsContentRef.current?.querySelectorAll(".settings-row").length ?? 0;
+    setHitRows(rows);
+  }, [searching, settingsQuery, settings, activeSection]);
+
+  // 进入检索态时回到顶部，避免停在半截内容里看不到首条命中。
+  const wasSearching = useRef(false);
+  useEffect(() => {
+    if (searching && !wasSearching.current) {
+      settingsContentRef.current?.scrollTo({ top: 0 });
+    }
+    wasSearching.current = searching;
+  }, [searching]);
+
   if (!settings) return <div className="panel-loading">{t("state.loading")}</div>;
 
   const applyTheme = (s: Settings) => {
@@ -1302,25 +1323,6 @@ export default function SettingsPanel({
 
   // 分区显隐：检索态下一律展开，让命中项跨分区出现。
   const hid = (key: string) => !searching && activeSection !== key;
-
-  // 命中行数只在检索态需要（用于空态提示），直接数渲染后的行，避免再维护一份索引。
-  useEffect(() => {
-    if (!searching) {
-      setHitRows(0);
-      return;
-    }
-    const rows = settingsContentRef.current?.querySelectorAll(".settings-row").length ?? 0;
-    setHitRows(rows);
-  }, [searching, settingsQuery, settings, activeSection]);
-
-  // 进入检索态时回到顶部，避免停在半截内容里看不到首条命中。
-  const wasSearching = useRef(false);
-  useEffect(() => {
-    if (searching && !wasSearching.current) {
-      settingsContentRef.current?.scrollTo({ top: 0 });
-    }
-    wasSearching.current = searching;
-  }, [searching]);
 
   return (
     <SettingsSearchCtx.Provider value={settingsQuery}>
