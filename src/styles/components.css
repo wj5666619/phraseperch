@@ -10,7 +10,7 @@
 /* 窄窗单栏：列表吃满宽度，详情以覆盖层出现 */
 .app-body--narrow {
   gap: 0;
-  padding: 0 8px 8px;
+  padding: 0 6px 6px;
 }
 .app-body--narrow .entry-list {
   padding: 4px 0 6px;
@@ -260,8 +260,13 @@
 }
 /* 窄窗头部：搜索单独占一行，品牌与图标行收紧，过滤条横向可滚 */
 .app-shell.narrow .app-header {
-  padding: 8px 10px 6px;
-  gap: 6px;
+  /* 左右各收到 6px：360px 窗口里品牌(72) + 图标组(261) 才能和 10px 的行内间距并在一行，
+     否则图标整组掉到第二行，白占 40px 高度 */
+  padding: 8px 6px 6px;
+  gap: 5px;
+}
+.app-shell.narrow .app-header__row {
+  gap: 8px;
 }
 /* 图标按钮收到 30px、组间距收到 2px：360–430px 宽时品牌和 7 个按钮能并在一行，
    不再出现「品牌孤零零一行、图标掉到第二行」的断层 */
