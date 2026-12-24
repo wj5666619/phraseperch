@@ -10,6 +10,7 @@ import pkg from "../../../package.json";
 import { useT, useLang } from "../../shared/i18n";
 import { formatRelative } from "../../shared/format";
 import { ConfigQrBlock } from "./ConfigQrBlock";
+import { VERSION_HISTORY } from "../../shared/versionHistory";
 import ConfirmDialog from "../../shared/components/ConfirmDialog";
 import {
   PALETTES,
@@ -124,6 +125,14 @@ const SECTIONS: SectionMeta[] = [
   { key: "about", titleKey: "settings.group.about", group: "data" },
 ];
 
+/// 版本记录的类别 -> CSS 后缀，方便按「新增 / 优化 / 修复」配色，不把中文塞进类名。
+const VERSION_KIND_CLASS: Record<string, string> = {
+  新增: "add",
+  优化: "opt",
+  修复: "fix",
+  调整: "adj",
+};
+
 const LAN_MSG_ICON: Record<string, typeof MessageSquare> = {
   text: MessageSquare,
   file: File,
@@ -145,8 +154,7 @@ const SKINS = [
   { value: "sticky", labelKey: "settings.skin.sticky" },
 ];
 
-const HOTKEY_FIELDS = [
-  { key: "hotkey", labelKey: "settings.hk.hotkey" },
+const HOTKEY_FIELDS = [  { key: "hotkey", labelKey: "settings.hk.hotkey" },
   { key: "sequential_hotkey", labelKey: "settings.hk.sequential" },
   { key: "plain_paste_hotkey", labelKey: "settings.hk.plain" },
   { key: "search_hotkey", labelKey: "settings.hk.search" },
@@ -401,6 +409,8 @@ export default function SettingsPanel({
   const [encOldPw, setEncOldPw] = useState("");
   const [resetBusy, setResetBusy] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
+  // 版本记录（文字归档）：默认收起，展开后只列版号 / 日期 / 一句话摘要，不涉及任何构建产物。
+  const [versionsOpen, setVersionsOpen] = useState(false);
   const [cacheBusy, setCacheBusy] = useState(false);
   const [cacheMsg, setCacheMsg] = useState("");
 
@@ -2616,6 +2626,32 @@ export default function SettingsPanel({
             {updateStatus?.currentVersion ?? pkg.version}
           </span>
         </Row>
+        <Row label={t("settings.versions")} desc={t("settings.versions.desc")}>
+          <button className="btn" onClick={() => setVersionsOpen((v) => !v)}>
+            {versionsOpen
+              ? t("settings.versions.collapse")
+              : t("settings.versions.show").replace("{n}", String(VERSION_HISTORY.length))}
+          </button>
+        </Row>
+        {versionsOpen && (
+          <div className="version-log">
+            {VERSION_HISTORY.map((e) => (
+              <div
+                key={e.v}
+                className={`version-item${
+                  e.v === (updateStatus?.currentVersion ?? pkg.version) ? " version-item--current" : ""
+                }`}
+              >
+                <span className="version-item__v">v{e.v}</span>
+                <span className={`version-item__kind version-item__kind--${VERSION_KIND_CLASS[e.kind]}`}>
+                  {e.kind}
+                </span>
+                <span className="version-item__note">{e.note}</span>
+                <span className="version-item__date">{e.date}</span>
+              </div>
+            ))}
+          </div>
+        )}
         <Row label={t("settings.updateStatus")}>
           <span
             className={`settings-value ${
