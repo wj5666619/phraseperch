@@ -29,6 +29,14 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
+      - name: Verify version history matches CHANGELOG
+        # 关于页的「版本记录」由 scripts/gen_version_history.cjs 从 CHANGELOG 生成；
+        # 这里重跑一遍并要求零差异，避免发版时忘了同步、界面上少了当前版本。
+        shell: bash
+        run: |
+          node scripts/gen_version_history.cjs
+          git diff --exit-code -- src/shared/versionHistory.ts
+
       - name: Frontend unit tests (Vitest)
         run: npm test
 

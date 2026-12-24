@@ -2,6 +2,17 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)，变更格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/)。
 
+## [0.1.83] - 2026-12-24
+
+### 修复 · 版本记录里看不到刚发的这一版
+
+- 0.1.82 的版本清单是在升版之前生成的，列表头停在 0.1.81：当前版本既没有条目，也没有高亮。这一版补上 0.1.82 与 0.1.83，共 48 个版本。
+- 生成脚本从 `release/`（不随仓库发布）移到 `scripts/gen_version_history.cjs`；CI 的 check 任务新增一步——重跑生成后要求 `src/shared/versionHistory.ts` 零差异，谁忘了同步就直接红，不再靠记性。
+
+### 验证
+
+- `tsc --noEmit` 0 错；Vitest 38 条全绿；`vite build` 通过。
+
 ## [0.1.82] - 2026-12-24
 
 ### 新增 · 关于页的版本记录（文字归档）

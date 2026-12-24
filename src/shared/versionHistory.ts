@@ -1,4 +1,4 @@
-// 由 release/gen_version_history.cjs 从 CHANGELOG.md 生成，请勿手改。
+// 由 scripts/gen_version_history.cjs 从 CHANGELOG.md 生成，请勿手改。
 // 版本分版清单：只记版号、日期、分类与一句话摘要，完整变更见仓库 CHANGELOG.md。
 
 export type VersionKind = "新增" | "优化" | "修复" | "调整";
@@ -11,6 +11,18 @@ export interface VersionEntry {
 }
 
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    "v": "0.1.83",
+    "date": "2026-12-24",
+    "kind": "修复",
+    "note": "版本记录里看不到刚发的这一版"
+  },
+  {
+    "v": "0.1.82",
+    "date": "2026-12-24",
+    "kind": "新增",
+    "note": "关于页的版本记录（文字归档）"
+  },
   {
     "v": "0.1.81",
     "date": "2026-12-24",

@@ -1,7 +1,7 @@
 {
   "name": "phraseperch",
   "private": true,
-  "version": "0.1.82",
+  "version": "0.1.83",
   "type": "module",
   "description": "纳言 PhrasePerch - Windows 剪贴板管理器",
   "scripts": {
