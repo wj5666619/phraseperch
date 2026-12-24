@@ -92,6 +92,13 @@ pub fn register_all(app: &AppHandle) {
     {
         failed.push("copy_only_hotkey".into());
     }
+    if !settings.quick_hotkey.trim().is_empty()
+        && !bind(app, &settings.quick_hotkey, |a| {
+            let _ = crate::quick::quick_show(a.clone());
+        })
+    {
+        failed.push("quick_hotkey".into());
+    }
     if settings.takeover_win_v {
         let _ = bind(app, "Meta+V", |a| focus_search(a));
     }

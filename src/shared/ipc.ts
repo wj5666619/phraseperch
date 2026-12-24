@@ -172,6 +172,25 @@ export const api = {
   importBackupFromFile(path: string): Promise<BackupResult> {
     return invoke("import_backup_from_file", { path });
   },
+  /** 选中条目导出：format 取 md / txt / csv，返回导出条数。 */
+  exportEntriesToFile(ids: number[], format: string, path: string): Promise<number> {
+    return invoke("export_entries_to_file", { ids, format, path });
+  },
+  /** 立即写一份自动备份，返回文件名。 */
+  autoBackupRun(): Promise<string> {
+    return invoke("auto_backup_run");
+  },
+  /** 打开自动备份目录。 */
+  autoBackupOpenDir(): Promise<void> {
+    return invoke("auto_backup_open_dir");
+  },
+  /** 唤出 / 收起迷你快捷粘贴窗。 */
+  quickShow(): Promise<void> {
+    return invoke("quick_show");
+  },
+  quickHide(): Promise<void> {
+    return invoke("quick_hide");
+  },
   saveEntryImage(id: number, target: string): Promise<void> {
     return invoke("save_entry_image", { id, target });
   },

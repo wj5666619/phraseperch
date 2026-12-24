@@ -14,9 +14,15 @@ import {
   StickyNote,
   Clipboard,
   ChartNoAxesColumn,
+  History,
 } from "lucide-react";
 import { useT } from "../../shared/i18n";
 import { api } from "../../shared/ipc";
+import {
+  loadSearchHistory,
+  pushSearchHistory,
+  clearSearchHistory,
+} from "../../shared/searchHistory";
 
 export type ViewMode = "all" | "favorites" | "tags";
 
@@ -93,6 +99,27 @@ export default function Header({
   const t = useT();
   const [pinned, setPinned] = useState(false);
 
+  // 最近查询：只在输入框聚焦时弹出，回车记一条，点一条直接填回搜索框。
+  const [history, setHistory] = useState<string[]>(() => loadSearchHistory());
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const searchBoxRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!historyOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (!searchBoxRef.current?.contains(e.target as Node)) setHistoryOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [historyOpen]);
+
+  const commitSearch = (value: string) => {
+    const v = value.trim();
+    if (!v) return;
+    setHistory((cur) => pushSearchHistory(v, cur));
+    setHistoryOpen(false);
+  };
+
   useEffect(() => {
     api.getWindowPinned().then(setPinned).catch(() => {});
   }, []);
@@ -146,14 +173,51 @@ export default function Header({
           </div>
         </div>
         {showSearch && (
-          <div className="search-box">
+          <div className="search-box" ref={searchBoxRef}>
             <Search size={16} />
             <input
               type="search"
               placeholder={t("common.searchPlaceholder")}
               value={search}
               onChange={(e) => onSearch(e.target.value)}
+              onFocus={() => setHistoryOpen(true)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") commitSearch(search);
+                if (e.key === "Escape") setHistoryOpen(false);
+              }}
             />
+            {historyOpen && (!search.trim() || history.length > 0) && (
+              <div className="search-pop">
+                {history.length > 0 && (
+                  <>
+                    <div className="search-pop__head">
+                      <span>{t("search.recent")}</span>
+                      <button
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => setHistory(clearSearchHistory())}
+                      >
+                        {t("search.clearHistory")}
+                      </button>
+                    </div>
+                    {history.map((h) => (
+                      <button
+                        className="search-pop__item"
+                        key={h}
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => {
+                          onSearch(h);
+                          setHistoryOpen(false);
+                        }}
+                      >
+                        <History size={13} />
+                        <span>{h}</span>
+                      </button>
+                    ))}
+                  </>
+                )}
+                <div className="search-pop__syntax">{t("search.syntaxHint")}</div>
+              </div>
+            )}
           </div>
         )}
         <div className="app-header__actions">

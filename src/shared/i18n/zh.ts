@@ -4,6 +4,11 @@ export const zhDict: Record<string, string> = {
   "app.subtitle": "PhrasePerch",
 
   "common.searchPlaceholder": "搜索历史内容…",
+
+  // 搜索（历史下拉与内联语法）
+  "search.recent": "最近搜索",
+  "search.clearHistory": "清空",
+  "search.syntaxHint": "前缀：tag:工作 · type:图片 · app:chrome · 近7天",
   "common.settings": "设置",
   "common.clear": "清除",
   "common.choose": "选择",
@@ -131,6 +136,7 @@ export const zhDict: Record<string, string> = {
   "batch.selectAll": "全选",
   "batch.deleteSelected": "删除所选",
   "batch.saveSelected": "另存所选",
+  "batch.exportSelected": "导出所选",
 
   // 标签
   "tag.newPlaceholder": "输入标签名…",
@@ -150,6 +156,7 @@ export const zhDict: Record<string, string> = {
   "detail.cancel": "取消",
   "entry.textPlaceholder": "输入要保存的文本…",
   "toast.savedBatch": "已另存 {n} 个文件",
+  "toast.exported": "已导出 {n} 条",
   "toast.entryAdded": "已新增条目",
 
   // 抽屉
@@ -484,6 +491,15 @@ export const zhDict: Record<string, string> = {
   "settings.hk.plain": "纯文本粘贴",
   "settings.hk.search": "搜索",
   "settings.hk.copyOnly": "只复制（不粘贴）",
+  "settings.hk.quick": "快捷粘贴窗",
+
+  // 迷你快捷粘贴窗
+  "quick.placeholder": "搜一条，回车粘贴…",
+  "quick.empty": "没有匹配的条目",
+  "quick.loading": "载入中…",
+  "quick.hint": "↑↓ 选择 · Enter 粘贴 · Ctrl+Enter 只复制 · Esc 关闭",
+  "quick.pasted": "已粘贴",
+  "quick.copied": "已复制",
 
   "settings.skin.glass": "琉璃蓝紫",
   "settings.skin.paper": "纸张暖白",
@@ -541,6 +557,20 @@ export const zhDict: Record<string, string> = {
   "backup.dataDup": "重复 {n} 条",
   "backup.dataFailed": "失败 {n} 条",
   "backup.dataFailedMsg": "导入失败：{e}",
+  "backup.autoEnabled": "自动备份",
+  "backup.autoEnabled.desc": "按间隔把条目与图片导出到备份目录，只保留最近若干份；误删或库损坏时可从这里回滚",
+  "backup.autoInterval": "备份间隔（小时）",
+  "backup.autoInterval.desc": "两次自动备份至少间隔这么久；关机期间不补跑",
+  "backup.autoKeep": "保留份数",
+  "backup.autoKeep.desc": "超出份数的最旧备份会被自动删除",
+  "backup.autoDir": "备份目录",
+  "backup.autoDir.desc": "留空表示存在数据目录下的 backups",
+  "backup.autoPick": "选择目录",
+  "backup.autoReset": "恢复默认",
+  "backup.autoNow": "立即备份一次",
+  "backup.autoDone": "已备份：{name}",
+  "backup.autoNone": "还没到备份时间，没有产生新备份",
+  "backup.autoFail": "自动备份失败：{e}",
   "backup.openDataDir": "数据目录",
   "backup.openDataDir.desc": "在资源管理器中打开本机数据存放目录",
   "backup.openDataDirBtn": "打开目录",

@@ -1282,13 +1282,17 @@ pub fn copy_to_clipboard(
     Ok(())
 }
 
-/// 粘贴前焦点交还：面板可见时先隐藏，让焦点回到目标应用，稍候再注入按键。
+/// 粘贴前焦点交还：快捷窗或主面板可见时先隐藏，让焦点回到目标应用，稍候再注入按键。
 #[cfg(windows)]
 fn restore_focus_before_paste(app: &tauri::AppHandle) {
-    if let Some(window) = app.get_webview_window("main") {
-        if window.is_visible().unwrap_or(false) {
-            let _ = window.hide();
-            std::thread::sleep(std::time::Duration::from_millis(60));
+    // 快捷窗优先：从它触发的粘贴不该顺带把主窗也收起（主窗可能根本没开）
+    for label in ["quick", "main"] {
+        if let Some(window) = app.get_webview_window(label) {
+            if window.is_visible().unwrap_or(false) {
+                let _ = window.hide();
+                std::thread::sleep(std::time::Duration::from_millis(60));
+                break;
+            }
         }
     }
 }
@@ -1760,6 +1764,112 @@ pub fn play_beep() -> Result<(), String> {
         MessageBeep(0);
     }
     Ok(())
+}
+
+// ===== 选中条目导出（Markdown / 纯文本 / CSV） =====
+
+/// CSV 单元格转义：含逗号、引号或换行时用双引号包裹，内部引号翻倍。
+fn csv_cell(raw: &str) -> String {
+    if raw.contains(',') || raw.contains('"') || raw.contains('\n') || raw.contains('\r') {
+        format!("\"{}\"", raw.replace('"', "\"\""))
+    } else {
+        raw.to_string()
+    }
+}
+
+/// 毫秒时间戳 → `2026-12-24 05:12:03`（按 UTC，导出靠时间排序不靠时区）。
+fn stamp(ms: i64) -> String {
+    let (y, mo, d, h, mi, s) = crate::backup::ymd_hms(ms);
+    format!("{y:04}-{mo:02}-{d:02} {h:02}:{mi:02}:{s:02}")
+}
+
+/// 把选中条目按指定格式写到文件，返回导出条数。只读，不改库。
+#[tauri::command]
+pub fn export_entries_to_file(
+    state: AppStateState,
+    ids: Vec<i64>,
+    format: String,
+    path: String,
+) -> Result<usize, String> {
+    let mut items: Vec<ClipboardEntry> = Vec::new();
+    {
+        let conn = lock_db(&state);
+        for id in &ids {
+            if let Ok(Some(e)) = db::get_entry(&conn, *id) {
+                items.push(e);
+            }
+        }
+    }
+    // 导出按时间倒序，和列表里看到的顺序一致
+    items.sort_by(|a, b| b.timestamp.cmp(&a.timestamp));
+
+    let mut out = String::new();
+    match format.as_str() {
+        "csv" => {
+            out.push_str("时间,类型,来源,标签,内容\n");
+            for e in &items {
+                out.push_str(&format!(
+                    "{},{},{},{},{}\n",
+                    csv_cell(&stamp(e.timestamp)),
+                    csv_cell(&e.content_type),
+                    csv_cell(&e.source_app),
+                    csv_cell(&e.tags.join("; ")),
+                    csv_cell(&e.content),
+                ));
+            }
+        }
+        "txt" => {
+            for (i, e) in items.iter().enumerate() {
+                if i > 0 {
+                    out.push_str("\n---\n\n");
+                }
+                let source = if e.source_app.is_empty() {
+                    "未知来源"
+                } else {
+                    e.source_app.as_str()
+                };
+                out.push_str(&format!(
+                    "[{}] {} · {} · {}\n\n{}\n",
+                    i + 1,
+                    stamp(e.timestamp),
+                    source,
+                    e.content_type,
+                    e.content
+                ));
+            }
+        }
+        _ => {
+            out.push_str(&format!(
+                "# PhrasePerch 导出（{}）\n\n共 {} 条。\n\n",
+                stamp(models::now_millis()),
+                items.len()
+            ));
+            for (i, e) in items.iter().enumerate() {
+                let source = if e.source_app.is_empty() {
+                    "未知来源"
+                } else {
+                    e.source_app.as_str()
+                };
+                out.push_str(&format!(
+                    "## {}. {} · {}\n\n",
+                    i + 1,
+                    source,
+                    stamp(e.timestamp)
+                ));
+                if !e.tags.is_empty() {
+                    out.push_str(&format!("标签：{}\n\n", e.tags.join(" · ")));
+                }
+                out.push_str(&format!("{}\n\n", e.content));
+                if !e.note.trim().is_empty() {
+                    out.push_str(&format!("> 备注：{}\n\n", e.note.trim()));
+                }
+                out.push_str("---\n\n");
+            }
+        }
+    }
+
+    std::fs::write(&path, out).map_err(|e| e.to_string())?;
+    Ok(items.len())
 }
 
 #[cfg(test)]

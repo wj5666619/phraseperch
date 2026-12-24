@@ -22,6 +22,7 @@ mod notify;
 mod ocr;
 mod paste;
 mod process;
+mod quick;
 mod settings;
 mod state;
 mod sticker;
@@ -188,6 +189,8 @@ pub fn run() {
 
             let handle = app.handle().clone();
             collector::spawn_collector(handle, state.clone());
+            // 自动备份巡检：按设置间隔把条目与图片落一份，并轮转旧份
+            backup::spawn_auto_backup(state.clone());
             light::spawn_light_watcher(app.handle().clone(), state.clone());
             // 局域网自启：发布档用 panic = "abort"（省下 unwind 表的体积），panic 无法被捕获。
             // 因此先把磁盘上的开关暂存为关闭，启动成功后再写回：即便本模块异常退出进程，
@@ -274,6 +277,11 @@ pub fn run() {
             commands::cleanup_image_cache,
             backup::export_backup_to_file,
             backup::import_backup_from_file,
+            backup::auto_backup_run,
+            backup::auto_backup_open_dir,
+            commands::export_entries_to_file,
+            quick::quick_show,
+            quick::quick_hide,
             sticker::open_sticker,
             sticker::close_sticker,
             sticker::save_sticker_geometry,

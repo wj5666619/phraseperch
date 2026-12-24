@@ -4,6 +4,11 @@ export const enDict: Record<string, string> = {
   "app.subtitle": "纳言",
 
   "common.searchPlaceholder": "Search history…",
+
+  // Search (recent dropdown + inline syntax)
+  "search.recent": "Recent searches",
+  "search.clearHistory": "Clear",
+  "search.syntaxHint": "Prefixes: tag:work · type:image · app:chrome · 7d",
   "common.settings": "Settings",
   "common.clear": "Clear",
   "common.choose": "Choose",
@@ -131,6 +136,7 @@ export const enDict: Record<string, string> = {
   "batch.selectAll": "Select all",
   "batch.deleteSelected": "Delete selected",
   "batch.saveSelected": "Save selected",
+  "batch.exportSelected": "Export selected",
 
   // Tags
   "tag.newPlaceholder": "Enter tag name…",
@@ -150,6 +156,7 @@ export const enDict: Record<string, string> = {
   "detail.cancel": "Cancel",
   "entry.textPlaceholder": "Type text to save…",
   "toast.savedBatch": "Saved {n} files",
+  "toast.exported": "Exported {n} entries",
   "toast.entryAdded": "Entry added",
 
   // Drawer
@@ -484,6 +491,15 @@ export const enDict: Record<string, string> = {
   "settings.hk.plain": "Plain-text paste",
   "settings.hk.search": "Search",
   "settings.hk.copyOnly": "Copy only (no paste)",
+  "settings.hk.quick": "Quick paste window",
+
+  // Mini quick-paste window
+  "quick.placeholder": "Search, Enter to paste…",
+  "quick.empty": "No matching entries",
+  "quick.loading": "Loading…",
+  "quick.hint": "↑↓ select · Enter paste · Ctrl+Enter copy · Esc close",
+  "quick.pasted": "Pasted",
+  "quick.copied": "Copied",
 
   "settings.skin.glass": "Glass Violet",
   "settings.skin.paper": "Paper",
@@ -534,6 +550,20 @@ export const enDict: Record<string, string> = {
   "backup.imported": "Settings imported",
   "backup.failed": "Operation failed: {e}",
   "backup.dataBackup": "Entry backup",
+  "backup.autoEnabled": "Automatic backup",
+  "backup.autoEnabled.desc": "Export entries and images to a backup folder on a schedule, keeping only the newest copies",
+  "backup.autoInterval": "Interval (hours)",
+  "backup.autoInterval.desc": "Minimum gap between automatic backups; missed runs are not replayed after shutdown",
+  "backup.autoKeep": "Copies to keep",
+  "backup.autoKeep.desc": "Oldest backups beyond this count are deleted automatically",
+  "backup.autoDir": "Backup folder",
+  "backup.autoDir.desc": "Empty means the backups folder inside the data directory",
+  "backup.autoPick": "Choose folder",
+  "backup.autoReset": "Use default",
+  "backup.autoNow": "Back up now",
+  "backup.autoDone": "Backed up: {name}",
+  "backup.autoNone": "Not due yet — no new backup",
+  "backup.autoFail": "Automatic backup failed: {e}",
   "backup.dataBackup.desc": "Export all clipboard entries and original images to a backup file to merge on another device, no server required",
   "backup.dataExport": "Export backup",
   "backup.dataImport": "Import backup",

@@ -18,6 +18,8 @@ interface Props {
   onSelectTag: (tag: string) => void;
   onChanged: () => void;
   onClose: () => void;
+  /** 洞察面板点类型 / 来源行：把列表筛过去并关闭抽屉。 */
+  onInsightFilter?: (patch: { type?: string; app?: string }) => void;
 }
 
 const TITLE_KEYS: Record<Exclude<DrawerPanel, null>, string> = {
@@ -27,7 +29,7 @@ const TITLE_KEYS: Record<Exclude<DrawerPanel, null>, string> = {
   insights: "drawer.insights",
 };
 
-export default function Drawer({ panel, entries, activeTag, onSelectTag, onChanged, onClose }: Props) {
+export default function Drawer({ panel, entries, activeTag, onSelectTag, onChanged, onClose, onInsightFilter }: Props) {
   const tr = useT();
   if (!panel) return null;
   return (
@@ -48,7 +50,7 @@ export default function Drawer({ panel, entries, activeTag, onSelectTag, onChang
           <TagManager entries={entries} activeTag={activeTag} onSelectTag={onSelectTag} onChanged={onChanged} />
         )}
         {panel === "sticker" && <StickerManager />}
-        {panel === "insights" && <InsightsPanel />}
+        {panel === "insights" && <InsightsPanel onFilter={onInsightFilter} />}
       </div>
     </div>
   );

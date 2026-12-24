@@ -151,6 +151,7 @@ const HOTKEY_FIELDS = [
   { key: "plain_paste_hotkey", labelKey: "settings.hk.plain" },
   { key: "search_hotkey", labelKey: "settings.hk.search" },
   { key: "copy_only_hotkey", labelKey: "settings.hk.copyOnly" },
+  { key: "quick_hotkey", labelKey: "settings.hk.quick" },
 ] as const;
 
 const CONTENT_TYPES = [
@@ -352,6 +353,9 @@ export default function SettingsPanel({
   const [backupDataBusy, setBackupDataBusy] = useState(false);
   const [backupDataResult, setBackupDataResult] = useState<BackupResult | null>(null);
   const [backupDataError, setBackupDataError] = useState("");
+  // 自动备份：立即备份的结果提示与忙碌态
+  const [autoBusy, setAutoBusy] = useState(false);
+  const [autoMsg, setAutoMsg] = useState("");
   const [importError, setImportError] = useState("");
   const [backupBusy, setBackupBusy] = useState(false);
   const [backupMsg, setBackupMsg] = useState("");
@@ -1193,6 +1197,26 @@ export default function SettingsPanel({
     } finally {
       setBackupDataBusy(false);
     }
+  };
+
+  const doAutoBackupNow = async () => {
+    setAutoBusy(true);
+    setAutoMsg("");
+    try {
+      const name = await api.autoBackupRun();
+      setAutoMsg(t("backup.autoDone").replace("{name}", name));
+      onChanged?.();
+    } catch (e) {
+      setAutoMsg(t("backup.autoFail").replace("{e}", String(e)));
+    } finally {
+      setAutoBusy(false);
+    }
+  };
+
+  const doPickAutoDir = async () => {
+    const dir = await open({ directory: true });
+    if (typeof dir !== "string" || !dir) return;
+    update("auto_backup_dir", dir);
   };
 
   const labelOf = (field: HotkeyField) =>
@@ -2819,6 +2843,68 @@ export default function SettingsPanel({
             {t("backup.dataFailedMsg").replace("{e}", backupDataError)}
           </div>
         )}
+        <Row label={t("backup.autoEnabled")} desc={t("backup.autoEnabled.desc")}>
+          <button
+            className={`switch ${settings.auto_backup_enabled ? "on" : ""}`}
+            onClick={() => update("auto_backup_enabled", !settings.auto_backup_enabled)}
+          />
+        </Row>
+        <Row label={t("backup.autoInterval")} desc={t("backup.autoInterval.desc")}>
+          <input
+            type="number"
+            min={1}
+            max={720}
+            step={1}
+            className="number-input"
+            value={settings.auto_backup_interval_hours}
+            onChange={(e) =>
+              update(
+                "auto_backup_interval_hours",
+                Math.min(720, Math.max(1, Number(e.target.value) || 1))
+              )
+            }
+          />
+        </Row>
+        <Row label={t("backup.autoKeep")} desc={t("backup.autoKeep.desc")}>
+          <input
+            type="number"
+            min={1}
+            max={60}
+            step={1}
+            className="number-input"
+            value={settings.auto_backup_keep}
+            onChange={(e) =>
+              update("auto_backup_keep", Math.min(60, Math.max(1, Number(e.target.value) || 1)))
+            }
+          />
+        </Row>
+        <Row
+          label={t("backup.autoNow")}
+          desc={settings.auto_backup_dir || t("backup.autoDir.desc")}
+        >
+          <div className="override-actions">
+            <button className="btn" onClick={doPickAutoDir}>
+              {t("backup.autoPick")}
+            </button>
+            {settings.auto_backup_dir && (
+              <button className="btn" onClick={() => update("auto_backup_dir", "")}>
+                {t("backup.autoReset")}
+              </button>
+            )}
+            <button
+              className="btn"
+              onClick={() => {
+                void api.autoBackupOpenDir().catch(() => {});
+              }}
+            >
+              {t("backup.openDataDirBtn")}
+            </button>
+            <button className="btn" disabled={autoBusy} onClick={doAutoBackupNow}>
+              {t("backup.autoNow")}
+            </button>
+          </div>
+        </Row>
+        {autoMsg && <div className="ignore-list__hint">{autoMsg}</div>}
         <Row label={t("backup.openDataDir")} desc={t("backup.openDataDir.desc")}>
           <button className="btn" onClick={doOpenDataFolder}>
             {t("backup.openDataDirBtn")}

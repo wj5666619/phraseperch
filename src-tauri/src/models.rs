@@ -405,6 +405,26 @@ pub struct Settings {
     /// 自动过期时长（小时，1–720）
     #[serde(default = "default_ttl_hours")]
     pub ttl_hours: i64,
+
+    /// 自动备份：按间隔把条目与图片原图导出到备份目录
+    #[serde(default = "default_true")]
+    pub auto_backup_enabled: bool,
+    /// 自动备份间隔（小时，1–720）
+    #[serde(default = "default_backup_interval")]
+    pub auto_backup_interval_hours: i64,
+    /// 自动备份保留份数（1–60，超出删最旧）
+    #[serde(default = "default_backup_keep")]
+    pub auto_backup_keep: i64,
+    /// 自动备份目录（空 = 数据目录/backups）
+    #[serde(default)]
+    pub auto_backup_dir: String,
+    /// 上次自动备份完成时间（毫秒时间戳，0 = 从未备份）
+    #[serde(default)]
+    pub auto_backup_last_at: i64,
+
+    /// 迷你快捷粘贴窗热键（空 = 未绑定）
+    #[serde(default = "default_quick_hotkey")]
+    pub quick_hotkey: String,
 }
 
 fn default_true() -> bool {
@@ -439,6 +459,15 @@ fn default_plain_hotkey() -> String {
 }
 fn default_search_hotkey() -> String {
     "Alt+F".to_string()
+}
+fn default_quick_hotkey() -> String {
+    "Alt+Shift+Space".to_string()
+}
+fn default_backup_interval() -> i64 {
+    24
+}
+fn default_backup_keep() -> i64 {
+    5
 }
 fn default_limit() -> i64 {
     500
@@ -580,6 +609,12 @@ impl Default for Settings {
             lan_pair_until: 0,
             ttl_enabled: false,
             ttl_hours: default_ttl_hours(),
+            auto_backup_enabled: true,
+            auto_backup_interval_hours: default_backup_interval(),
+            auto_backup_keep: default_backup_keep(),
+            auto_backup_dir: String::new(),
+            auto_backup_last_at: 0,
+            quick_hotkey: default_quick_hotkey(),
         }
     }
 }

@@ -15,10 +15,11 @@ import {
   StickyNote,
   FolderOpen,
   ClipboardPaste,
+  Download,
 } from "lucide-react";
 import { listen } from "@tauri-apps/api/event";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
 import {
   getCurrentWindow,
@@ -36,6 +37,7 @@ import Drawer, { type DrawerPanel } from "./features/drawer/Drawer";
 import { useEntries } from "./shared/useEntries";
 import { api } from "./shared/ipc";
 import { inDateRange, dateRangeBounds } from "./shared/format";
+import { parseQuery } from "./shared/searchQuery";
 import type { ListParams } from "./shared/ipc";
 import { setTagOverrides } from "./shared/tagColor";
 import { playTick, bindAudioWarmup } from "./shared/sound";
@@ -609,12 +611,20 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
 
   useEffect(() => {
     const handle = window.setTimeout(() => {
-      setDebouncedQuery(search.trim().toLowerCase());
+      setDebouncedQuery(search.trim());
     }, 150);
     return () => window.clearTimeout(handle);
   }, [search]);
 
-  const query = search.trim().toLowerCase();
+  // 搜索框既能搜词也能写 `tag:工作 type:图片 app:chrome 近7天`：前缀优先于下拉，
+  // 清空搜索框即撤销，不必再去同步两套筛选状态。
+  const parsed = useMemo(() => parseQuery(search), [search]);
+  const parsedDebounced = useMemo(() => parseQuery(debouncedQuery), [debouncedQuery]);
+  const effType = parsed.type ?? typeFilter;
+  const effApp = parsed.app ?? sourceApp;
+  const effRange = parsed.range ?? dateRange;
+  const effTag = parsed.tag || (view === "tags" ? activeTag : "");
+  const query = parsed.words.join(" ");
 
   const sourceApps = useMemo(() => {
     const set = new Set<string>();
@@ -628,11 +638,10 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
     () =>
       entries.filter((e) => {
         if (view === "favorites" && !e.is_favorite) return false;
-        if (view === "tags" && activeTag && !e.tags.includes(activeTag))
-          return false;
-        if (typeFilter && e.content_type !== typeFilter) return false;
-        if (sourceApp && e.source_app !== sourceApp) return false;
-        if (!inDateRange(e.timestamp, dateRange)) return false;
+        if (effTag && !e.tags.some((tag) => tag.includes(effTag))) return false;
+        if (effType && e.content_type !== effType) return false;
+        if (effApp && e.source_app !== effApp) return false;
+        if (!inDateRange(e.timestamp, effRange)) return false;
         if (query) {
           // 与后端一致：多词按空格拆开、全部命中才算命中；OCR 文本与预览也参与匹配，
           // 否则「搜截图里的字」会被这层兜底过滤掉。
@@ -649,7 +658,7 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
         }
         return true;
       }),
-    [entries, view, activeTag, typeFilter, sourceApp, dateRange, query]
+    [entries, view, effTag, effType, effApp, effRange, query]
   );
 
   // 分组分段视图：固定 → 今天 → 图片 → 链接 → 其他；条目携带 filtered 下标兼容键盘导航。
@@ -715,17 +724,20 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
 
   // 筛选条件下推服务端检索（同时保留下方内存过滤作为兜底）
   const loadParams = useMemo<ListParams>(() => {
-    const bounds = dateRangeBounds(dateRange);
+    const bounds = dateRangeBounds(parsedDebounced.range ?? dateRange);
     return {
-      search: debouncedQuery || undefined,
-      type_filter: typeFilter || undefined,
-      tag: view === "tags" ? activeTag || undefined : undefined,
+      search: parsedDebounced.words.join(" ") || undefined,
+      type_filter: (parsedDebounced.type ?? typeFilter) || undefined,
+      tag:
+        parsedDebounced.tag ||
+        (view === "tags" ? activeTag || undefined : undefined) ||
+        undefined,
       favorites_only: view === "favorites" ? true : undefined,
-      source_app: sourceApp || undefined,
+      source_app: (parsedDebounced.app ?? sourceApp) || undefined,
       start_ts: bounds.start ?? undefined,
       end_ts: bounds.end ?? undefined,
     };
-  }, [debouncedQuery, typeFilter, view, activeTag, sourceApp, dateRange]);
+  }, [parsedDebounced, typeFilter, view, activeTag, sourceApp, dateRange]);
 
   useEffect(() => {
     reload(loadParams);
@@ -852,6 +864,29 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
     const ids = [...selectedIds].sort((a, b) => a - b);
     const n = await api.saveEntriesBatch(ids, dir);
     showToast(t("toast.savedBatch").replace("{n}", String(n)));
+  };
+
+  /// 选中条目导出：按扩展名决定格式（.md / .txt / .csv），只读不改库。
+  const doBatchExport = async () => {
+    const ids = [...selectedIds].sort((a, b) => a - b);
+    if (!ids.length) return;
+    const path = await saveDialog({
+      filters: [
+        { name: "Markdown", extensions: ["md"] },
+        { name: "纯文本", extensions: ["txt"] },
+        { name: "CSV", extensions: ["csv"] },
+      ],
+      defaultPath: "phraseperch-selection.md",
+    });
+    if (typeof path !== "string" || !path) return;
+    const lower = path.toLowerCase();
+    const format = lower.endsWith(".txt") ? "txt" : lower.endsWith(".csv") ? "csv" : "md";
+    try {
+      const n = await api.exportEntriesToFile(ids, format, path);
+      showToast(t("toast.exported").replace("{n}", String(n)));
+    } catch (e) {
+      showToast(String(e));
+    }
   };
 
   const enqueue = async (entry: ClipboardEntry) => {
@@ -1203,6 +1238,9 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
                 <button className="btn" onClick={doBatchSave}>
                   <FolderOpen size={15} /> {t("batch.saveSelected")}
                 </button>
+                <button className="btn" onClick={doBatchExport}>
+                  <Download size={15} /> {t("batch.exportSelected")}
+                </button>
                 <button className="btn" onClick={clearSelection}>
                   {t("action.cancel")}
                 </button>
@@ -1416,6 +1454,13 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
           void refreshSettings();
         }}
         onClose={() => setDrawer(null)}
+        onInsightFilter={(patch) => {
+          // 洞察里点一行 = 把列表筛过去并收起抽屉，省掉再回头部找下拉
+          if (patch.type) setTypeFilter(patch.type);
+          if (patch.app) setSourceApp(patch.app);
+          setActiveIndex(-1);
+          setDrawer(null);
+        }}
       />
 
       {menu && (

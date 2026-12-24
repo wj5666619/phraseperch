@@ -33,11 +33,17 @@ function mmdd(ts: number): string {
   return `${d.getMonth() + 1}/${d.getDate()}`;
 }
 
+interface Props {
+  /** 点「类型 / 来源」行时把列表筛过去；不传则整块只读。 */
+  onFilter?: (patch: { type?: string; app?: string }) => void;
+}
+
 /**
  * 洞察面板：把库里已有的事实（新增、使用次数、来源、类型）折成几眼能看完的图。
  * 数据由一次 `stats_overview` 取齐，条形图全用 CSS，不引图表库。
+ * 类型与来源两栏可点：看到「chrome.exe 18 条」能直接跳过去看那 18 条。
  */
-export default function InsightsPanel() {
+export default function InsightsPanel({ onFilter }: Props) {
   const t = useT();
   const lang = useLang();
   const [stats, setStats] = useState<StatsOverview | null>(null);
@@ -117,7 +123,23 @@ export default function InsightsPanel() {
       <section className="insights__card">
         <div className="insights__title">{t("insights.types")}</div>
         {stats.types.map((x) => (
-          <div className="insights__row" key={x.name}>
+          <div
+            className={"insights__row" + (onFilter ? " insights__row--clickable" : "")}
+            key={x.name}
+            role={onFilter ? "button" : undefined}
+            tabIndex={onFilter ? 0 : undefined}
+            onClick={onFilter ? () => onFilter({ type: x.name }) : undefined}
+            onKeyDown={
+              onFilter
+                ? (e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      onFilter({ type: x.name });
+                    }
+                  }
+                : undefined
+            }
+          >
             <span className="insights__row-name">
               {t(`filter.type.${TYPE_KEY[x.name] ?? "text"}`)}
             </span>
@@ -133,7 +155,23 @@ export default function InsightsPanel() {
         <section className="insights__card">
           <div className="insights__title">{t("insights.apps")}</div>
           {stats.top_apps.map((x) => (
-            <div className="insights__row" key={x.name}>
+            <div
+              className={"insights__row" + (onFilter ? " insights__row--clickable" : "")}
+              key={x.name}
+              role={onFilter ? "button" : undefined}
+              tabIndex={onFilter ? 0 : undefined}
+              onClick={onFilter ? () => onFilter({ app: x.name }) : undefined}
+              onKeyDown={
+                onFilter
+                  ? (e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        onFilter({ app: x.name });
+                      }
+                    }
+                  : undefined
+              }
+            >
               <span className="insights__row-name" title={x.name}>
                 {x.name}
               </span>

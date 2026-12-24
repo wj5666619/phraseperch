@@ -144,6 +144,18 @@ export interface Settings {
   ttl_enabled: boolean;
   /** 自动过期时长（小时，1–720） */
   ttl_hours: number;
+  /** 自动备份开关 */
+  auto_backup_enabled: boolean;
+  /** 自动备份间隔（小时，1–720） */
+  auto_backup_interval_hours: number;
+  /** 自动备份保留份数（1–60） */
+  auto_backup_keep: number;
+  /** 自动备份目录（空 = 数据目录/backups） */
+  auto_backup_dir: string;
+  /** 上次自动备份时间（毫秒时间戳，0 = 从未） */
+  auto_backup_last_at: number;
+  /** 迷你快捷粘贴窗热键（空 = 未绑定） */
+  quick_hotkey: string;
 }
 
 export interface UpdateStatus {
