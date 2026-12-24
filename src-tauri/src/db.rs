@@ -642,10 +642,13 @@ pub fn purge_ttl(conn: &Connection, now: i64) -> Result<usize> {
         "DELETE FROM entries WHERE id IN (SELECT entry_id FROM entry_ttl WHERE expires_at <= ?1)",
         params![now],
     )?;
-    conn.execute(
-        "DELETE FROM entry_ttl WHERE entry_id NOT IN (SELECT id FROM entries)",
-        [],
-    )?;
+    // 没有到期条目时不做孤儿扫描：这条路径每次入库都会走一遍，entries 可能上万行
+    if removed > 0 {
+        conn.execute(
+            "DELETE FROM entry_ttl WHERE entry_id NOT IN (SELECT id FROM entries)",
+            [],
+        )?;
+    }
     Ok(removed)
 }
 
