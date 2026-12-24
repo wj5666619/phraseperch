@@ -38,6 +38,7 @@ export const enDict: Record<string, string> = {
   "filter.time.title": "Filter by time",
   "filter.source.all": "All sources",
   "filter.source.title": "Filter by source app",
+  "filter.title": "Filters",
   "filter.clear": "Clear filters",
   "filter.clear.desc": "Reset search, view, type, date and source at once",
 

@@ -15,6 +15,7 @@ import {
   Clipboard,
   ChartNoAxesColumn,
   History,
+  SlidersHorizontal,
 } from "lucide-react";
 import { useT } from "../../shared/i18n";
 import { api } from "../../shared/ipc";
@@ -27,6 +28,8 @@ import {
 export type ViewMode = "all" | "favorites" | "tags";
 
 interface Props {
+  /** 窄窗：时间/来源两个下拉收进「筛选」浮层，头部少占一行 */
+  narrow: boolean;
   search: string;
   onSearch: (v: string) => void;
   view: ViewMode;
@@ -73,6 +76,7 @@ const DATE_RANGES = [
 ];
 
 export default function Header({
+  narrow,
   search,
   onSearch,
   view,
@@ -138,6 +142,28 @@ export default function Header({
     getCurrentWindow().toggleMaximize().catch(() => {});
   };
 
+  // 窄窗的「筛选」浮层：时间与来源两个下拉收进来，省掉一整行头部高度。
+  // 点浮层外部或按 Esc 关闭，选中下拉后保持打开（可连续调整再关）。
+  const [filterOpen, setFilterOpen] = useState(false);
+  const filterPopRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!filterOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (!filterPopRef.current?.contains(e.target as Node)) setFilterOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setFilterOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [filterOpen]);
+  // 浮层收起了下拉，用圆点提示「时间/来源里有非默认值」
+  const filterDot = Boolean(dateRange || sourceApp);
+
   // 类型筛选条在窄窗会横向溢出：溢出时两侧加渐隐，提示「还能往这滑」
   const filtersRef = useRef<HTMLDivElement>(null);
   const [filterFade, setFilterFade] = useState({ left: false, right: false });
@@ -161,6 +187,37 @@ export default function Header({
       ro.disconnect();
     };
   }, []);
+
+  const dateSelect = (
+    <select
+      className="header-select"
+      value={dateRange}
+      onChange={(e) => onDateRange(e.target.value)}
+      title={t("filter.time.title")}
+    >
+      {DATE_RANGES.map((d) => (
+        <option key={d.value} value={d.value}>
+          {t(d.key)}
+        </option>
+      ))}
+    </select>
+  );
+  const sourceSelect =
+    sourceApps.length > 0 ? (
+      <select
+        className="header-select"
+        value={sourceApp}
+        onChange={(e) => onSourceApp(e.target.value)}
+        title={t("filter.source.title")}
+      >
+        <option value="">{t("filter.source.all")}</option>
+        {sourceApps.map((a) => (
+          <option key={a} value={a}>
+            {a}
+          </option>
+        ))}
+      </select>
+    ) : null;
 
   return (
     <header className="app-header">
@@ -281,44 +338,58 @@ export default function Header({
             </button>
           )}
         </div>
-        <div className="header-filters">
-          <select
-            className="header-select"
-            value={dateRange}
-            onChange={(e) => onDateRange(e.target.value)}
-            title={t("filter.time.title")}
-          >
-            {DATE_RANGES.map((d) => (
-              <option key={d.value} value={d.value}>
-                {t(d.key)}
-              </option>
-            ))}
-          </select>
-          {sourceApps.length > 0 && (
-            <select
-              className="header-select"
-              value={sourceApp}
-              onChange={(e) => onSourceApp(e.target.value)}
-              title={t("filter.source.title")}
-            >
-              <option value="">{t("filter.source.all")}</option>
-              {sourceApps.map((a) => (
-                <option key={a} value={a}>
-                  {a}
-                </option>
-              ))}
-            </select>
-          )}
-          {filtersActive && (
+        {!narrow ? (
+          <div className="header-filters">
+            {dateSelect}
+            {sourceSelect}
+            {filtersActive && (
+              <button
+                className="btn btn--ghost header-clear"
+                onClick={onClearFilters}
+                title={t("filter.clear.desc")}
+              >
+                <X size={13} /> {t("filter.clear")}
+              </button>
+            )}
+          </div>
+        ) : (
+          /* 窄窗：两个下拉收进浮层，头部从 3 行降到 2 行，给列表腾高度 */
+          <div className="header-filters header-filters--compact" ref={filterPopRef}>
             <button
-              className="btn btn--ghost header-clear"
-              onClick={onClearFilters}
-              title={t("filter.clear.desc")}
+              className={`icon-btn filter-toggle${filterDot ? " active" : ""}`}
+              title={t("filter.title")}
+              aria-expanded={filterOpen}
+              onClick={() => setFilterOpen((v) => !v)}
             >
-              <X size={13} /> {t("filter.clear")}
+              <SlidersHorizontal size={17} />
+              {filterDot && <span className="filter-toggle__dot" aria-hidden="true" />}
             </button>
-          )}
-        </div>
+            {filterOpen && (
+              <div className="filter-pop" role="dialog">
+                <div className="filter-pop__label">{t("filter.time.title")}</div>
+                {dateSelect}
+                {sourceSelect && (
+                  <>
+                    <div className="filter-pop__label">{t("filter.source.title")}</div>
+                    {sourceSelect}
+                  </>
+                )}
+                {filtersActive && (
+                  <button
+                    className="btn btn--ghost header-clear"
+                    onClick={() => {
+                      onClearFilters();
+                      setFilterOpen(false);
+                    }}
+                    title={t("filter.clear.desc")}
+                  >
+                    <X size={13} /> {t("filter.clear")}
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
       </div>
       <div className="app-header__row">
         <div

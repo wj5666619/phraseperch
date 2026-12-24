@@ -3,12 +3,32 @@
 
 use regex::Captures;
 use regex::Regex;
+use std::sync::OnceLock;
+
+/// 正则编译一次就够：这些模式都是固定的。
+///
+/// 剪贴板每次采集都会走 classify + mask_sensitive，累计要编译 9 个模式；单次几十微秒，
+/// 但导入历史或批量重算时是上千次调用，热路径上白白烧掉几百毫秒到数秒。
+fn cached(cell: &'static OnceLock<Regex>, pattern: &str) -> &'static Regex {
+    cell.get_or_init(|| Regex::new(pattern).expect("内置正则必须可编译"))
+}
+
+static RE_URL_FULL: OnceLock<Regex> = OnceLock::new();
+static RE_WWW_FULL: OnceLock<Regex> = OnceLock::new();
+static RE_OTP_PURE: OnceLock<Regex> = OnceLock::new();
+static RE_OTP_NEAR: OnceLock<Regex> = OnceLock::new();
+static RE_ASSIGN: OnceLock<Regex> = OnceLock::new();
+static RE_EMAIL: OnceLock<Regex> = OnceLock::new();
+static RE_PHONE: OnceLock<Regex> = OnceLock::new();
+static RE_ID: OnceLock<Regex> = OnceLock::new();
+static RE_URL_ANY: OnceLock<Regex> = OnceLock::new();
+static RE_SECRET: OnceLock<Regex> = OnceLock::new();
 
 /// 判断文本类型：链接 / 代码 / 普通文本
 pub fn classify(text: &str) -> &'static str {
     let trimmed = text.trim();
-    let url_re = Regex::new(r"^https?://[^\s]+$").unwrap();
-    let www_re = Regex::new(r"^www\.[^\s]+$").unwrap();
+    let url_re = cached(&RE_URL_FULL, r"^https?://[^\s]+$");
+    let www_re = cached(&RE_WWW_FULL, r"^www\.[^\s]+$");
     if looks_like_otp(trimmed) {
         return "otp";
     }
@@ -30,7 +50,7 @@ pub fn looks_like_otp(text: &str) -> bool {
     }
     // 纯 6 位数字（允许空格/短横线分组：123 456、123-456）
     let plain: String = t.chars().filter(|c| !c.is_whitespace() && *c != '-').collect();
-    if Regex::new(r"^\d{6}$").unwrap().is_match(&plain) {
+    if cached(&RE_OTP_PURE, r"^\d{6}$").is_match(&plain) {
         return true;
     }
     // 关键词命中 + 邻近 4–6 位数字
@@ -39,7 +59,7 @@ pub fn looks_like_otp(text: &str) -> bool {
         "verification code", "security code",
     ];
     if keywords.iter().any(|k| t.contains(k)) {
-        if Regex::new(r"\d{4,6}").unwrap().is_match(t) {
+        if cached(&RE_OTP_NEAR, r"\d{4,6}").is_match(t) {
             return true;
         }
     }
@@ -77,7 +97,7 @@ fn looks_like_code(text: &str) -> bool {
         signals += 1;
     }
     // 赋值/箭头表达式
-    if Regex::new(r"[A-Za-z_]\w*\s*[:=]").unwrap().is_match(text) {
+    if cached(&RE_ASSIGN, r"[A-Za-z_]\w*\s*[:=]").is_match(text) {
         signals += 1;
     }
 
@@ -125,16 +145,16 @@ pub fn mask_sensitive(
     email_domain: bool,
     customs: &[String],
 ) -> String {
-    let email_re = Regex::new(r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}").unwrap();
+    let email_re = cached(&RE_EMAIL, r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}");
     // 手机号加数字边界（regex 引擎不支持 look-around，在回调内判断前后字符），避免身份证/长编号中的连续片段被误判。
-    let phone_re = Regex::new(r"1[3-9]\d{9}").unwrap();
+    let phone_re = cached(&RE_PHONE, r"1[3-9]\d{9}");
     // 身份证兼容 18 位与 15 位老号码。
-    let id_re = Regex::new(r"\d{17}[\dXx]|\d{15}").unwrap();
-    let url_re = Regex::new(r"https?://[^\s]+").unwrap();
-    let secret_re = Regex::new(
+    let id_re = cached(&RE_ID, r"\d{17}[\dXx]|\d{15}");
+    let url_re = cached(&RE_URL_ANY, r"https?://[^\s]+");
+    let secret_re = cached(
+        &RE_SECRET,
         "(?i)\\b(password|passwd|pwd|secret|api[_-]?key|token)\\s*[:=]\\s*[\"']?([^\\s,;\"']+)[\"']?",
-    )
-    .unwrap();
+    );
 
     let prefix = prefix.clamp(0, 20) as usize;
     let suffix = suffix.clamp(0, 20) as usize;

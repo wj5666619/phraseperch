@@ -1,5 +1,25 @@
 use crate::models::AppCleanupPolicy;
 use regex::Regex;
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
+
+/// 用户策略里的 `/regex/` 模式没法静态化，但数量少、重复率极高：
+/// 每条新采集的条目都要拿全部策略比一遍，不缓存就会把同一批模式反复编译。
+fn compiled(pattern: &str) -> Option<Regex> {
+    static CACHE: OnceLock<Mutex<HashMap<String, Option<Regex>>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Some(hit) = cache.lock().unwrap().get(pattern) {
+        return hit.clone();
+    }
+    let built = Regex::new(pattern).ok();
+    let mut guard = cache.lock().unwrap();
+    // 策略频繁改动时别让表无限长，超过阈值直接丢弃重建
+    if guard.len() > 256 {
+        guard.clear();
+    }
+    guard.insert(pattern.to_string(), built.clone());
+    built
+}
 
 /// 从进程名/路径中提取归一化可执行名：取末段、小写、去掉 `.exe`。
 fn exec_name(value: &str) -> Option<String> {
@@ -25,7 +45,7 @@ fn regex_match(field: &str, pattern: &str) -> bool {
     let p = pattern.trim();
     if p.len() >= 2 && p.starts_with('/') && p.ends_with('/') {
         let re_str = &p[1..p.len() - 1];
-        if let Ok(re) = Regex::new(re_str) {
+        if let Some(re) = compiled(re_str) {
             return re.is_match(field);
         }
     }

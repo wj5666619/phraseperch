@@ -44,6 +44,25 @@ fn entry_matches(e: &ClipboardEntry, needles: &[String]) -> bool {
     })
 }
 
+/// 打开库之后的调优。
+///
+/// 剪贴板写入是「高频、每次几条」的小事务，SQLite 默认的 rollback journal 每次提交要两次
+/// fsync，抓到一张截图或复制一段长文本时会有可感知的顿感；换成 WAL + synchronous=NORMAL
+/// 后提交只写 WAL 文件，落盘交给 checkpoint。页缓存默认只有 2MB，几百到几千条历史时
+/// 列表与搜索会反复走磁盘，这里放大到 8MB（负数表示 KB）。采集线程、局域网服务与界面命令
+/// 三方并发访问同一个连接，给 busy_timeout 兜住瞬时锁冲突，避免偶发 "database is locked"。
+pub fn tune(conn: &Connection) -> Result<()> {
+    conn.busy_timeout(std::time::Duration::from_secs(5))?;
+    conn.execute_batch(
+        "PRAGMA journal_mode=WAL;
+         PRAGMA synchronous=NORMAL;
+         PRAGMA cache_size=-8192;
+         PRAGMA temp_store=MEMORY;
+         PRAGMA wal_autocheckpoint=400;",
+    )?;
+    Ok(())
+}
+
 pub fn init_db(conn: &Connection) -> Result<()> {
     conn.execute_batch(
         r#"

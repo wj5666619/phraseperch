@@ -38,6 +38,7 @@ export const zhDict: Record<string, string> = {
   "filter.time.title": "按时间筛选",
   "filter.source.all": "全部来源",
   "filter.source.title": "按来源应用筛选",
+  "filter.title": "筛选",
   "filter.clear": "清除筛选",
   "filter.clear.desc": "把搜索、视图、类型、时间、来源一次复位",
 

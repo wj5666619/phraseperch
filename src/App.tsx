@@ -135,7 +135,13 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
   // 列表最小 420：再窄卡片正文每行只剩十来个字、标题和来源行开始互相挤，观感比单栏差。
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const [bodyWidth, setBodyWidth] = useState(0);
-  const narrow = bodyWidth > 0 && (bodyWidth < 620 || bodyWidth - detailWidth < 420);
+  // 详情栏实际宽度：用户拖拽值之上再按窗口比例收一下，宽窗不至于一直卡在 320、窄窗又能让位。
+  const effectiveDetailWidth =
+    bodyWidth > 0
+      ? Math.min(detailWidth, Math.max(280, Math.round(bodyWidth * 0.38)))
+      : detailWidth;
+  const narrow =
+    bodyWidth > 0 && (bodyWidth < 620 || bodyWidth - effectiveDetailWidth < 480);
   const [settings, setSettings] = useState<Settings | null>(null);
   const settingsRef = useRef<Settings | null>(null);
   const announcementsEnabled = settings?.announcements_enabled ?? true;
@@ -255,13 +261,16 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
     }).then((u) => {
       unlistenSync = u;
     });
-    // 全局热键复制/粘贴成功后的提示音：读最新设置，按复制/粘贴开关与音量发声
+    // 全局热键复制/粘贴成功后的提示音：直接用启动时读入、设置面板改动时同步的 settingsRef，
+    // 不再每次粘贴都跨 IPC 取一份完整设置（粘贴是高频操作，这一跳能省掉一次序列化往返）
     listen<{ kind: "copy" | "paste" }>("audio-feedback", async (e) => {
-      let s = settings;
-      try {
-        s = await api.getSettings();
-      } catch {
-        /* 读取失败时沿用当前快照 */
+      let s = settingsRef.current;
+      if (!s) {
+        try {
+          s = await api.getSettings();
+        } catch {
+          /* 读取失败时按默认音量与开关发声 */
+        }
       }
       const volume = s?.sound_volume ?? 0.12;
       if (e.payload.kind === "copy") {
@@ -1189,6 +1198,7 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
       ))}
       <div className="shell-scrim" aria-hidden="true" />
       <Header
+        narrow={narrow}
         search={search}
         onSearch={setSearch}
         view={view}
@@ -1366,7 +1376,7 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
         </main>
 
         {settings?.split_view !== false && !narrow && (
-          <aside className="detail-split" style={{ width: detailWidth }}>
+          <aside className="detail-split" style={{ width: effectiveDetailWidth }}>
             <div
               className="detail-resizer"
               onMouseDown={startResizeDetail}

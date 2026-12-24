@@ -107,6 +107,7 @@ pub fn run() {
 
             let db_path = data_dir.join("phraseperch.db");
             let conn = Connection::open(db_path).expect("open database");
+            db::tune(&conn).expect("tune database");
             db::init_db(&conn).expect("init database");
 
             let mut settings = settings::load(&data_dir);

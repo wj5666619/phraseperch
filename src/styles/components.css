@@ -308,6 +308,25 @@
 .app-shell.narrow .type-filters {
   padding-bottom: 2px;
 }
+/* 窄窗第二行：视图切换压缩 + 「筛选」按钮同行，整体只占一行 */
+.app-shell.narrow .app-header__row--sub {
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+.app-shell.narrow .segmented {
+  padding: 2px;
+  flex: none;
+}
+.app-shell.narrow .segmented button {
+  padding: 5px 9px;
+  font-size: 12px;
+  gap: 4px;
+}
+.app-shell.narrow .filter-toggle {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+}
 .actions-group {
   display: flex;
   align-items: center;
@@ -1833,6 +1852,70 @@ body[data-bg="image"] .entry-card:not(.selected):not(.active):not(.checked):hove
 .header-clear:hover {
   color: var(--text-primary);
   border-color: var(--accent);
+}
+/* 窄窗「筛选」入口：把时间/来源两个下拉收进浮层，头部少占一整行 */
+.header-filters--compact {
+  position: relative;
+  margin-left: auto;
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+.filter-toggle {
+  position: relative;
+}
+.filter-toggle.active {
+  color: var(--accent);
+}
+.filter-toggle__dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent, #7c6cff);
+  box-shadow: 0 0 0 2px var(--bg-panel, transparent);
+}
+.filter-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 45;
+  min-width: 190px;
+  max-width: min(260px, 76vw);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  background: var(--popover-bg);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-control);
+  box-shadow: 0 16px 32px rgb(0 0 0 / 26%);
+  backdrop-filter: blur(14px) saturate(150%);
+  -webkit-backdrop-filter: blur(14px) saturate(150%);
+  animation: filter-pop-in 0.14s ease;
+}
+@keyframes filter-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.filter-pop__label {
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+.filter-pop .header-select {
+  width: 100%;
+}
+.filter-pop .header-clear {
+  justify-content: center;
+  margin-top: 2px;
 }
 
 /* ===== 右键上下文菜单 ===== */
