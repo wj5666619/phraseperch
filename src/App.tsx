@@ -640,7 +640,8 @@ function MainApp({ onLangChange }: { onLangChange?: (lang: Lang) => void }) {
         if (view === "favorites" && !e.is_favorite) return false;
         if (effTag && !e.tags.some((tag) => tag.includes(effTag))) return false;
         if (effType && e.content_type !== effType) return false;
-        if (effApp && e.source_app !== effApp) return false;
+        // 与后端一致：来源按子串、忽略大小写匹配。下拉给的是 chrome.exe，搜索框写 app:chrome 也该命中。
+        if (effApp && !e.source_app.toLowerCase().includes(effApp.toLowerCase())) return false;
         if (!inDateRange(e.timestamp, effRange)) return false;
         if (query) {
           // 与后端一致：多词按空格拆开、全部命中才算命中；OCR 文本与预览也参与匹配，
