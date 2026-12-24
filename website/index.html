@@ -33,7 +33,7 @@
     --mono: ui-monospace, "SF Mono", "Cascadia Code", "Consolas", monospace;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  html { scroll-behavior: smooth; }
+  html { scroll-behavior: smooth; scroll-padding-top: 76px; }
   body {
     font-family: var(--font);
     background:
@@ -140,7 +140,7 @@
   .tag { color: var(--accent); font-size: 13px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; }
 
   /* 亮点 */
-  .feat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; }
+  .feat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
   .feat {
     background: var(--glass); border: 1px solid var(--line-2); border-radius: var(--radius);
     padding: 22px; box-shadow: var(--shadow-card);
@@ -259,7 +259,7 @@
         <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>
         <path d="M9 12h6M9 16h4"/>
       </svg>
-      <span class="name">纳言 PhrasePerch<small>v0.1.78</small></span>
+      <span class="name">纳言 PhrasePerch<small>v0.1.79</small></span>
     </a>
     <div class="nav-links">
       <a class="link" href="#how">上手</a>
@@ -282,7 +282,8 @@
       <h1>复制过的内容，<br /><span class="grad">随时找回来</span></h1>
       <p class="lead">
         纳言 PhrasePerch 自动记住你复制的文字、链接、图片和文件，搜一下、置顶常用内容，
-        点一下就能再粘贴回去；所有数据只留在本机，不上云。
+        点一下就能再粘贴回去；还能看见自己一周复制了多少、从哪些程序来。
+        所有数据只留在本机，不上云。
       </p>
       <div class="cta-row">
         <a class="btn btn-primary" href="#download">
@@ -327,7 +328,7 @@
       <div class="step">
         <div class="step__num">3</div>
         <h3>点按即可粘贴</h3>
-        <p>单击复制或直接粘贴，纯文本 / 富文本可选；多条内容可排进队列，按顺序逐条粘贴。</p>
+        <p>单击复制或直接粘贴，纯文本 / 保留格式可选；多条内容可排进队列，按顺序逐条粘贴。</p>
       </div>
     </div>
   </div>
@@ -347,7 +348,7 @@
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5b8cff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 4 6v6c0 5 3.4 8.5 8 10 4.6-1.5 8-5 8-10V6z"/><path d="M9 12l2 2 4-4"/></svg>
         </div>
         <h3>隐私只留在本机</h3>
-        <p>历史记录只存到本机数据库，预览自动遮蔽手机号、邮箱、身份证等敏感信息，条目还可单独加密。</p>
+        <p>剪贴板历史只存到本机数据库，预览自动脱敏手机号、邮箱、身份证号等敏感信息，条目还能单独加密。</p>
       </div>
       <div class="feat">
         <div class="ico">
@@ -365,7 +366,21 @@
       </div>
       <div class="feat">
         <div class="ico">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5b8cff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18M3 12h18"/></svg>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5b8cff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V11M10 20V4M16 20v-6M2 20h20"/></svg>
+        </div>
+        <h3>看得见的用量</h3>
+        <p>洞察面板一页看完：条目总数、近 7 天新增、累计粘贴次数、占用空间，还有 14 天曲线、类型分布、来源应用排行与最常粘贴 Top 10。</p>
+      </div>
+      <div class="feat">
+        <div class="ico">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5b8cff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2.2"/></svg>
+        </div>
+        <h3>敏感内容会自己消失</h3>
+        <p>命中手机号、证件号、密钥或自定义规则的条目，可按 1 小时到 30 天自动删除；关机期间到期的那批，下次启动一并清掉。</p>
+      </div>
+      <div class="feat">
+        <div class="ico">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5b8cff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9M19 7h1M4 17h3M13 17h7"/><circle cx="16" cy="7" r="2.4"/><circle cx="10" cy="17" r="2.4"/></svg>
         </div>
         <h3>界面按你的习惯来</h3>
         <p>多套皮肤、明暗主题、自定义背景图、紧凑模式与字号档位，强调色也能自己挑选。</p>
@@ -388,7 +403,7 @@
           <li><span class="dot-ico">1</span><div><b>截图粘贴即发</b>：手机上截完图，直接粘贴到网页就开始上传，带缩略图预览，不用翻相册。</div></li>
           <li><span class="dot-ico">2</span><div><b>扫码即用</b>：设置页出示二维码，手机浏览器直接打开，不用记 IP、不用输端口。</div></li>
           <li><span class="dot-ico">3</span><div><b>大文件也能传</b>：手机照片动辄几 MB，按 1.5 MB 分片上传并显示进度，不再卡在 2 MB 上限。</div></li>
-          <li><span class="dot-ico">4</span><div><b>双向看得见</b>：手机能读电脑最近的文字并一键复制回手机，互传记录两边同步显示。</div></li>
+          <li><span class="dot-ico">4</span><div><b>双向看得见</b>：手机能读电脑最近的文字并一键复制回手机，互传历史两边同步显示。</div></li>
           <li><span class="dot-ico">5</span><div><b>断线会自己回来</b>：切后台、锁屏回来显示倒计时并自动重连，30 分钟无人使用才自动关闭服务。</div></li>
           <li><span class="dot-ico">6</span><div><b>名字看得懂</b>：手机浏览器给图片起的哈希名不会落到电脑上，收到就按类型存成「手机图片.webp」「手机视频.mp4」，重名自动加序号。</div></li>
         </ul>
@@ -400,6 +415,7 @@
   </div>
 </section>
 
+<section id="matrix">
   <div class="wrap">
     <div class="sec-head">
       <span class="tag">Features</span>
@@ -410,21 +426,22 @@
       <div class="group">
         <h3><span class="gico">●</span>自动记下</h3>
         <ul>
-          <li>自动记录文本、链接、图片、文件列表与网页格式快照</li>
+          <li>自动记录文字、链接、图片、文件列表与网页格式快照</li>
           <li>图片自动生成缩略图，视频抽帧作为封面</li>
           <li>可把指定程序加入忽略名单，不收录它的内容</li>
-          <li>历史按保留天数自动清理，缓存超量自动回收</li>
-          <li>也可以手动补录一条剪贴板记录</li>
+          <li>剪贴板历史按保留天数自动清理，缓存超量自动回收</li>
+          <li>也可以手动新增一条条目，不依赖复制</li>
         </ul>
       </div>
       <div class="group">
         <h3><span class="gico">●</span>查找与整理</h3>
         <ul>
-          <li>按关键词、来源程序、标签和日期范围搜索</li>
+          <li>按关键词、来源应用、标签和日期范围搜索</li>
           <li>多个关键词一起搜（空格分开、全部命中），结果按相关度排序</li>
           <li>截图里的文字也能搜到：详情会列出识别结果，可一键复制</li>
           <li>设置项支持搜索，命中词高亮并显示数量</li>
-          <li>按文本 / 链接 / 图片 / 文件 / 代码 / 视频类型筛选</li>
+          <li>按文字 / URL / 图片 / 文件 / 代码 / 验证码 / 视频类型筛选</li>
+          <li>洞察面板：新增趋势、类型分布、来源排行与最常粘贴</li>
           <li>常用条目置顶，重要内容星标收藏</li>
           <li>彩色标签归类，自动配色，可手动改色、重命名</li>
           <li>给条目写备注，标签可新建并在全局统一改名</li>
@@ -437,14 +454,15 @@
           <li>点击即复制或即粘贴，纯文本 / 保留格式两种模式可选</li>
           <li>多条内容排进队列，按顺序逐条粘贴</li>
           <li>可只读导入 Ditto（Windows）/ Maccy（macOS）历史库并自动去重</li>
-          <li>条目可直接拖到外部应用，文件、文本、格式一并带出</li>
+          <li>条目可直接拖到外部应用，文件、文字、格式一并带出</li>
         </ul>
       </div>
       <div class="group">
         <h3><span class="gico">●</span>隐私与安全</h3>
         <ul>
-          <li>手机号、邮箱、身份证、链接、密钥、口令分类自动打码</li>
+          <li>手机号、邮箱、身份证号、URL、密钥、密码分类自动脱敏</li>
           <li>前后缀保留位数、邮箱域名可配，也支持自定义正则脱敏</li>
+          <li>命中脱敏规则的条目可设到期自动删除（1 小时 – 30 天）</li>
           <li>条目内容本地 AES-256-GCM 加密，历史可批量迁移</li>
           <li>局域网互传内容封包加密，同网段抓包只见密文</li>
           <li>备份包可导出 / 导入，条目与图片原图离线交换</li>
@@ -463,8 +481,8 @@
       <div class="group">
         <h3><span class="gico">●</span>用别的软件打开</h3>
         <ul>
-          <li>用系统默认应用打开条目（图片 / 文件 / 文本）</li>
-          <li>外部编辑器改完文本后自动写回条目</li>
+          <li>用系统默认应用打开条目（图片 / 文件 / 文字）</li>
+          <li>外部编辑器改完文字后自动写回条目</li>
           <li>批量另存所选条目</li>
           <li>右键在资源管理器中定位对应文件</li>
         </ul>
