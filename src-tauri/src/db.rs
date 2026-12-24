@@ -254,8 +254,9 @@ pub fn list_entries(
         args.push(format!("%\"{tg}\"%").into());
     }
     if let Some(app) = source_app.filter(|s| !s.is_empty()) {
-        sql.push_str(" AND source_app = ?");
-        args.push(app.to_string().into());
+        // 模糊匹配：下拉给的是完整进程名（chrome.exe），而搜索框里敲 app:chrome 也该命中
+        sql.push_str(" AND lower(source_app) LIKE ?");
+        args.push(format!("%{}%", app.to_lowercase()).into());
     }
     if let Some(start) = start_ts {
         sql.push_str(" AND timestamp >= ?");

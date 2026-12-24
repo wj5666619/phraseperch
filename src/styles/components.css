@@ -160,6 +160,8 @@
 }
 .search-box {
   position: relative;
+  /* 下拉要压住下方的筛选工具条，这里给出独立的层叠上下文 */
+  z-index: 60;
   flex: 1 1 auto;
   min-width: 140px;
   display: flex;
@@ -182,10 +184,13 @@
   flex-direction: column;
   gap: 2px;
   padding: 8px;
-  background: var(--bg-panel, var(--bg-input));
+  /* 半透明的 --bg-panel 会透出底下的筛选条，浮层用更实的 popover 底色 + 毛玻璃 */
+  background: var(--popover-bg);
   border: 1px solid var(--line-soft);
   border-radius: var(--radius-control);
-  box-shadow: 0 12px 28px rgb(0 0 0 / 18%);
+  backdrop-filter: blur(14px) saturate(150%);
+  -webkit-backdrop-filter: blur(14px) saturate(150%);
+  box-shadow: 0 16px 32px rgb(0 0 0 / 26%);
   max-height: 320px;
   overflow: auto;
 }
